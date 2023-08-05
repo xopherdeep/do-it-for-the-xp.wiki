@@ -2,20 +2,17 @@ Abilities are rewards that usually don’t qualify/quantify into a monetary valu
 
 Once that ability is unlocked, it can be [[claimed]] / [[cast]] using [[Magic Points (MP)]]
 
-== X AP a Day ==
-Watch Tv
-Play Video Games
-
-== X AP a Week / Bi weekly ==
-Hangout with friends on weekend 
-Sleepover
-Movie Night
-
-== X AP a Month ==
-Family outing
-
-== X AP a Year ==
-Family Vacation
+* #### #AP a Day
+	* Watch Tv
+	* Play Video Games
+* #### #AP a Week / Bi weekly 
+	* Hangout with friends on weekend 
+	* Sleepover
+	* Movie Night
+* #### #AP a Month
+	* Family outing
+* #### #AP a Year
+	* Family Vacation
 
 
 
