@@ -8,9 +8,12 @@
 2. [[Switch Profile]]
 3. [[XP Membership]]
 4. [[XP Settings]]
-5. [[XP Support]]
+5. [[XP Settings]]
 6. [[About XP]]
-7. My Portal
+7. Support & Glossary
+    * [[XP Support]]
+    * [[Glossary]] <!-- Link to main Glossary Index -->
+8. My Portal
 	* User Menu
 		* [[Talk]]
 			* [[Posts]]
@@ -18,7 +21,7 @@
 		* [[My Abilities]]
 		* [[My Equipment]]
 		* [[My Quests]]
-		* [[My Growth]]
+		* [[My Growth]] <!-- Also exists as App/My-Portal/My Home/My Growth.md -->
 			* [[Badges]]
 		* [[My Notifications]]
 		* [[Party]]				
@@ -34,7 +37,7 @@
 		* [[My Home]]
 		* [[Shop]]
 		* [[Hotel]]
-		* [[Hosptial]]
+		* [[Hospital]]
 		* [[Temple]]
 		* [[Town Hall]]
 		* [[The World]]
