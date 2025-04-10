@@ -25,7 +25,7 @@
 			* [[Badges]]
 		* [[My Notifications]]
 		* [[Party]]				
-	* [[My Home]]
+	* [[My Home]] <!-- Appears again under The City -->
 		* [[Calendar]]
 		* [[Rest Up]]
 		* [[Open Storage]]
