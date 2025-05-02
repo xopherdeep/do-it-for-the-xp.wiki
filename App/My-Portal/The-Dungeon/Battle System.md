@@ -117,6 +117,7 @@ During the player's turn, they can choose from:
 - Defeating beasts (completing task lists) gives rewards:
   - XP (Experience Points) for leveling up
   - GP (Gold Points) for buying items or customizations
+  - AP (Ability Points) for accessing special abilities
   - Special items
   - Achievement badges
 
@@ -127,7 +128,8 @@ During the player's turn, they can choose from:
 - Timer acts as motivation to complete real-world tasks promptly
 
 ### Recovery System
-- If player loses all HP, they enter a "recovery period"
+- If player loses all HP, they enter a "recovery period" in the Hospital
+- All MP is also depleted when HP reaches zero
 - This represents taking a break before tackling tasks again
 - Recovery period could be shortened with items or by completing smaller tasks
 
