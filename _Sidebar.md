@@ -1,54 +1,127 @@
 #### Table of Contents
 ---
 [[Home]] - See [[Pages]]
-1. Start Screen
-	* [[Loading Screen(s)]]
-	* [[Login]] / [[Log Out]]
-	* [[Settings]]
-2. [[Switch Profile]]
-3. [[XP Membership]]
-4. [[XP Settings]]
-5. [[About XP]]
-6. Support & Glossary
-    * [[XP Support]]
-    * [[Glossary]] <!-- Link to main Glossary Index -->
-7. My Portal
-	* User Menu
-		* [[Talk]]
-			* [[Posts]]
-		* [[My Goods]]
-		* [[My Abilities]]
-		* [[My Equipment]]
-		* [[My Quests]]
-		* [[My Growth]] <!-- Also exists as App/My-Portal/My Home/My Growth.md -->
-			* [[Badges]]
-		* [[My Notifications]]
-		* [[Party]]				
-	* [[My Home]] <!-- Appears again under The City -->
-		* [[Calendar]]
-		* [[Rest Up]]
-		* [[Open Storage]]
-		* [[Cook]]
-		* [[Craft]]
-		* [[Save & Quit]]
-		* [[Go Outside]]
-	* The City (Hometown)
-		* [[Shop]]
-		* [[Hotel]]
-		* [[Hospital]]
-		* [[Temple]]
-		* [[Town Hall]]
-		* [[The World]]
-	* The World
-		* [[Hometown]]
-		* [[Plains]]
-		* [[Mountains]]
-		* [[Forest]]
-		* [[Desert]]
-		* [[Island]]
-		* [[Swamp]]
-		* [[Ice Fortress]]
-	* The Dungeon
-		* [[Battle System]]
+
+### Start Screen
+* [[Loading Screen(s)]]
+* [[Login]] / [[Log Out]]
+* [[XP Demo]]
+* [[Settings]]
+
+### User Management
+* [[Switch Profile]]
+* [[XP Membership]]
+
+### My Portal
+* User Menu
+  * [[Talk]]
+    * [[Posts]]
+  * [[My Goods]]
+  * [[My Abilities]]
+  * [[My Equipment]]
+  * [[My Quests]]
+  * [[My Growth]]
+    * [[Badges]]
+  * [[My Notifications]]
+  * [[Party]]				
+
+### My Home
+* [[Calendar]]
+* [[Rest Up]]
+* [[Open Storage]]
+* [[Cook]]
+* [[Craft]]
+* [[Save & Quit]]
+* [[Go Outside]]
+
+### The City (Hometown)
+* [[Shop]]
+* [[Hotel Hub]]
+* [[Gold Bank]]
+* [[Hospital]]
+* [[Temple Grounds]]
+* [[Town Hall]]
+* [[Battle Ground]]
+
+### The World Map
+* [[Hometown]]
+* [[Plains]]
+* [[Forest]]
+* [[Mountains]]
+* [[Swamp]]
+* [[Desert]]
+* [[Island]]
+* [[Ice Fortress]]
+
+### The Dungeon
+* [[World Islands]]
+* [[Battle System]]
+  * [[Random Encounters]]
+  * [[Temple Battles]]
+  * [[Boss Battles]]
+* [[Difficulty Levels]]
+* [[Temple System]]
+
+### Game Master
+* [[Dashboard]]
+* [[Compendium]]
+  * [[Experience Points (XP)]]
+  * [[Gold Points (GP)]]
+  * [[Ability Points (AP)]]
+  * [[Character Stats]]
+  * [[Beasts & Challenges]]
+  * [[Quests & Adventures]]
+  * [[Temples & Training]]
+  * [[Shops & Marketplace]]
+* [[Achievements]]
+  * [[Add Achievement]]
+  * [[Discover Achievements]]
+* [[Bestiary]]
+* [[Accessories]]
+* [[Abilities]]
+* [[Temples]]
+  * [[Temple Creator]]
+
+### Settings
+* [[General Settings]]
+* [[Family Settings]]
+* [[Sound Settings]]
+* [[Notification Settings]]
+* [[Reward Settings]]
+* [[Party Settings]]
+* [[Theme Settings]]
+* [[Chore Settings]]
+
+### Support & Glossary
+* [[XP Support]]
+  * [[FAQ]]
+  * [[Help Videos]]
+  * [[User Manual]]
+  * [[Feature Request]]
+  * [[Contact]]
+* [[Glossary]]
+  * [[Abilities]]
+  * [[Accessories]]
+  * [[Achievements]]
+  * [[Activities]]
+  * [[Point System]]
+    * [[Experience Points (XP)]]
+    * [[Gold Points (GP)]]
+    * [[Ability Points (AP)]]
+    * [[Health Points (HP)]]
+    * [[Magic Points (MP)]]
+  * [[Job Classes]]
+    * [[About Job Classes]]
+    * [[Black Mage]]
+    * [[White Mage]]
+    * [[Time Mage]]
+    * [[Scholar]]
+
+### About XP
+* [[About XP]]
+  * [[About GP]]
+  * [[About XP]]
+  * [[About AP]]
+* [[Tell a Friend]]
 
 
