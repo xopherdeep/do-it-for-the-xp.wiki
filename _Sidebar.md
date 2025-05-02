@@ -8,12 +8,11 @@
 2. [[Switch Profile]]
 3. [[XP Membership]]
 4. [[XP Settings]]
-5. [[XP Settings]]
-6. [[About XP]]
-7. Support & Glossary
+5. [[About XP]]
+6. Support & Glossary
     * [[XP Support]]
     * [[Glossary]] <!-- Link to main Glossary Index -->
-8. My Portal
+7. My Portal
 	* User Menu
 		* [[Talk]]
 			* [[Posts]]
@@ -34,7 +33,6 @@
 		* [[Save & Quit]]
 		* [[Go Outside]]
 	* The City (Hometown)
-		* [[My Home]]
 		* [[Shop]]
 		* [[Hotel]]
 		* [[Hospital]]
