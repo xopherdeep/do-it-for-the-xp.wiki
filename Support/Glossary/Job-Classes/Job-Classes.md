@@ -7,27 +7,42 @@ Job classes determine your character's abilities, strengths, and approach to com
 ```mermaid
 graph TD
     %% Base Classes
-    Novice(Novice) --> Keeper
-    Novice --> Crafter
-    Novice --> Scholar
-    Novice --> Ranger
+    Novice(Novice) --> Warrior[Warrior<br/>Strength & Protection]
+    Novice --> Mage[Mage<br/>Knowledge & Magic]
+    Novice --> Thief[Thief<br/>Agility & Stealth]
+    Novice --> Monk[Monk<br/>Balance & Discipline]
 
-    %% Intermediate Classes
-    Keeper --> Guardian[Guardian<br/>Protector & Maintainer]
-    Keeper --> Caretaker[Caretaker<br/>Nurtures & Supports]
+    %% Intermediate Classes (Tier 2)
+    Warrior --> Guardian[Guardian<br/>Protector & Maintainer]
+    Warrior --> Berserker[Berserker<br/>Focused Energy & Power]
     
-    Crafter --> Artisan[Artisan<br/>Creates & Builds]
-    Crafter --> Provider[Provider<br/>Supplies & Prepares]
+    Mage --> Sage[Sage<br/>Teaches & Guides]
+    Mage --> Sorcerer[Sorcerer<br/>Mastery of Elements]
     
-    Scholar --> Planner[Planner<br/>Organizes & Designs]
-    Scholar --> Sage[Sage<br/>Teaches & Guides]
+    Thief --> Rogue[Rogue<br/>Resource Acquisition]
+    Thief --> Scout[Scout<br/>Discovers & Adapts]
     
-    Ranger --> Procurer[Procurer<br/>Gathers & Collects]
-    Ranger --> Explorer[Explorer<br/>Discovers & Adapts]
+    Monk --> Caretaker[Caretaker<br/>Nurtures & Supports]
+    Monk --> Artisan[Artisan<br/>Creates & Builds]
     
-    %% Advanced Classes
+    %% Advanced Classes (Tier 3)
     Guardian --> Sentinel[Sentinel<br/>Home Security Expert]
     Guardian --> Engineer[Engineer<br/>Systems Optimizer]
+    
+    Berserker --> Gladiator[Gladiator<br/>Challenge Crusher]
+    Berserker --> Ranger[Ranger<br/>Outdoor Specialist]
+    
+    Sage --> Mentor[Mentor<br/>Skill Development]
+    Sage --> Researcher[Researcher<br/>Information Specialist]
+    
+    Sorcerer --> Elementalist[Elementalist<br/>Environmental Master]
+    Sorcerer --> Enchanter[Enchanter<br/>Enhancement Expert]
+    
+    Rogue --> Procurer[Procurer<br/>Gathers & Collects]
+    Rogue --> Merchant[Merchant<br/>Resource Management]
+    
+    Scout --> Pathfinder[Pathfinder<br/>Opportunity Finder]
+    Scout --> Troubleshooter[Troubleshooter<br/>Problem Solving]
     
     Caretaker --> Healer[Healer<br/>Health & Wellness Focus]
     Caretaker --> Mediator[Mediator<br/>Resolves Conflicts]
@@ -35,30 +50,15 @@ graph TD
     Artisan --> Fabricator[Fabricator<br/>Makes Functional Items]
     Artisan --> Designer[Designer<br/>Creates Beautiful Spaces]
     
-    Provider --> Chef[Chef<br/>Meal Planning & Cooking]
-    Provider --> Quartermaster[Quartermaster<br/>Inventory Management]
-    
-    Planner --> Strategist[Strategist<br/>Long-term Planning]
-    Planner --> Coordinator[Coordinator<br/>Event Organization]
-    
-    Sage --> Mentor[Mentor<br/>Skill Development]
-    Sage --> Researcher[Researcher<br/>Information Specialist]
-    
-    Procurer --> Harvester[Harvester<br/>Resource Gathering]
-    Procurer --> Acquirer[Acquirer<br/>Shopping & Procurement]
-    
-    Explorer --> Scout[Scout<br/>Finds New Opportunities]
-    Explorer --> Troubleshooter[Troubleshooter<br/>Solves Unique Problems]
-    
-    %% Prestige Classes (with dotted lines)
+    %% Prestige Classes (Tier 4)
     Sentinel & Engineer --> |Master Level| Warden[Warden<br/>Home Fortress Master]
+    Gladiator & Ranger --> |Master Level| Champion[Champion<br/>Elite Challenge Master]
+    Mentor & Researcher --> |Master Level| Vizier[Vizier<br/>Wisdom Keeper]
+    Elementalist & Enchanter --> |Master Level| Archmage[Archmage<br/>Magical Mastery]
+    Procurer & Merchant --> |Master Level| Supplier[Supplier<br/>Resource Network Master]
+    Pathfinder & Troubleshooter --> |Master Level| Explorer[Explorer<br/>Solution Creator]
     Healer & Mediator --> |Master Level| Guardian_Angel[Guardian Angel<br/>Family Wellbeing Expert]
     Fabricator & Designer --> |Master Level| Architect[Architect<br/>Home Transformation Specialist]
-    Chef & Quartermaster --> |Master Level| Steward[Steward<br/>Household Resource Master]
-    Strategist & Coordinator --> |Master Level| Director[Director<br/>Family CEO]
-    Mentor & Researcher --> |Master Level| Vizier[Vizier<br/>Wisdom Keeper]
-    Harvester & Acquirer --> |Master Level| Supplier[Supplier<br/>Resource Network Master]
-    Scout & Troubleshooter --> |Master Level| Pathfinder[Pathfinder<br/>Solution Creator]
 
     %% Specialization connections
     classDef baseClass fill:#ffe6cc,stroke:#d79b00
@@ -67,47 +67,67 @@ graph TD
     classDef prestige fill:#e1d5e7,stroke:#9673a6
     
     class Novice baseClass
-    class Keeper,Crafter,Scholar,Ranger baseClass
-    class Guardian,Caretaker,Artisan,Provider,Planner,Sage,Procurer,Explorer intermediate
-    class Sentinel,Engineer,Healer,Mediator,Fabricator,Designer,Chef,Quartermaster,Strategist,Coordinator,Mentor,Researcher,Harvester,Acquirer,Scout,Troubleshooter advanced
-    class Warden,Guardian_Angel,Architect,Steward,Director,Vizier,Supplier,Pathfinder prestige
+    class Warrior,Mage,Thief,Monk baseClass
+    class Guardian,Berserker,Sage,Sorcerer,Rogue,Scout,Caretaker,Artisan intermediate
+    class Sentinel,Engineer,Gladiator,Ranger,Mentor,Researcher,Elementalist,Enchanter,Procurer,Merchant,Pathfinder,Troubleshooter,Healer,Mediator,Fabricator,Designer advanced
+    class Warden,Champion,Vizier,Archmage,Supplier,Explorer,Guardian_Angel,Architect prestige
 ```
 
 ## Job Class Tiers
 
 ### Base Classes (Tier 1)
-Everyone begins as a **Novice** and can progress into any of the four foundational roles:
+Everyone begins as a **Novice** and can progress into any of the four foundational roles currently implemented in the system:
 
-* **Keeper** - Maintains and protects the household environment
-* **Crafter** - Creates and builds things needed by the household
-* **Scholar** - Organizes information and plans household activities
-* **Ranger** - Gathers resources and explores outside opportunities
+* **Warrior** - Specializes in strength, protection, and overcoming physical challenges
+* **Mage** - Masters knowledge, planning, and the management of household systems
+* **Thief** - Excels in resource acquisition, efficiency, and stealth task completion
+* **Monk** - Achieves balance through discipline, consistency, and supportive actions
 
 ### Intermediate Specializations (Tier 2)
 After mastering a base class, characters can specialize further:
 
-#### Keeper Specializations
+#### Warrior Specializations
 * **Guardian** - Focuses on home security and infrastructure maintenance
-* **Caretaker** - Nurtures family members and supports emotional wellbeing
+* **Berserker** - Channels focused energy into completing difficult tasks and challenges
 
-#### Crafter Specializations
-* **Artisan** - Creates physical items and improves living spaces
-* **Provider** - Prepares resources and supplies for the household
-
-#### Scholar Specializations
-* **Planner** - Organizes schedules, projects, and household systems
+#### Mage Specializations
 * **Sage** - Shares knowledge and provides guidance to family members
+* **Sorcerer** - Masters environmental systems and elemental controls of the home
 
-#### Ranger Specializations
-* **Procurer** - Specializes in acquiring needed resources efficiently
-* **Explorer** - Discovers new opportunities and adapts to changing situations
+#### Thief Specializations
+* **Rogue** - Specializes in efficiently acquiring and managing resources
+* **Scout** - Discovers new opportunities and adapts to changing situations
+
+#### Monk Specializations
+* **Caretaker** - Nurtures family members and supports emotional wellbeing
+* **Artisan** - Creates physical items and improves living spaces
 
 ### Advanced Specializations (Tier 3)
 With experience in an intermediate role, characters can focus on highly specialized skills:
 
 #### Guardian Paths
-* **Sentinel** - Expert in home security, safety protocols and emergency preparedness
+* **Sentinel** - Expert in home security, safety protocols, and emergency preparedness
 * **Engineer** - Masters home systems, repairs, and infrastructure optimization
+
+#### Berserker Paths
+* **Gladiator** - Challenge crusher who excels at completing difficult or demanding tasks
+* **Ranger** - Outdoor specialist who manages external home areas and exterior maintenance
+
+#### Sage Paths
+* **Mentor** - Develops skills in other family members and provides coaching
+* **Researcher** - Gathers and organizes information for family decision-making
+
+#### Sorcerer Paths
+* **Elementalist** - Masters control over home environment systems (temperature, lighting, etc.)
+* **Enchanter** - Specializes in enhancing and improving existing household systems
+
+#### Rogue Paths
+* **Procurer** - Efficiently gathers resources through budgeting or bulk acquisition
+* **Merchant** - Excels at inventory management and resource allocation
+
+#### Scout Paths
+* **Pathfinder** - Identifies new opportunities, activities, and resources for the family
+* **Troubleshooter** - Solves unusual problems and adapts to unexpected situations
 
 #### Caretaker Paths
 * **Healer** - Focuses on family health, wellness routines, and care during illness
@@ -115,50 +135,30 @@ With experience in an intermediate role, characters can focus on highly speciali
 
 #### Artisan Paths
 * **Fabricator** - Creates functional household items and handles complex repairs
-* **Designer** - Transforms spaces for beauty, comfort and optimized functionality
-
-#### Provider Paths
-* **Chef** - Masters meal planning, food preparation, and nutrition management
-* **Quartermaster** - Excels at inventory management and resource allocation
-
-#### Planner Paths
-* **Strategist** - Develops long-term family plans and systematic approaches
-* **Coordinator** - Organizes events, schedules, and complex household activities
-
-#### Sage Paths
-* **Mentor** - Develops skills in other family members and provides coaching
-* **Researcher** - Gathers and organizes information for family decision-making
-
-#### Procurer Paths
-* **Harvester** - Efficiently gathers resources through gardening or bulk acquisition
-* **Acquirer** - Masters shopping, budgeting, and finding the best deals
-
-#### Explorer Paths
-* **Scout** - Identifies new opportunities, activities, and resources for the family
-* **Troubleshooter** - Solves unusual problems and adapts to unexpected situations
+* **Designer** - Transforms spaces for beauty, comfort, and optimized functionality
 
 ### Prestige Classes (Tier 4)
 By mastering two related advanced specializations, characters can unlock these powerful hybrid roles:
 
 * **Warden** (Sentinel + Engineer) - Home fortress master with comprehensive protection skills
+* **Champion** (Gladiator + Ranger) - Elite task completer who excels at difficult challenges inside and outside the home
+* **Vizier** (Mentor + Researcher) - Wisdom keeper who both acquires knowledge and shares it effectively
+* **Archmage** (Elementalist + Enchanter) - Master of home systems who can create perfect environmental conditions
+* **Supplier** (Procurer + Merchant) - Resource network master ensuring the family never lacks necessities
+* **Explorer** (Pathfinder + Troubleshooter) - Solution creator who identifies opportunities and overcomes obstacles
 * **Guardian Angel** (Healer + Mediator) - Family wellbeing expert balancing physical and emotional health
 * **Architect** (Fabricator + Designer) - Transforms living spaces with both function and beauty
-* **Steward** (Chef + Quartermaster) - Manages all household resources with maximum efficiency
-* **Director** (Strategist + Coordinator) - Family CEO handling both long-term vision and daily operations
-* **Vizier** (Mentor + Researcher) - Wisdom keeper who both acquires knowledge and shares it effectively
-* **Supplier** (Harvester + Acquirer) - Resource network master ensuring the family never lacks necessities
-* **Pathfinder** (Scout + Troubleshooter) - Solution creator who identifies opportunities and overcomes obstacles
 
 ## Job Class Ecosystem Interactions
 
 The household job classes work together in a complementary ecosystem:
 
-* **Keepers** maintain what **Crafters** create
-* **Scholars** plan what **Rangers** will gather
-* **Guardians** protect the spaces **Artisans** improve
-* **Caretakers** support family members while **Providers** supply their physical needs
-* **Planners** create systems that **Procurers** fulfill
-* **Sages** develop knowledge that **Explorers** expand
+* **Warriors** protect what **Monks** maintain
+* **Mages** plan what **Thieves** will acquire
+* **Guardians** secure the spaces **Artisans** improve
+* **Berserkers** tackle the challenges that **Scouts** identify
+* **Sages** develop knowledge that **Sorcerers** implement
+* **Caretakers** support family members while **Rogues** supply their physical needs
 
 ## Job Class Abilities
 
