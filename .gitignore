@@ -1,12 +1,2 @@
-.obsidian/app.json
-.obsidian/appearance.json
-.obsidian/backlink.json
-.obsidian/core-plugins.json
-.obsidian/graph.json
-.obsidian/hotkeys.json
-.obsidian/workspace
-.obsidian/themes/Emerald.css
-.obsidian/themes/Night Owl.css
-.obsidian/themes/Obsidianite.css
-.trash/Login / Start Screen.md
-.trash/Start Screen / Login.md
+*.aider
+*.obsidian

@@ -87,38 +87,57 @@ Job classes determine your character's abilities, strengths, and approach to com
 * [[Forager]] - Finds valuable opportunities in unexpected places
 
 ## Special & Hybrid Classes
+* [[Freelancer]] - Customizes abilities based on current needs and projects
+  * [[Onion Knight]] → Highly adaptable generalist who can take on various roles
+  * [[Mime]] → Copies successful strategies from teammates
+* [[Mediator/Trainer]] - Facilitates team harmony and skill development
+  * [[Puppetmaster]] → Excels at delegation and managing multiple projects
+  * [[Beastmaster]] → Tames chaotic situations and directs energy productively
 * [[Blue Mage]] - Learns and adapts techniques from others
 * [[Red Mage]] - Balances different approaches for versatile task handling
-* [[Onion Knight]] - Highly adaptable generalist who can take on various roles
-* [[Freelancer]] - Customizes abilities based on current needs and projects
-* [[Mime]] - Copies successful strategies from teammates
-* [[Dancer]] - Creates rhythms and routines for consistent productivity
-* [[Gambler]] - Takes calculated risks for potentially higher rewards
-* [[Arithmetician/Calculator]] - Uses mathematical precision to optimize processes
-* [[Mediator/Trainer]] - Facilitates team harmony and skill development
-* [[Scholar]] - Researches and applies best practices to improve outcomes
 * [[Geomancer]] - Adapts to work environment to maximize productivity
-* [[Puppetmaster]] - Excels at delegation and managing multiple projects
-* [[Beastmaster]] - Tames chaotic situations and directs energy productively
+  * [[Dancer]] → Creates rhythms and routines for consistent productivity
+  * [[Gambler]] → Takes calculated risks for potentially higher rewards
+* [[Arithmetician/Calculator]] - Uses mathematical precision to optimize processes
+* [[Scholar]] - Researches and applies best practices to improve outcomes
 
 ## Final Fantasy XIV Specific Jobs
-* [[Astrologian]] - Uses divination to predict and prepare for challenges
-* [[Gunbreaker]] - Balanced approach to offense and defense in task management
-* [[Dancer]] - Follows patterns and inspires team with graceful efficiency
-* [[Reaper]] - Harvests rewards from completed tasks, building momentum
-* [[Sage]] - Uses advanced techniques to simultaneously support while being productive
-* [[Viper]] - Precise and deadly focus on high-priority tasks
-* [[Pictomancer]] - Visualizes outcomes to manifest better results
-* [[Vanguard]] - Takes the lead on challenging projects
-* [[Beastmaster]] - Harnesses untamed energy for productive purposes
+* [[Conjurer]] - Harnesses natural energies for healing
+  * [[White Mage]] → Restores team energy and removes obstacles to progress
+  * [[Astrologian]] → Uses divination to predict and prepare for challenges
+* [[Marauder]] - Wields heavy axes with powerful techniques
+  * [[Warrior]] → Masters rage to enhance defensive capabilities
+  * [[Gunbreaker]] → Balanced approach to offense and defense in task management
+* [[Lancer]] - Precision specialist with polearms
+  * [[Dragoon]] → Uses spears and jump attacks for high-priority tasks
+  * [[Reaper]] → Harvests rewards from completed tasks, building momentum
+* [[Arcanist]] - Uses knowledge and planning to solve problems
+  * [[Summoner]] → Delegates work effectively by "summoning" resources
+  * [[Sage]] → Uses advanced techniques to simultaneously support while being productive
+* [[Rogue]] - Finds shortcuts and efficiencies
+  * [[Ninja]] → Master of stealth and unnoticed task completion
+  * [[Viper]] → Precise and deadly focus on high-priority tasks
+* [[Thaumaturge]] - Harnesses elemental forces
+  * [[Black Mage]] → Transforms difficult tasks into achievements
+  * [[Pictomancer]] → Visualizes outcomes to manifest better results
+* [[Gladiator]] - Sword and shield specialist
+  * [[Paladin]] → Combines physical defense with protective abilities
+  * [[Vanguard]] → Takes the lead on challenging projects
 
 ## Legacy Classes
-* [[Devout]] - Deeply committed to supporting team wellness
-* [[Festival-Goer]] - Maintains team morale through celebration of achievements
-* [[Fell Knight/Dark Knight]] - Channels negative emotions into productive outcomes
-* [[Flintlock]] - Pioneer in new task management techniques
-* [[Viking]] - Bold, direct approach to overwhelming challenges
-* [[Warmage]] - Specialized in tackling the most difficult and stressful tasks
+* [[Knight]] - Physical class with high defense and attack
+  * [[Holy Knight]] → Combines defensive prowess with light-based abilities
+  * [[Fell Knight/Dark Knight]] → Channels negative emotions into productive outcomes
+* [[Mage]] - Basic magical practitioner
+  * [[Devout]] → Deeply committed to supporting team wellness
+  * [[Warmage]] → Specialized in tackling difficult and stressful tasks
+* [[Hunter]] - Tracks and completes objectives with patience
+  * [[Ranger]] → Specialist in outdoor and nature-related tasks
+  * [[Beastmaster]] → Harnesses untamed energy for productive purposes
+* [[Adventurer]] - Seeks new experiences and challenges
+  * [[Festival-Goer]] → Maintains team morale through celebration of achievements
+  * [[Flintlock]] → Pioneer in new task management techniques
+  * [[Viking]] → Bold, direct approach to overwhelming challenges
 
 Each job class offers unique abilities that unlock as you gain experience. The abilities reflect the class's approach to productivity and task completion in everyday life.
 
