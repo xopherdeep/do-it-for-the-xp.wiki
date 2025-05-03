@@ -20,9 +20,10 @@ XP is a **gamified RPG chore app** that brings fantasy gaming elements into your
 
 | Point Type | Symbol | What It Does | How to Earn |
 |------------|--------|--------------|------------|
-| [[Experience Points (XP)]] | ⚔️ | Level up your character | Complete achievements |
 | [[Ability Points (AP)]] | 🔮 | Unlock special abilities | Master difficult tasks |
+| [[Experience Points (XP)]] | ⚔️ | Level up your character | Complete achievements |
 | [[Gold Points (GP)]] | 💰 | Purchase accessories and items | Complete bonus objectives |
+| [[Health Points (HP)]] | ❤️ | Sustain your character during challenges | Rest, eat healthy meals, maintain good habits |
 | [[Magic Points (MP)]] | ✨ | Cast abilities to help with tasks | Regenerates daily, based on level |
 
 ## 🏕️ Explore Your Hometown
@@ -33,7 +34,7 @@ Visit various locations in your personal hometown to enhance your adventure:
 * 🏥 **[Hospital](/hometown/hospital)** - Restore health and status
 * 🏛️ **[Temple](/temple)** - Train abilities and gain wisdom
 * 🏦 **[Bank](/hometown/bank)** - Manage and invest your Gold Points
-* 🏨 **[Inn](/hometown/hotel)** - Rest and prepare for new quests
+* 🏨 **[Hotel](/hometown/hotel)** - Rest and prepare for new quests
 
 ## 🚀 How It Works
 

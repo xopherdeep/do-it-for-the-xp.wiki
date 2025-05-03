@@ -1,41 +1,50 @@
-Abilities are rewards that usually don't qualify/quantify into a monetary value. They are designed to motivate and gamify real-life activities or in-game achievements. The system allows users to cast abilities based on specific criteria, such as maintaining a certain threshold of Ability Points (AP) over a defined period (daily, weekly, etc.) or meeting character-level prerequisites.
+# Abilities
 
-### How Abilities Work
-Abilities are categorized into two main types:
+## Overview
+Abilities in the XP App are special skills and powers that characters can use to help complete tasks, overcome challenges, and support family members. They represent the gamified version of real-world skills and strategies.
 
-1. **Real-Life Rewards**: These are tied to real-world activities, such as watching TV, playing video games, or going on a family outing. For example, you may set a daily requirement threshold of 25 [[Ability Points (AP)]] a day. Only when you're maintaining at least 25 [[Ability Points (AP)]] a day can you cast the ability.
+## Types of Abilities
 
-2. **In-Game Abilities**: These are tied to gameplay mechanics, such as casting spells or using special powers. They may require specific character levels, class requirements, or other prerequisites.
+### Task Abilities
+- **Task Simplifiers**: Reduce the complexity of certain chore types
+- **Time Savers**: Complete tasks more quickly
+- **Quality Enhancers**: Improve the results of completed tasks
 
-### AP and MP Relationship
-- **Ability Points (AP)**: Function as a threshold requirement that must be maintained to access an ability. AP points are not spent when casting; they determine which abilities you can access.
-- **Magic Points (MP)**: Are consumed when an ability is cast. Each ability has an MP cost that is deducted when used.
-- If the user falls below the required AP threshold, the ability becomes locked again, adding a strategic layer to MP management.
+### Support Abilities
+- **Healing**: Restore HP to yourself or family members
+- **Encouragement**: Boost motivation and performance
+- **Energy Renewal**: Help restore MP for continued ability usage
 
-### Casting Abilities
-Abilities are cast based on AP threshold requirements, which are tracked over different time periods:
+### Special Abilities
+- **Focus Powers**: Improve concentration for difficult tasks
+- **Habit Formers**: Make regular tasks easier to maintain
+- **Creativity Boosts**: Enhance problem-solving for complex challenges
 
-* #### #AP a Day
-	* Watch TV
-	* Play Video Games
-* #### #AP a Week / Bi-weekly
-	* Hangout with friends on the weekend
-	* Sleepover
-	* Movie Night
-* #### #AP a Month
-	* Family outing
-* #### #AP a Year
-	* Family Vacation
+## Unlocking Abilities
+- Spend [[Points/Ability Points (AP)|Ability Points (AP)]] to unlock abilities in your skill tree
+- Abilities are organized by job class and level requirements
+- More powerful abilities become available as you level up
+- Some abilities require prerequisites in the skill tree
 
-### Additional Features
-- **Presets**: The system includes predefined abilities (presets) for different categories, such as "Time Mage" or "Technician." Users can add these presets to their abilities list or customize them further.
-- **Ability Status**: Abilities can have statuses like "Locked," "Unlocked," "Available," or "Cooling" (if on cooldown).
-- **Integration**: The abilities system integrates with other features, such as character progression and task management, to provide a seamless experience.
+## Using Abilities
+1. Select the ability from your ability menu
+2. Pay the required [[Points/Magic Points (MP)|Magic Points (MP)]] cost
+3. Apply the ability to the appropriate task or person
+4. Benefit from the ability's effects for its duration
 
-### Related Pages
-- [[Creating-Abilities]] - Guide to using the Create/Update Ability interface
-- [[Ability Points (AP)]] - Understanding how AP thresholds work
-- [[Magic Points (MP)]] - Understanding MP costs for abilities
+## Training Abilities
+Visit the [[Temple]] to:
+- Practice using abilities more efficiently
+- Reduce the MP cost of frequently used abilities
+- Increase the effectiveness or duration of abilities
+- Learn combination abilities with family members
+
+## Related Concepts
+- [[Job Classes]]
+- [[Points/Magic Points (MP)|Magic Points (MP)]]
+- [[Points/Ability Points (AP)|Ability Points (AP)]]
+- [[Points/Health Points (HP)|Health Points (HP)]]
+- [[Temple]]
 
 
 
