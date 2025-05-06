@@ -52,7 +52,7 @@ This document provides a guide on how to effectively review, understand, and con
 ## Key Areas to Focus On
 
 ### 1. Battle System
-- **Components**: `BattleGround.vue`, `XpFabBattleActions.vue`
+- **Components**: `BattleField.vue`, `XpFabBattleActions.vue`
 - **Services**: `BattleService.ts`, `BestiaryService.ts`
 - **Store**: `store/mutations.ts` (battle-related mutations), `store/actions.ts` (battle-related actions)
 - **Utils**: `BattleroomTestUtils.ts`

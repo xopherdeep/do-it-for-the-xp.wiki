@@ -83,7 +83,7 @@ The Battleroom Dev Tools are accessible in development environments via the deve
 The Battleroom Dev Tools component is implemented as a Vue component using the Ionic framework. It integrates with the core battle system components to provide a testing environment.
 
 ### Key Component Dependencies
-- **BattleGround**: Core battle visualization component
+- **BattleField**: Core battle visualization component
 - **XpTypingText**: Text animation component for battle dialogs
 - **Ionic Components**: UI framework elements (modals, action sheets, etc.)
 
