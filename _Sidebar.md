@@ -23,7 +23,12 @@
   * [[My Growth]]
     * [[Badges]]
   * [[My Notifications]]
-  * [[Party]]				
+  * [[Party]]
+    * [[MMO Party System]]
+    * [[Races and Classes]]
+    * [[Party Synergies]]
+    * [[Skill Trees]]
+    * [[Progression Systems]]
 
 ### My Home
 * [[Calendar]]
@@ -112,10 +117,12 @@
     * [[Magic Points (MP)]]
   * [[Job Classes]]
     * [[About Job Classes]]
+    * [[Class Evolution]]
     * [[Black Mage]]
     * [[White Mage]]
     * [[Time Mage]]
     * [[Scholar]]
+  * [[Races]]
 
 ### About XP
 * [[About XP]]
