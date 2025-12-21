@@ -18,7 +18,7 @@ This document provides a guide on how to effectively review, understand, and con
 - Key folders to review:
   - **views/**: Contains Vue components for the UI.
   - **lib/**: Includes utility functions and services like the `BattleService`.
-  - **store/**: Manages application state using Vuex.
+  - **store/**: Manages application state using **Pinia** (newly implemented) and Vuex (legacy - **DEPRECATED**).
 
 ### 3. Use Development Tools
 - The `BattleroomDevTools` component provides a dedicated UI for testing and debugging the battle system.
@@ -54,13 +54,13 @@ This document provides a guide on how to effectively review, understand, and con
 ### 1. Battle System
 - **Components**: `BattleField.vue`, `XpFabBattleActions.vue`
 - **Services**: `BattleService.ts`, `BestiaryService.ts`
-- **Store**: `store/mutations.ts` (battle-related mutations), `store/actions.ts` (battle-related actions)
+- **Store**: `store/stores/battle.ts` (Pinia), `store/mutations.ts` (legacy battle mutations), `store/actions.ts` (legacy battle actions)
 - **Utils**: `BattleroomTestUtils.ts`
 
 ### 2. Task and Quest System
 - **Components**: `MyTask.vue`
 - **Services**: (if any)
-- **Store**: (task/quest related mutations and actions)
+- **Store**: `store/stores/user.ts` (Pinia)
 
 ### 3. User Interface
 - **Components**: Examine the components in the `views/` directory to understand how the UI is structured.

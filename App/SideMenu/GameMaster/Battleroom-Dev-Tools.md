@@ -88,7 +88,7 @@ The Battleroom Dev Tools component is implemented as a Vue component using the I
 - **Ionic Components**: UI framework elements (modals, action sheets, etc.)
 
 ### State Management
-The tool maintains its own internal state for development purposes, but it can also interact with the global Vuex store to trigger battle-related actions and mutations.
+The tool maintains its own internal state for development purposes, but it can also interact with **Pinia** stores (and legacy **Vuex** stores) to trigger battle-related actions and mutations.
 
 ### Data Sources
 - User profiles from ProfileDb
