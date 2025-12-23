@@ -2,6 +2,13 @@
 ---
 [[Home]] - See [[Pages]]
 
+### Developer Docs
+* [[Architecture]]
+* [[Component-Library]]
+* [[Hooks-Reference]]
+* [[Temple-System]]
+* [[current_context]] - *For AI/Human Handoff*
+
 ### Start Screen
 * [[Loading Screen(s)]]
 * [[Login]] / [[Log Out]]
@@ -61,11 +68,12 @@
 ### The Dungeon
 * [[World Islands]]
 * [[Battle System]]
+  * [[Battle System Engine]]
   * [[Random Encounters]]
   * [[Temple Battles]]
   * [[Boss Battles]]
 * [[Difficulty Levels]]
-* [[Temple System]]
+* [[Temple-System]]
 
 ### Game Master
 * [[Dashboard]]

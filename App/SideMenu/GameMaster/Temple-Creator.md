@@ -51,6 +51,6 @@ Before publishing:
 
 ## Related Pages
 - [[Temples]]
-- [[Temple System]]
+- [[Temple-System]]
 - [[Battle System]]
 - [[Bestiary]]

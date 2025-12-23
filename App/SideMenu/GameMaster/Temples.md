@@ -42,7 +42,7 @@ Key gameplay elements in temples include:
 
 ## Related Pages
 - [[Temple Creator]]
-- [[Temple System]]
+- [[Temple-System]]
 - [[Battle System]]
 - [[Temple Battles]]
 - [[Boss Battles]]

@@ -1,5 +1,7 @@
 # Battleground Design Document
 
+> **See also:** [Battle System Engine](./Battle-System-Engine.md) for spawning, HP, and dungeon mechanics.
+
 ## 1. Purpose
 
 The Battleground component serves as the visual and functional environment for turn-based battles, mimicking classic JRPG systems. It is designed to be a modular and extensible system that can support various battle scenarios, enemy types, and player configurations.
