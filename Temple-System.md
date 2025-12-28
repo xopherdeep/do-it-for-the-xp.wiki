@@ -184,12 +184,15 @@ The Game Master can create custom temples via the **Temple Creator** in the comp
 - ✅ Lock toggle per door
 - ✅ Adjacent room detection
 - ✅ Monster room beast selector
+- ✅ Loot room configuration (Treasures, GP, Items, Mimics)
+- ✅ Shop room connection (ShopsDb integration)
 - ✅ Room navigation (prev/next)
+- ✅ Smooth navigation return paths (Scroll & Highlight)
+- ✅ Contextual focus (Accordion tier isolation)
 
 ### In Progress
-- 🔄 Loot room configuration
-- 🔄 Treasure chest reward selector
 - 🔄 Chest rarity settings
+- 🔄 Health/Mana restoration settings
 
 ### Pending
 - ⏳ Shop room inventory/pricing

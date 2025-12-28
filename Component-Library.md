@@ -162,16 +162,30 @@ RPG-styled menu with hover effects and selection states. Used throughout the app
 
 **Path**: `components/molecules/StatBox/`
 
-Displays stat information with labels, values, and optional progress bars.
+Displays stat information with labels, values, and optional progress bars. Recently enhanced with premium glassmorphic styling and automated number counting.
 
+#### Features
+- **Stat Counting**: Automatically animates numbers from 0 to the target value on load using `vue3-autocounter`.
+- **Premium Aesthetics**: Features a glassmorphic design with `backdrop-filter`, semi-transparent borders, and deep shadows.
+- **Interactive States**: Smooth hover transitions with lift effects and color shifts.
+
+#### Usage
 ```vue
 <XpStatBox 
-  label="HP"
-  :current="currentHP"
-  :max="maxHP"
-  color="red"
+  :value="1250"
+  label="XP Today"
+  iconName="fa-calendar-day"
+  iconColor="primary"
 />
 ```
+
+| Prop | Type | Description |
+|------|------|-------------|
+| `value` | Number/String | The numerical value to display (animated) |
+| `label` | String | Description text below the value |
+| `iconName` | String | FontAwesome icon class (e.g., `fa-heart`) |
+| `iconColor` | String | Theme color for the icon (primary, success, etc.) |
+| `onClick` | Function | Optional click handler (makes box clickable) |
 
 ---
 

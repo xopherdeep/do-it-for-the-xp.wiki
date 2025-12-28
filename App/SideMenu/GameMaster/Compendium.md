@@ -1,32 +1,30 @@
 # Game Master Compendium
 
-The Compendium is a comprehensive reference guide for the XP app's game world. This knowledge repository contains detailed information on all game elements, mechanics, and systems.
+The Compendium is a comprehensive reference guide for the XP app's game world. It serves as both an intro/tour for parents and an informative dashboard for game insights.
 
-## What's in the Compendium?
+## Compendium Slides
 
-The Compendium includes detailed information on:
+The splash tutorial follows the narrative: **Hook → Stakes → Defense → Training → Economy → Payoff**
 
-### Points Systems
-- [[Experience Points (XP)]] - How players earn and use experience points
-- [[Gold Points (GP)]] - The in-game currency system and economy
-- [[Ability Points (AP)]] - Points used to acquire and upgrade special abilities
+| Slide | Title | Focus |
+|-------|-------|-------|
+| 0 | GameMaster™ | Welcome overview with 6 clickable boxes |
+| 1 | Beasts & Battles | THE HOOK: Chores become monsters |
+| 2 | Health & Mana | THE STAKES: HP/MP system |
+| 3 | Abilities & Powers | THE DEFENSE: Spells and consistency |
+| 4 | Temples | THE TRAINING: Where habits become superpowers |
+| 5 | Gold & Shops | THE ECONOMY: GP, items, and budgeting |
+| 6 | Experience & Leveling | THE PAYOFF: XP and permanent growth |
 
-### Characters and Challenges
-- [[Character Stats]] - Attributes and statistics for player characters
-- [[Beasts & Challenges]] - Information on enemies, monsters, and battle challenges
-- [[Quests & Adventures]] - Details on available quests and adventure opportunities
+## Welcome Dashboard Boxes
 
-### Game Locations
-- [[Temples & Training]] - Information on temple locations and training opportunities
-- [[Shops & Marketplace]] - Details on available shops and marketplace mechanics
-
-## Usage Guide
-
-The Compendium serves as both a reference tool for players and a creation tool for game masters. Use it to:
-- Look up information on game mechanics
-- Design balanced challenges 
-- Create new content with consistent rules
-- Understand how different game systems interact
+Ordered to match tab navigation (Bestiary → Powers → Temples → Economy → Quests):
+- **Beasts** → Beasts slide (1)
+- **Powers** → AP slide (3)
+- **Temples** → Temples slide (4)
+- **Items** → GP slide (5)
+- **Shops** → GP slide (5)
+- **Quests** → XP slide (6)
 
 ## Related Pages
 - [[Dashboard]]

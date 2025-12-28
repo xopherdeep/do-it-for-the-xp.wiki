@@ -1,7 +1,7 @@
 # Current Context
 
-> **Last Updated**: 2025-12-23  
-> **Focus Area**: Temple Creator / Room Editor
+> **Last Updated**: 2025-12-25  
+> **Focus Area**: Interface Polish & Audio Logic
 
 ---
 
@@ -13,8 +13,62 @@
 
 ## Recent Development Focus
 
-### Temple Creator (In Progress)
-The primary development focus is building out the **Temple Creator** - a dungeon-maker style tool for Game Masters to design custom training dungeons.
+### Interface Polish (In Progress)
+Refining the core UI elements for a premium RPG feel.
+- ✅ **Main User HUD**: 
+    - Combined HP/MP bar and text labels for cleaner layout.
+    - Improved label visibility and alignment (text below bars).
+    - Grouped stat values for better readability.
+    - Added animated GP Bar stacked above XP Bar.
+    - Applied locale formatting to all HUD numbers (1,000 instead of 1000).
+- ✅ **Area FAB / Page Menu**:
+    - Centered menu on screen (matching User HUD aesthetic).
+    - Added backdrop blur overlay with click-to-close.
+    - Implemented "square-x" close button in top-right.
+    - Fixed Ionic FAB visibility issues by moving menu outside `ion-fab-list`.
+    - **Synchronized Blur State**: Fixed "phase-flipping" and "double-click" issues by letting Ionic handle natural toggles and forcing re-mounts on navigation via unique `:key` bindings.
+- ✅ **User HUD Avatar**:
+    - Optimized avatar image registration to perfectly cover the circular FAB button.
+    - Removed square green border artifacts and optimized hover scaling (1.12x).
+    - Improved AP badge display with "AP %" prefix.
+- ✅ **Navigation Highlighting**:
+    - Implemented global styles to dim non-active tabs in `ion-tab-bar`.
+    - Non-selected tabs are grayscale (90%) and lower opacity (0.55).
+    - Active tabs feature saturation boost, brightness increase, and a subtle vertical lift (translateY).
+    - Added hover transitions for interactive feedback.
+- ✅ **Equipment Modal**:
+    - Converted into a full-page Ionic card modal with `presentation="card"`.
+    - Integrated with the shared premium modal system (matching Profile Modal).
+    - Added user identity (name/level) to modal header for consistency.
+    - Simplified layout styles while maintaining the 7/5 grid split.
+- ✅ **Modal Dismissal System**:
+    - **Ref-Based Dismissal**: Standardized all major modals (`UserProfileModal`, `XpEquipmentModal`, `ItemInfoModal`, `ATMModal`, `SaveAndQuitModal`) to use a local `dismiss()` method via a component `ref`.
+    - **Sound Logic Refinement**: Resolved the "double close sound" issue by using `@click.stop` on close buttons to prevent event bubbling to global UI listeners.
+    - **Clean Event Flow**: Decoupled the parent's `close` state from the button click, moving to the modal's native `didDismiss` lifecycle event to ensure single-emission logic.
+- ✅ **Temple Navigation**: Implemented state-based smooth scrolling, formalized `/splash` default routing, and tiered background strategy (parent-hosted vs child-transparent).
+- ✅ **Quest Type Refactor**: Replaced standard radio groups in `XpAddAchievement` with iconic, dialpad-grid selection modals. Implemented generic `XpTypeSelectorModal` for streamlined Quest and Party type definition.
+- ✅ **Quest Navigation Optimization**: Refactored `XpAddAchievement` to use nested routing and `ion-tabs`, mirroring the Temple Settings architecture for consistent GM experience. Updated child tabs (Type, Heroes, Schedule, Rewards, Config) to individual components with shared state via Provide/Inject.
+- ✅ **Temple Splash Page**:
+    - Created a clean landing page for temple routes with a centered layout.
+    - **Header**: Icon, title, and description centered at top.
+    - **Stats**: 4-column responsive grid showing Rooms, Beasts, Floors, and World.
+    - **WeatherFX**: Integrated with correct world-to-weather mapping (matching `XpTemples.vue`).
+    - **Navigation**: Centered "Temple" tab in navigation bar using the temple's specific icon.
+- ✅ **Quest Type Selection**:
+    - Replaced `ion-radio-group` with two clean, iconic action boxes for Quest Type and Party Type.
+    - Implemented `XpTypeSelectorModal`: a generic, two-step selector (Grid -> Confirmation) matching the temple creator aesthetic.
+    - Updated `useAchievementForm` hook with reactive state for modal visibility and active party type details.
+- ✅ **Code Refactoring**: Split `XpAddAchievement.vue` into separate template (.vue), logic (.ts), and style (.scss) files for better maintainability.
+- ✅ **Setup Slideshow & Dashboard Polish**:
+    - **Dynamic Themed Backgrounds**: Integrated with the global `bg-slide` system, applying color variations (.bg-slide-xp, .bg-slide-gp, etc.) to the `ion-page` for stable, high-performance background transitions.
+    - **Premium Glassmorphism**: Implemented a modern design language using `backdrop-filter: blur`, subtle semi-transparent borders, and deep shadows for "floating" content cards.
+    - **Stat Counting Animations**: Integrated `vue3-autocounter` into the shared `XpStatBox`, providing a satisfying data revealed effect when dashboards load.
+    - **Dashboard Grid Refinement**: Updated `XpDashboardGrid` to support a `:cols` prop for explicit column control. Configured the `WelcomeDashboard` to a 3-column layout (3x2 for the 6 boxes) as requested by the GM.
+    - **Entrance Animations**: Added cubic-bezier staggered entrance animations for hero cards and dashboard components to enhance the "alive" feel of the onboarding flow.
+    - **Custom Navigation**: Replaced standard swiper arrows and bullets with themed, RPG-style indicators matching the Earthbound aesthetic.
+
+### Temple Creator (On Hold)
+The **Temple Creator** tool is largely complete for the current phase, with recent work on room configuration.
 
 **Location**: `src/views/App/SideMenu/XpGameMaster/XpTemples/`
 
@@ -24,7 +78,10 @@ The primary development focus is building out the **Temple Creator** - a dungeon
 - ✅ Adjacent room detection for wall limiting
 - ✅ Monster room beast selector integration
 - ✅ Room navigation within editor
-- 🔄 Loot room configuration (in progress)
+- ✅ Loot room configuration complete
+- ✅ Shop room configuration complete
+- ✅ Smooth navigation return paths with auto-scroll and highlight
+- ✅ Dynamic accordion tier isolation for beast management
 
 **Active Files**:
 - `XpTempleCreator/` - Main creator component
@@ -82,7 +139,9 @@ components/
 
 - Battle dialog may show duplicate intro messages (recently fixed)
 - Wall icons occasionally show wrong icon type (recently fixed)
-- Floor editor grid size needs custom dimensions
+- Floor editor grid size needs custom dimensions (recently fixed)
+- ✅ **Navigation Crash**: Fixed a `TypeError: Cannot read properties of undefined (reading 'preventDefault')` in `WorldPlains.ts` when navigating via FAB shortcuts.
+- Area FAB menu was invisible due to Ionic `ion-fab-list` opacity transitions (recently fixed)
 
 ---
 

@@ -49,6 +49,7 @@ These items are critical for long-term stability and developer experience.
     - ✅ Battle views migrated (BattleField.ts, useBattleEngine.ts)
     - ✅ Dev tools & Test utilities migrated
     - ✅ Vuex uninstalled and store files deleted
+- [x] **Dashboard UI Cleanup**: Refactored `XpDashboard` to use reusable atoms (`XpStatBox`) and grid components (`XpDashboardGrid`), removing dead code.
 
 ### Phase 2: Performance \u0026 Quality
 - [x] **Player Stats \u0026 Leveling System**: Implemented proper HP/MP calculation based on level, job class, and special stats. See [Player-Stats-Leveling.md](./Player-Stats-Leveling.md)
@@ -58,10 +59,106 @@ These items are critical for long-term stability and developer experience.
     - ✅ XP requirements per level (quadratic scaling)
     - ✅ `PlayerStatsService` for centralized calculations
     - ✅ `useBattlePlayer` hook for battle HUD integration
+- [ ] **Page Standardization**: Implement standardized page shells across the app. @[docs/Page-Architecture.md]
+    - [ ] **Game Master Pages**: Convert to `XpRpgPage` pattern (via `XpPage`).
+    - [ ] **Tab Pages**: Standardize `XpTabPage` usage in dashboards.
+    - [ ] **Portal**: Refactor My Portal to proper `XpPortalPage` shell.
+    - [ ] **Dungeon**: Formalize `XpDungeonCrawlerPage`.
 - [x] **Profile Persistence**: Current user profile now persists to localStorage across page reloads
 - [ ] **Unit Testing**: Increase coverage for core logic (Battle System, GP calculations).
 - [ ] **E2E Testing**: Expand Cypress tests for critical flows (Login → Task Completion → Reward).
 - [ ] **Asset Optimization**: Review `assets` folder size and implement lazy loading for images/audio.
+
+### Phase 3: Code Quality & Refactoring
+> **Goal**: Split large files, extract reusable hooks, atomize components. SFCs should be <500 lines.
+
+#### 🪝 Hooks Restructure
+New organized hooks structure with domain subdirectories:
+
+```
+src/hooks/
+├── battle/                    # Battle-related composables
+│   ├── index.ts              # Barrel export
+│   ├── useBattleDialogs.ts   # ✅ Dialog queue, typing, advance
+│   ├── useBattleAnimations.ts # ✅ Attack, hit, victory anims
+│   ├── useBattleRewards.ts   # XP/GP calculation (pending)
+│   └── useBattleEngine.ts    # Core state (move from views)
+├── temple/
+│   └── useTemple.ts          # Gameplay navigation (move here)
+│   # NOTE: useTempleCreator.ts stays in views/XpTempleCreator/hooks/
+├── abilities/
+│   ├── useAbilities.ts       # (move here)
+│   └── useAbilitySystem.ts   # (move here)
+└── ... (useAudio.ts, useDialog.ts, etc.)
+```
+
+**Completed:**
+- [x] Created `hooks/battle/` directory structure
+- [x] Extracted `useBattleAnimations` from BattleGround.ts
+- [x] Extracted `useBattleDialogs` from BattleField.ts
+
+**Pending:**
+- [ ] Audit BattleGround.ts unique features before deprecation
+- [ ] Extract `useBattleRewards` hook
+- [ ] Move `useTemple.ts` to `hooks/temple/`
+- [ ] Move ability hooks to `hooks/abilities/`
+
+#### 🔴 Large Vue Files (>800 lines) - Need Code Split
+
+| File | Lines | Action |
+|------|-------|--------|
+| `BattleroomDevTools.vue` | 1610 | Split into .vue/.ts/.scss |
+| `XpTempleSettings.vue` | 1154 | Split into .vue/.ts/.scss |
+| `XpAddAchievement.vue` | 1429 | ✅ **Split Completed** (.vue/.ts/.scss separation) |
+| `XpAbilities.vue` | 978 | Split into .vue/.ts/.scss |
+| `XpAbilityManager.vue` | 977 | Split into .vue/.ts/.scss |
+| `XpBackgroundSelector.vue` | 906 | Split into .vue/.ts/.scss |
+| `JobClassSelector.vue` | 877 | Split into .vue/.ts/.scss |
+| `SwitchProfile.vue` | 851 | Split into .vue/.ts/.scss |
+| `MyParty.vue` | 845 | Split into .vue/.ts/.scss |
+
+#### 🟠 Large TypeScript Files - Need Modularization
+
+| File | Lines | Action |
+|------|-------|--------|
+| `BattleField.ts` | 1532 | Extract into battle hooks |
+| `BattleGround.ts` | 1315 | **Orphaned** - audit & deprecate |
+| `useBattleEngine.ts` | 974 | Split into sub-hooks |
+| `useTempleCreator.ts` | 929 | Split into sub-hooks |
+
+> [!IMPORTANT]
+> **BattleGround.ts** is orphaned (no .vue, not imported) but contains unique animation work.
+> Do NOT delete without full audit. Toast methods deprecated for battles - use `useBattleDialogs` instead.
+
+#### 🟢 Components to Atomize
+
+**Atoms (single-purpose, primitive):**
+- `CurrencyBadge` - GP/XP/AP display with icon
+- `HealthBar` - Reusable progress bar with color
+- `LevelBadge` - Simple level number display
+- `ElementIcon` - Temple element type with icon/color
+
+**Molecules (atom combinations):**
+- `BeastCard` - Beast preview with stats
+- `RoomTypeSelector` - Room type picker  
+- `QuestPreview` - Quest info card
+- `UserChip` - User avatar + name badge
+
+**Organisms (complex UI sections):**
+- `TempleMap` - Full dungeon map display
+- `AbilityGrid` - FFX-style grid view
+- `BattleHUD` - Complete battle UI
+
+#### 📐 File Splitting Template
+
+When splitting a large SFC:
+```
+ComponentName/
+├── ComponentName.vue    # Template only + imports
+├── ComponentName.ts     # All script logic (defineComponent)
+├── _ComponentName.scss  # All styles
+└── index.ts             # Export barrel
+```
 
 ---
 
@@ -73,8 +170,18 @@ These items are critical for long-term stability and developer experience.
     - ✅ Integrated action menu within dialog box (replaced FAB)
     - ✅ Player HUD with animated HP/MP bars
     - ✅ Battle music integration
+    - ✅ **UI Polish**: Synchronized Area FAB blur, optimized Avatar presentation, standardized Ref-based modal dismissal, implemented global tab-bar highlighting, and added a premium splash page for temple discovery.
+    - ✅ **Temple Navigation**: Implemented state-based smooth scrolling, formalized `/splash` default routing, and tiered background strategy (parent-hosted vs child-transparent).
+    - ✅ **Setup Slideshow Polish**: Transformed the onboarding flow with premium glassmorphic UI, dynamic `bg-slide` color variations per system, and `vue3-autocounter` stat reveal animations.
+    - ✅ **Quest Type Refactor**: Replaced standard radio groups in `XpAddAchievement` with iconic, dialpad-grid selection modals. Implemented generic `XpTypeSelectorModal` for streamlined Quest and Party type definition.
     - [ ] Add "Boss Battles" for major milestones (pending)
     - [ ] Visual polish for battle animations (ongoing)
+
+- [ ] **Unique Equipment System**: Implement consumable and active items to manipulate the task queue. See [Equipment-Mechanics.md](./Equipment-Mechanics.md)
+    - [x] **Documentation**: Defined mechanics and MP costs for all 16 distinct items. ✅
+    - [ ] **Core Logic**: Create `EquipmentService` to handle item effects (MP deduction, task manipulation).
+    - [ ] **UI Integration**: Connect `EquipmentItems.ts` actions to the new service.
+
 
 - [ ] **Hometown Expansion**:
     - **Bank**: Implement interest/investment mechanics for GP.
@@ -93,6 +200,7 @@ These items are critical for long-term stability and developer experience.
   - [x] Room navigation (prev/next) within editor
   - [x] Battle dialog integration with card menu actions
   - [x] RPG-styled menus (XpRpgMenu atomized component)
+  - [x] Area FAB (Page Menu) centered on screen with backdrop + close button
   - [x] Wall icon consistency (using temple element icons)
   - [x] Floor grid size configuration (custom X/Y dimensions)
   - [x] Floor deletion with 1F protection
@@ -100,17 +208,22 @@ These items are critical for long-term stability and developer experience.
   - [x] Room data save/reload with toaster confirmation
   
   **🎯 In Progress:**
-  - [/] **Loot Room Configuration**
-    - [ ] Treasure chest reward selector (items, gold, XP)
-    - [ ] Chest rarity/tier settings
-    - [ ] Mimic chance toggle (trap chest)
-    - [ ] Auto-open vs interact-to-open mode
+  - [x] **Loot Room Configuration** ✅
+    - [x] Treasure chest reward selector (items, gold, XP)
+    - [x] Mimic chance toggle (trap chest) with beast selector
+    - [x] Gold amount slider, consumable items grid
+  - [x] **Shop Room Configuration** ✅
+    - [x] Shop selector linking to existing shops from ShopsDb
+  - [x] **Navigation & Focus** ✅
+    - [x] Formalized `/splash` default routing for temple entry
+    - [x] State-based smooth scroll and highlight on return navigation
+    - [x] Tier-isolated accordion focus for beast management
+    - [x] Tiered background strategy (parent-level `bg-slide`)
   
   **📋 Pending Room Configurations:**
   
   | Room Type | Config Options | Priority |
   |-----------|----------------|----------|
-  | **Shop** | Item inventory, pricing | High |
   | **Health/Mana** | Restoration %, cooldown | Medium |
   | **Key/Master Key** | Key ID, door targets | High |
   | **Trap** | Damage type, amount, visibility | Medium |
