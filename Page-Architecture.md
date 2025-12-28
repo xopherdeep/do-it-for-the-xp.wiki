@@ -37,13 +37,30 @@ A lightweight wrapper for pages that exist inside an `ion-tabs` layout.
 - **Content**: Pure `ion-content` or `ion-router-outlet`.
 - **Navigation**: Relies on the parent `ion-tabs` bar for navigation.
 
-### 3. XpPortalPage
-The immersive hub for the player (Bounty Hunter).
-- **Header**: Transparent / Hidden.
-- **Top Overlay**: "User's Head" / Profile summary floating at the top.
-- **Center**: Navigation FAB (Floating Action Button) for core actions.
-- **Footer**: XP Bar and "Quick Draw" FAB.
-- **Background**: Dynamic based on current world location.
+### 3. XpPortalPage ✅
+The immersive hub for the player (Bounty Hunter). Located at `components/organisms/Page/XpPortalPage.vue`.
+
+**Props:**
+- `loading`: boolean - Shows loading spinner
+- `pageClass`: string - Additional page classes (e.g., `my-portal`)
+
+**Slots:**
+- `#hud` - Top overlay (stats, avatar)
+- `#fabs` - Floating action buttons (quick draw, menu)
+- `#tabs` - Tab bar with router outlet
+- `#modals` - Modal components (stacked outside content)
+
+**Structure:**
+```html
+<ion-page class="xp-portal-page my-portal">
+  <ion-content class="bg-transparent icon-colors">
+    <slot name="hud" />   <!-- HUD overlay -->
+    <slot name="fabs" />  <!-- FABs -->
+    <slot name="tabs" />  <!-- Tabs + router outlet -->
+  </ion-content>
+  <slot name="modals" />  <!-- Modals -->
+</ion-page>
+```
 
 ### 4. XpDungeonCrawlerPage (TempleGrounds)
 A specialized viewfinder page for exploration.
@@ -52,7 +69,8 @@ A specialized viewfinder page for exploration.
 - **Controls**: D-Pad or touch controls overlay.
 - **Style**: Dark, immersive, minimal UI chrome.
 
-## Implementation Roadmap
-1. Standardize `XpPage` (Done).
-2. Refactor existing generic pages to use `XpPage`.
-3. Create dedicated components for `XpPortalPage` and `XpDungeonCrawlerPage` shells if they diverge significantly from `XpPage`.
+## Implementation Status
+1. ✅ Standardize `XpPage` (Done).
+2. 🔄 Refactor existing generic pages to use `XpPage` (In progress).
+3. ✅ `XpPortalPage` shell created and integrated into `MyPortal`.
+4. ⏳ `XpDungeonCrawlerPage` shell (Pending).

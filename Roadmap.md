@@ -59,10 +59,10 @@ These items are critical for long-term stability and developer experience.
     - ✅ XP requirements per level (quadratic scaling)
     - ✅ `PlayerStatsService` for centralized calculations
     - ✅ `useBattlePlayer` hook for battle HUD integration
-- [ ] **Page Standardization**: Implement standardized page shells across the app. @[docs/Page-Architecture.md]
+- [/] **Page Standardization**: Implement standardized page shells across the app. @[docs/Page-Architecture.md]
     - [ ] **Game Master Pages**: Convert to `XpRpgPage` pattern (via `XpPage`).
     - [ ] **Tab Pages**: Standardize `XpTabPage` usage in dashboards.
-    - [ ] **Portal**: Refactor My Portal to proper `XpPortalPage` shell.
+    - [x] **Portal**: Refactor My Portal to proper `XpPortalPage` shell. ✅
     - [ ] **Dungeon/Temple Grounds**: Formalize `XpDungeonCrawlerPage or XpTempleGroundsPage`.
 - [x] **Profile Persistence**: Current user profile now persists to localStorage across page reloads
 - [ ] **Unit Testing**: Increase coverage for core logic (Battle System, GP calculations).
