@@ -63,7 +63,7 @@ These items are critical for long-term stability and developer experience.
     - [ ] **Game Master Pages**: Convert to `XpRpgPage` pattern (via `XpPage`).
     - [ ] **Tab Pages**: Standardize `XpTabPage` usage in dashboards.
     - [ ] **Portal**: Refactor My Portal to proper `XpPortalPage` shell.
-    - [ ] **Dungeon**: Formalize `XpDungeonCrawlerPage`.
+    - [ ] **Dungeon/Temple Grounds**: Formalize `XpDungeonCrawlerPage or XpTempleGroundsPage`.
 - [x] **Profile Persistence**: Current user profile now persists to localStorage across page reloads
 - [ ] **Unit Testing**: Increase coverage for core logic (Battle System, GP calculations).
 - [ ] **E2E Testing**: Expand Cypress tests for critical flows (Login → Task Completion → Reward).
@@ -71,6 +71,18 @@ These items are critical for long-term stability and developer experience.
 
 ### Phase 3: Code Quality & Refactoring
 > **Goal**: Split large files, extract reusable hooks, atomize components. SFCs should be <500 lines.
+
+#### 🧹 Standardization (New)
+- [ ] **Document Standards**: Create `docs/CodingStandards.md` ✅
+- [ ] **Mixin Migration**: Migrate all legacy Mixins to Composables (`src/hooks/`).
+    - [ ] `useTravelingMerchant`
+    - [ ] `useItemFetcher`
+    - [ ] `useUserActions`
+- [ ] **View Restructuring**: 
+    - [ ] Move `src/views/Console` → `src/views/App/Console`
+    - [ ] Elevate `XpGameMaster` → `src/views/App/GameMaster`
+    - [ ] Group System/Settings pages into `src/views/App/SideMenu`
+
 
 #### 🪝 Hooks Restructure
 New organized hooks structure with domain subdirectories:
