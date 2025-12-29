@@ -38,7 +38,7 @@ A lightweight wrapper for pages that exist inside an `ion-tabs` layout.
 - **Navigation**: Relies on the parent `ion-tabs` bar for navigation.
 
 ### 3. XpPortalPage ✅
-The immersive hub for the player (Bounty Hunter). Located at `components/organisms/Page/XpPortalPage.vue`.
+The immersive hub for the player (Bounty Hunter). Located at `components/templates/Page/XpPortalPage.vue`.
 
 **Props:**
 - `loading`: boolean - Shows loading spinner

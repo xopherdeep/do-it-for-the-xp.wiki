@@ -1,7 +1,7 @@
 # Current Context
 
-> **Last Updated**: 2025-12-25  
-> **Focus Area**: Interface Polish & Audio Logic
+> **Last Updated**: 2025-12-29  
+> **Focus Area**: Interface Polish & Code Quality
 
 ---
 
@@ -21,6 +21,7 @@ Refining the core UI elements for a premium RPG feel.
     - Grouped stat values for better readability.
     - Added animated GP Bar stacked above XP Bar.
     - Applied locale formatting to all HUD numbers (1,000 instead of 1000).
+    - **Menu Toggle**: Implemented `menuController` logic for the retro menu button to sync functionality with Quick Draw.
 - ✅ **Area FAB / Page Menu**:
     - Centered menu on screen (matching User HUD aesthetic).
     - Added backdrop blur overlay with click-to-close.
@@ -46,8 +47,8 @@ Refining the core UI elements for a premium RPG feel.
     - **Sound Logic Refinement**: Resolved the "double close sound" issue by using `@click.stop` on close buttons to prevent event bubbling to global UI listeners.
     - **Clean Event Flow**: Decoupled the parent's `close` state from the button click, moving to the modal's native `didDismiss` lifecycle event to ensure single-emission logic.
 - ✅ **Temple Navigation**: Implemented state-based smooth scrolling, formalized `/splash` default routing, and tiered background strategy (parent-hosted vs child-transparent).
-- ✅ **Quest Type Refactor**: Replaced standard radio groups in `XpAddAchievement` with iconic, dialpad-grid selection modals. Implemented generic `XpTypeSelectorModal` for streamlined Quest and Party type definition.
-- ✅ **Quest Navigation Optimization**: Refactored `XpAddAchievement` to use nested routing and `ion-tabs`, mirroring the Temple Settings architecture for consistent GM experience. Updated child tabs (Type, Heroes, Schedule, Rewards, Config) to individual components with shared state via Provide/Inject.
+- ✅ **Quest Type Refactor**: Replaced standard radio groups in `XpConfigAchievement` with iconic, dialpad-grid selection modals. Implemented generic `XpTypeSelectorModal` for streamlined Quest and Party type definition.
+- ✅ **Quest Navigation Optimization**: Refactored `XpConfigAchievement` to use nested routing and `ion-tabs`, mirroring the Temple Settings architecture for consistent GM experience. Updated child tabs (Type, Heroes, Schedule, Rewards, Config) to individual components with shared state via Provide/Inject.
 - ✅ **Temple Splash Page**:
     - Created a clean landing page for temple routes with a centered layout.
     - **Header**: Icon, title, and description centered at top.
@@ -58,7 +59,7 @@ Refining the core UI elements for a premium RPG feel.
     - Replaced `ion-radio-group` with two clean, iconic action boxes for Quest Type and Party Type.
     - Implemented `XpTypeSelectorModal`: a generic, two-step selector (Grid -> Confirmation) matching the temple creator aesthetic.
     - Updated `useAchievementForm` hook with reactive state for modal visibility and active party type details.
-- ✅ **Code Refactoring**: Split `XpAddAchievement.vue` into separate template (.vue), logic (.ts), and style (.scss) files for better maintainability.
+- ✅ **Code Refactoring**: Split `XpConfigAchievement.vue` into separate template (.vue), logic (.ts), and style (.scss) files for better maintainability.
 - ✅ **Setup Slideshow & Dashboard Polish**:
     - **Dynamic Themed Backgrounds**: Integrated with the global `bg-slide` system, applying color variations (.bg-slide-xp, .bg-slide-gp, etc.) to the `ion-page` for stable, high-performance background transitions.
     - **Premium Glassmorphism**: Implemented a modern design language using `backdrop-filter: blur`, subtle semi-transparent borders, and deep shadows for "floating" content cards.
@@ -66,11 +67,18 @@ Refining the core UI elements for a premium RPG feel.
     - **Dashboard Grid Refinement**: Updated `XpDashboardGrid` to support a `:cols` prop for explicit column control. Configured the `WelcomeDashboard` to a 3-column layout (3x2 for the 6 boxes) as requested by the GM.
     - **Entrance Animations**: Added cubic-bezier staggered entrance animations for hero cards and dashboard components to enhance the "alive" feel of the onboarding flow.
     - **Custom Navigation**: Replaced standard swiper arrows and bullets with themed, RPG-style indicators matching the Earthbound aesthetic.
+- ✅ **Code Quality & Linting**: Performed a global cleanup of ESLint errors and warnings across the codebase, including removal of unused imports, console statements, and duplicated methods in major components like `BattleGround.ts`, `BattleState.ts`, and `useAchievementForm.ts`.
 
-### Temple Creator (On Hold)
-The **Temple Creator** tool is largely complete for the current phase, with recent work on room configuration.
+### Temple Creator (Refinement Complete)
+The **Temple Creator** tool has been consolidated and polished for a more cohesive experience.
 
-**Location**: `src/views/App/SideMenu/XpGameMaster/XpTemples/`
+**Location**: `src/app/Admin/XpTemples/`
+
+**Recent Accomplishments**:
+- ✅ **Consolidated Editor**: Removed redundant `TempleFloorEditor.vue` and unified all editing logic into the `Layout` tab (`XpTempleLayout.vue`).
+- ✅ **Centered Grid Layout**: Optimized the grid editor to be centered with the page for better focus and premium aesthetic.
+- ✅ **Integrated Header**: Re-enabled `XpTempleCreatorHeader.vue` within the layout tab for seamless grid resizing.
+- ✅ **Popover Sync**: Updated the quick-edit popover with full feature parity, including item/loot selection.
 
 **Current State**:
 - ✅ Room type selection modal complete
@@ -83,8 +91,8 @@ The **Temple Creator** tool is largely complete for the current phase, with rece
 - ✅ Smooth navigation return paths with auto-scroll and highlight
 - ✅ Dynamic accordion tier isolation for beast management
 
-**Active Files**:
-- `XpTempleCreator/` - Main creator component
+**Key Components**:
+- `XpTempleLayout.vue` - Unified editor and layout preview
 - `components/RoomCardinalLayout.vue` - Room direction/door UI
 - `components/XpTempleCreatorHeader.vue` - Floor controls
 

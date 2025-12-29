@@ -63,37 +63,37 @@
 
 | File | Status | Notes |
 |------|--------|-------|
-| `src/views/App/App.ts` | ⬜ TODO | Main app entry |
-| `src/views/App/SideMenu/XpSupport/XpSupport.ts` | ✅ DONE | Migrated to useGameStore |
-| `src/views/App/SideMenu/XpSettings/components/ThemeSettings.vue` | ✅ DONE | Migrated to useGameStore |
-| `src/views/App/SideMenu/XpSettings/components/FamilySettings.vue` | ✅ DONE | Migrated to useUserStore |
-| `src/views/App/SideMenu/XpSettings/components/PartySettings.vue` | ✅ DONE | Migrated to useUserStore |
-| `src/views/App/SideMenu/XpSettings/components/RewardSettings.vue` | ✅ DONE | Migrated to useUserStore |
-| `src/views/App/SideMenu/XpSettings/components/NotificationSettings.vue` | ✅ DONE | Migrated to useUserStore |
-| `src/views/App/SideMenu/XpSettings/components/XpChoreSettings/ChoreSettings.ts` | ✅ DONE | Migrated to useUserStore |
+| `src/app/App.ts` | ⬜ TODO | Main app entry |
+| `src/app/SideMenu/XpSupport/XpSupport.ts` | ✅ DONE | Migrated to useGameStore |
+| `src/app/SideMenu/XpSettings/components/ThemeSettings.vue` | ✅ DONE | Migrated to useGameStore |
+| `src/app/SideMenu/XpSettings/components/FamilySettings.vue` | ✅ DONE | Migrated to useUserStore |
+| `src/app/SideMenu/XpSettings/components/PartySettings.vue` | ✅ DONE | Migrated to useUserStore |
+| `src/app/SideMenu/XpSettings/components/RewardSettings.vue` | ✅ DONE | Migrated to useUserStore |
+| `src/app/SideMenu/XpSettings/components/NotificationSettings.vue` | ✅ DONE | Migrated to useUserStore |
+| `src/app/SideMenu/XpSettings/components/XpChoreSettings/ChoreSettings.ts` | ✅ DONE | Migrated to useUserStore |
 
 ### Phase 3: Game Master Views
 
 | File | Status | Notes |
 |------|--------|-------|
-| `src/views/App/SideMenu/XpGameMaster/XpApprovals/XpApprovals.vue` | ✅ DONE | Migrated to useUserStore |
-| `src/views/App/SideMenu/XpGameMaster/XpChat/XpChat.ts` | ✅ DONE | Migrated to useUserStore |
-| `src/views/App/SideMenu/XpGameMaster/XpAccessories/components/XpCreateUpdateAccessory.vue` | ⬜ TODO | mapGetters |
+| `src/app/Admin/XpApprovals/XpApprovals.vue` | ✅ DONE | Migrated to useUserStore |
+| `src/app/Admin/XpChat/XpChat.ts` | ✅ DONE | Migrated to useUserStore |
+| `src/app/Admin/XpAccessories/components/XpCreateUpdateAccessory.vue` | ⬜ TODO | mapGetters |
 
 ### Phase 4: Player/Console Views
 
 | File | Status | Notes |
 |------|--------|-------|
-| `src/views/Console/BattleField/BattleField.ts` | ⬜ TODO | useStore, store.state.user |
-| `src/views/Console/BattleField/hooks/useBattleEngine.ts` | ⬜ TODO | Heavy store.state.user usage |
-| `src/views/Console/MyPortal/UserHud/MyGoldPoints/MyGoldPoints.ts` | ⬜ TODO | mapGetters, mapActions, useStore |
-| `src/views/Console/MyPortal/UserProfile/UserProfile.ts` | ⬜ TODO | mapGetters |
-| `src/views/Console/MyPortal/HomeTown/AccessoryShop/AccessoryShop.ts` | ⬜ TODO | mapGetters |
-| `src/views/Console/MyPortal/HomeTown/HospitalHub/HospitalHub.ts` | ⬜ TODO | mapGetters |
-| `src/views/Console/MyPortal/HomeTown/HospitalHub/components/XpViewStats.vue` | ⬜ TODO | useStore |
-| `src/views/Console/MyPortal/HomeTown/BattleGround/BattleGround.ts` | ⬜ TODO | mapState, this.$store |
-| `src/views/Console/MyPortal/MyHome/MyFoods/MyFoods.ts` | ⬜ TODO | useStore |
-| `src/views/Console/WorldMap/WorldDesert/WorldDesert.ts` | ⬜ TODO | useStore |
+| `src/app/Console/BattleField/BattleField.ts` | ⬜ TODO | useStore, store.state.user |
+| `src/app/Console/BattleField/hooks/useBattleEngine.ts` | ⬜ TODO | Heavy store.state.user usage |
+| `src/app/Console/MyPortal/UserHud/MyGoldPoints/MyGoldPoints.ts` | ⬜ TODO | mapGetters, mapActions, useStore |
+| `src/app/Console/MyPortal/UserProfile/UserProfile.ts` | ⬜ TODO | mapGetters |
+| `src/app/Console/MyPortal/HomeTown/AccessoryShop/AccessoryShop.ts` | ⬜ TODO | mapGetters |
+| `src/app/Console/MyPortal/HomeTown/HospitalHub/HospitalHub.ts` | ⬜ TODO | mapGetters |
+| `src/app/Console/MyPortal/HomeTown/HospitalHub/components/XpViewStats.vue` | ⬜ TODO | useStore |
+| `src/app/Console/MyPortal/HomeTown/BattleGround/BattleGround.ts` | ⬜ TODO | mapState, this.$store |
+| `src/app/Console/MyPortal/MyHome/MyFoods/MyFoods.ts` | ⬜ TODO | useStore |
+| `src/app/Console/WorldMap/WorldDesert/WorldDesert.ts` | ⬜ TODO | useStore |
 
 ### Phase 5: Components
 
@@ -107,7 +107,7 @@
 |------|--------|-------|
 | `src/lib/utils/battleroom/BattleroomTestUtils.ts` | ⬜ TODO | Test utility |
 | `src/lib/utils/battleroom/index.ts` | ⬜ TODO | Store type |
-| `src/views/Console/BattleField/__tests__/BattleGround.spec.ts` | ⬜ TODO | Test file |
+| `src/app/Console/BattleField/__tests__/BattleGround.spec.ts` | ⬜ TODO | Test file |
 | `src/views/Dev/BattleroomDevTools/BattleroomDevTools.vue` | ⬜ TODO | Dev tools |
 | `src/views/Dev/BattleroomDevTools/main-battleroom.ts` | ⬜ TODO | Dev entry |
 

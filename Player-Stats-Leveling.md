@@ -91,7 +91,7 @@ MaxMP = 25 + (5 × 9) + (5 × 1) + (7 × 1.5) = 25 + 45 + 5 + 10.5 = 85 MP
 
 The leveling system is implemented in:
 - `src/lib/services/stats/PlayerStatsService.ts` - Core calculations
-- `src/views/Console/BattleField/hooks/useBattlePlayer.ts` - Battle HUD integration
+- `src/app/Console/BattleField/hooks/useBattlePlayer.ts` - Battle HUD integration
 
 ### Key Functions
 

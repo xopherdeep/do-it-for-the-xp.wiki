@@ -9,7 +9,7 @@
 The application is currently divided into three main pillars:
 
 ### 1. 🛡️ The Game Master (Admin/Parent)
-*Located in `src/views/App/SideMenu/XpGameMaster`*
+*Located in `src/app/SideMenu/XpGameMaster`*
 - **Dashboard**: High-level overview of the game state.
 - **Compendium**: Database management for the game world.
     - **Achievements**: Quests and tasks.
@@ -21,7 +21,7 @@ The application is currently divided into three main pillars:
 - **Chat**: Communication Channel (likely for GM <-> Player messaging).
 
 ### 2. ⚔️ The Player (Bounty Hunter)
-*Located in `src/views/Console/MyPortal`*
+*Located in `src/app/Console/MyPortal`*
 - **My Portal**: The central hub for the player.
     - **My Home**: Personal space (Calendar, Cooking, Posts, Growth).
     - **My Party**: Team management.
@@ -73,15 +73,16 @@ These items are critical for long-term stability and developer experience.
 > **Goal**: Split large files, extract reusable hooks, atomize components. SFCs should be <500 lines.
 
 #### 🧹 Standardization (New)
+- [x] **Global Linting Cleanup**: Resolved 18+ ESLint errors and warnings across core files. ✅
 - [ ] **Document Standards**: Create `docs/CodingStandards.md` ✅
 - [ ] **Mixin Migration**: Migrate all legacy Mixins to Composables (`src/hooks/`).
     - [ ] `useTravelingMerchant`
     - [ ] `useItemFetcher`
     - [ ] `useUserActions`
 - [ ] **View Restructuring**: 
-    - [ ] Move `src/views/Console` → `src/views/App/Console`
-    - [ ] Elevate `XpGameMaster` → `src/views/App/GameMaster`
-    - [ ] Group System/Settings pages into `src/views/App/SideMenu`
+    - [ ] Move `src/views/Console` → `src/app/Console`
+    - [ ] Elevate `XpGameMaster` → `src/app/GameMaster`
+    - [ ] Group System/Settings pages into `src/app/SideMenu`
 
 
 #### 🪝 Hooks Restructure
@@ -121,7 +122,7 @@ src/hooks/
 |------|-------|--------|
 | `BattleroomDevTools.vue` | 1610 | Split into .vue/.ts/.scss |
 | `XpTempleSettings.vue` | 1154 | Split into .vue/.ts/.scss |
-| `XpAddAchievement.vue` | 1429 | ✅ **Split Completed** (.vue/.ts/.scss separation) |
+| `XpConfigAchievement.vue` | 1429 | ✅ **Split Completed** (.vue/.ts/.scss separation) |
 | `XpAbilities.vue` | 978 | Split into .vue/.ts/.scss |
 | `XpAbilityManager.vue` | 977 | Split into .vue/.ts/.scss |
 | `XpBackgroundSelector.vue` | 906 | Split into .vue/.ts/.scss |
@@ -182,10 +183,10 @@ ComponentName/
     - ✅ Integrated action menu within dialog box (replaced FAB)
     - ✅ Player HUD with animated HP/MP bars
     - ✅ Battle music integration
-    - ✅ **UI Polish**: Synchronized Area FAB blur, optimized Avatar presentation, standardized Ref-based modal dismissal, implemented global tab-bar highlighting, and added a premium splash page for temple discovery.
+    - ✅ **UI Polish**: Synchronized Area FAB blur, optimized Avatar presentation, standardized Ref-based modal dismissal, implemented global tab-bar highlighting, added a premium splash page for temple discovery, and fixed the retro User HUD menu toggle.
     - ✅ **Temple Navigation**: Implemented state-based smooth scrolling, formalized `/splash` default routing, and tiered background strategy (parent-hosted vs child-transparent).
     - ✅ **Setup Slideshow Polish**: Transformed the onboarding flow with premium glassmorphic UI, dynamic `bg-slide` color variations per system, and `vue3-autocounter` stat reveal animations.
-    - ✅ **Quest Type Refactor**: Replaced standard radio groups in `XpAddAchievement` with iconic, dialpad-grid selection modals. Implemented generic `XpTypeSelectorModal` for streamlined Quest and Party type definition.
+    - ✅ **Quest Type Refactor**: Replaced standard radio groups in `XpConfigAchievement` with iconic, dialpad-grid selection modals. Implemented generic `XpTypeSelectorModal` for streamlined Quest and Party type definition.
     - [ ] Add "Boss Battles" for major milestones (pending)
     - [ ] Visual polish for battle animations (ongoing)
 
@@ -218,6 +219,9 @@ ComponentName/
   - [x] Floor deletion with 1F protection
   - [x] Clear cell action in floor editor context menu
   - [x] Room data save/reload with toaster confirmation
+  - [x] **Standardized Coordinate Display (+1 Offset)** ✅
+  - [x] **Monster Room Config Token Visibility** ✅
+  - [x] **Raw JSON Temple Editor** ✅
   
   **🎯 In Progress:**
   - [x] **Loot Room Configuration** ✅

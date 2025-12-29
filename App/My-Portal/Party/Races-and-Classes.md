@@ -167,7 +167,7 @@ See `src/constants/JOB_CLASS_OPTIONS.ts` for current classes:
 - Warrior, Mage, Thief, Monk (active)
 - Many more commented out for future use
 
-See `src/views/App/SideMenu/SwitchProfile/AddProfile/components/JobClassSelector.vue` for:
+See `src/app/SideMenu/SwitchProfile/AddProfile/components/JobClassSelector.vue` for:
 - Class selection UI with radar charts
 - Class descriptions and abilities
 - Difficulty ratings and tags
