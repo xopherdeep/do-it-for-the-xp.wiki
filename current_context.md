@@ -68,6 +68,21 @@ Refining the core UI elements for a premium RPG feel.
     - **Entrance Animations**: Added cubic-bezier staggered entrance animations for hero cards and dashboard components to enhance the "alive" feel of the onboarding flow.
     - **Custom Navigation**: Replaced standard swiper arrows and bullets with themed, RPG-style indicators matching the Earthbound aesthetic.
 - ✅ **Code Quality & Linting**: Performed a global cleanup of ESLint errors and warnings across the codebase, including removal of unused imports, console statements, and duplicated methods in major components like `BattleGround.ts`, `BattleState.ts`, and `useAchievementForm.ts`.
+- ✅ **Bestiary Index Fix**: Resolved critical syntax and structure errors in `XpBestiary.vue` caused by misplaced braces and broken method blocks. Refactored `clickAttachBeast` to use clean async/await logic. Fixed spelling errors in `DbStorageApi` toast helpers.
+- ✅ **Quest Index Icons**:
+    - Implemented `LORE_COMBO_MATRIX` shared constant for mapping Quest Type + Party Type to thematic icons/names.
+    - Updated `XpAchievementItem` to display dynamic "Combo Icons" or "Beast Previews" in the avatar slot.
+    - Integrated beast loading into `XpAchievements.vue` to ensure real-time beast avatars show in the quest index.
+    - Enhanced Grid View in admin quest index to match the iconic combo logic.
+    - Updated `useAchievementForm` summary card to reflect the new lore-based naming and iconography.
+- ✅ **Beast Selection UI**:
+    - Removed the heavy "TARGET ACQUIRED" overlay in `QuestTypeTab.vue`.
+    - Simplified the selection indicator by using `XpBeastSelectorItem`'s native checkmark and border logic.
+- ✅ **Beast Task List**:
+    - Replaced the `alertController` (which failed to render HTML) with a dedicated `BeastTaskListModal.vue`.
+    - Implemented a premium glassmorphic list with staggered entrance animations for beast tasks.
+- ✅ **Compendium Tab Root Navigation**: Resolved a bug where clicking an active tab's subtree (e.g., editing a quest) wouldn't return to the tab's root index. Implemented `handleTabClick` in `XpCompendium.vue` to intercept clicks and force-navigate to the base tab route when already within its subtree.
+
 
 ### Temple Creator (Refinement Complete)
 The **Temple Creator** tool has been consolidated and polished for a more cohesive experience.

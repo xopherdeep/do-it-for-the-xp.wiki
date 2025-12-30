@@ -76,6 +76,7 @@ These items are critical for long-term stability and developer experience.
 - [x] **Global Linting Cleanup**: Resolved 18+ ESLint errors and warnings across core files. ✅
 - [ ] **Document Standards**: Create `docs/CodingStandards.md` ✅
 - [x] **Mobile Navigation Fix**: Resolved Compendium tab issues on mobile devices.
+- [x] **Compendium Tab Root Navigation**: Fixed bug where clicking active tabs didn't return to root index. ✅
 - [/] **Mixin Migration**: Migrate all legacy Mixins to Composables (`src/hooks/`).
     - [x] `useTravelingMerchant`
     - [x] `useItemFetcher`
