@@ -75,14 +75,23 @@ These items are critical for long-term stability and developer experience.
 #### 🧹 Standardization (New)
 - [x] **Global Linting Cleanup**: Resolved 18+ ESLint errors and warnings across core files. ✅
 - [ ] **Document Standards**: Create `docs/CodingStandards.md` ✅
-- [ ] **Mixin Migration**: Migrate all legacy Mixins to Composables (`src/hooks/`).
-    - [ ] `useTravelingMerchant`
-    - [ ] `useItemFetcher`
-    - [ ] `useUserActions`
+- [x] **Mobile Navigation Fix**: Resolved Compendium tab issues on mobile devices.
+- [/] **Mixin Migration**: Migrate all legacy Mixins to Composables (`src/hooks/`).
+    - [x] `useTravelingMerchant`
+    - [x] `useItemFetcher`
+    - [x] `useUserActions`
 - [ ] **View Restructuring**: 
     - [ ] Move `src/views/Console` → `src/app/Console`
     - [ ] Elevate `XpGameMaster` → `src/app/GameMaster`
     - [ ] Group System/Settings pages into `src/app/SideMenu`
+
+
+- [x] **Router Refactoring**: Split monolithic router files and guards.
+    - [x] `router/guards/` - Extracted individual guards (Auth, Battle, etc.)
+    - [x] `game-master.routes.ts` - Split child routes into modular files
+- [x] **Ability System Refactor**: Separated types vs runtime constants.
+    - [x] Created `types/abilities.ts` for pure type definitions
+    - [x] Moved runtime logic to `hooks/abilities/abilityConstants.ts`
 
 
 #### 🪝 Hooks Restructure
@@ -123,7 +132,7 @@ src/hooks/
 | `BattleroomDevTools.vue` | 1610 | Split into .vue/.ts/.scss |
 | `XpTempleSettings.vue` | 1154 | Split into .vue/.ts/.scss |
 | `XpConfigAchievement.vue` | 1429 | ✅ **Split Completed** (.vue/.ts/.scss separation) |
-| `XpAbilities.vue` | 978 | Split into .vue/.ts/.scss |
+| `XpAbilities.vue` | 978 | ✅ **Split Completed** (.vue/.ts/.scss separation) |
 | `XpAbilityManager.vue` | 977 | Split into .vue/.ts/.scss |
 | `XpBackgroundSelector.vue` | 906 | Split into .vue/.ts/.scss |
 | `JobClassSelector.vue` | 877 | Split into .vue/.ts/.scss |
@@ -222,7 +231,8 @@ ComponentName/
   - [x] **Standardized Coordinate Display (+1 Offset)** ✅
   - [x] **Monster Room Config Token Visibility** ✅
   - [x] **Raw JSON Temple Editor** ✅
-  
+  - [x] **Wall Token Logic Fix**: Resolved adjacency bugs and readability issues (`____` tokens)
+
   **🎯 In Progress:**
   - [x] **Loot Room Configuration** ✅
     - [x] Treasure chest reward selector (items, gold, XP)
