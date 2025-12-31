@@ -233,6 +233,7 @@ ComponentName/
   - [x] **Monster Room Config Token Visibility** ✅
   - [x] **Raw JSON Temple Editor** ✅
   - [x] **Wall Token Logic Fix**: Resolved adjacency bugs and readability issues (`____` tokens)
+  - [x] **Room Editor Toggles Fix**: Resolved double-triggering bug on "It's a Trap" and Mimic toggles where clicking the switch itself failed to toggle. ✅
 
   **🎯 In Progress:**
   - [x] **Loot Room Configuration** ✅
