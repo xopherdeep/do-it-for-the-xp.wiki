@@ -118,5 +118,27 @@ const handleTabClick = (tab: string, event: Event) => {
 ```
 
 **Anti-Pattern**:
--   Using `:key="route.path"`: Forces a re-mount on *every* character change, killing performance and losing scroll position.
--   Using a static key: Fails to update the view when moving between siblings or parent/child.
+
+## 6. Inline Modals vs modalController
+
+**Problem**: Using an inline `<ion-modal>` managed by a parent component's boolean ref (e.g., `isOpen`) can cause race conditions during root navigation. If the parent component is destroyed (e.g., via `router.navigate(..., "root")`) before the modal fully closes, the modal may get "stuck" on screen or fail to clean up properly.
+
+**Case Study**: Profile Loading Modal.
+When selecting a profile, we triggered a root navigation to the dashboard. The `ProfileLoadingModal` (inline components) was still "open" when `SwitchProfile` was unmounted. This left the modal overlay on screen with no component to dismiss it.
+
+**Solution**:
+For modals that need to persist across a navigation boundary or during a "destructive" navigation (like switching root), use `modalController` programmatically. This decouples the modal's lifecycle from the parent view.
+
+**Best Practice**:
+```typescript
+const modal = await modalController.create({ component: MyModal });
+await modal.present();
+
+// ... perform async work ...
+
+// Navigate away (destroying current view)
+await ionRouter.navigate('/new-root', 'root');
+
+// Dismiss modal manually
+await modal.dismiss();
+```

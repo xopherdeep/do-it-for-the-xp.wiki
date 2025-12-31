@@ -82,6 +82,7 @@ Refining the core UI elements for a premium RPG feel.
     - Replaced the `alertController` (which failed to render HTML) with a dedicated `BeastTaskListModal.vue`.
     - Implemented a premium glassmorphic list with staggered entrance animations for beast tasks.
 - ✅ **Compendium Tab Root Navigation**: Resolved a bug where clicking an active tab's subtree (e.g., editing a quest) wouldn't return to the tab's root index. Implemented `handleTabClick` in `XpCompendium.vue` to intercept clicks and force-navigate to the base tab route when already within its subtree.
+- ✅ **AI Generate Card Alignment**: Corrected the sizing of the AI Generate box in `QuestTypeTab.vue` to match other beast cards. Implemented `aspect-ratio: 1/1`, increased dashed border thickness, and added structural alignment spacers to ensure a perfectly uniform grid layout.
 
 
 ### Temple Creator (Refinement Complete)
