@@ -176,7 +176,7 @@ const {
 
 The Game Master can create custom temples via the **Temple Creator** in the compendium:
 
-**Location**: `src/app/Admin/XpTemples/`
+**Location**: `src/app/Admin/XpCompendium/views/XpTemples/`
 
 ### Current Features
 - ✅ Room type selection modal

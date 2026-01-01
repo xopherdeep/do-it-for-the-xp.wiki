@@ -193,7 +193,7 @@ ComponentName/
     - ✅ Integrated action menu within dialog box (replaced FAB)
     - ✅ Player HUD with animated HP/MP bars
     - ✅ Battle music integration
-    - ✅ **UI Polish**: Synchronized Area FAB blur, optimized Avatar presentation, standardized Ref-based modal dismissal, implemented global tab-bar highlighting, added a premium splash page for temple discovery, and fixed the retro User HUD menu toggle.
+    - ✅ **UI Polish**: Synchronized Area FAB blur, optimized Avatar presentation, standardized Ref-based modal dismissal, implemented global tab-bar highlighting, added a premium splash page for temple discovery, fixed the retro User HUD menu toggle, and matched the "Attack" task menu styles to the main RPG dialog menu (removed headers and updated icons to claw-marks).
     - ✅ **Temple Navigation**: Implemented state-based smooth scrolling, formalized `/splash` default routing, and tiered background strategy (parent-hosted vs child-transparent).
     - ✅ **Setup Slideshow Polish**: Transformed the onboarding flow with premium glassmorphic UI, dynamic `bg-slide` color variations per system, and `vue3-autocounter` stat reveal animations.
     - ✅ **Quest Type Refactor**: Replaced standard radio groups in `XpConfigAchievement` with iconic, dialpad-grid selection modals. Implemented generic `XpTypeSelectorModal` for streamlined Quest and Party type definition.
