@@ -52,7 +52,7 @@ Pure logic, separated from the UI.
 - **TypeScript Logic**: `camelCase.ts` generally.
 - **Directories**: 
     - `PascalCase` if it contains a component family (`components/atoms/MyButton/`).
-    - `camelCase` if it contains logic or general groupings (`lib/engine/battle/`).
+    - `camelCase` if it contains logic or general groupings (`lib/engine/temples/`).
 
 ### Code
 - **Variables/Functions**: `camelCase`

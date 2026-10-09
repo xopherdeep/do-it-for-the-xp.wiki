@@ -21,30 +21,23 @@ This document provides a guide on how to effectively review, understand, and con
   - **store/**: Manages application state using **Pinia** (newly implemented) and Vuex (legacy - **DEPRECATED**).
 
 ### 3. Use Development Tools
-- The `BattleroomDevTools` component provides a dedicated UI for testing and debugging the battle system.
-- Run the development server with:
-  ```bash
-  npm run battleroom:serve
-  ```
-- Access the tools at `/dev/battleroom` in your browser.
+- The battle dev tools (`BattleroomDevTools`, the `battleroom:*` scripts, `/dev/battleroom`) were removed on 2026-10-08. To try a beast, use the room editor's "Test Fight"; see [Battle Field Architecture](./Battle-Field-Architecture.md).
 
 ### 4. Run Tests
-- Use the battleroom-specific test suite to validate changes:
+- Run the unit tests with:
   ```bash
-  npm run battleroom:test
+  npm test
   ```
 
 ### 5. Understand the Architecture
-- Review the `vue.config.js` and `battleroom.config.js` files for configuration details.
+- Review the `vue.config.js` file for configuration details.
 - Check the `BattleService` in `src/lib/services/battle/` for core battle logic.
 
 ### 6. Follow Best Practices
-- Use the `BattleroomTestUtils` for programmatic testing of battle logic.
 - Refer to the `README.md` files in various directories for additional context.
 
 ## Tips for Understanding the Codebase
 - Look for comments and documentation within the code.
-- Use the `BattleroomDevTools` to simulate battles and observe the system in action.
 - Refer to the `XP.wiki` for high-level explanations and examples.
 - Use VS Code's search functionality to find usages of specific functions or components.
 - Use the debugger to step through the code and understand the flow of execution.
@@ -52,10 +45,9 @@ This document provides a guide on how to effectively review, understand, and con
 ## Key Areas to Focus On
 
 ### 1. Battle System
-- **Components**: `BattleField.vue`, `XpFabBattleActions.vue`
+- **Components**: `BattleField.vue`, `components/BattleDialogBox.vue` (map: [Battle Field Architecture](./Battle-Field-Architecture.md))
 - **Services**: `BattleService.ts`, `BestiaryService.ts`
-- **Store**: `store/stores/battle.ts` (Pinia), `store/mutations.ts` (legacy battle mutations), `store/actions.ts` (legacy battle actions)
-- **Utils**: `BattleroomTestUtils.ts`
+- **Store**: `store/stores/battle.ts` (Pinia)
 
 ### 2. Task and Quest System
 - **Components**: `MyTask.vue`

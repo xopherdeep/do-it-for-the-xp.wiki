@@ -97,7 +97,6 @@ Visit various locations in your personal hometown to enhance your adventure:
 * 🏛️ **[Temple](/temple)** - Train abilities and raid dungeons
 * 🏦 **[Bank](/hometown/bank)** - Manage and invest your Gold Points
 * 🏨 **[Hotel](/hometown/hotel)** - Rest and prepare for new quests
-* ⚔️ **[Battle Ground](/hometown/battle)** - Face challenges for rewards
 
 ---
 

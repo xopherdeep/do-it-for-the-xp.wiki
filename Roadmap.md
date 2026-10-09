@@ -121,16 +121,16 @@ src/hooks/
 - [x] Extracted `useBattleDialogs` from BattleField.ts
 
 **Pending:**
-- [ ] Audit BattleGround.ts unique features before deprecation
-- [ ] Extract `useBattleRewards` hook
-- [ ] Move `useTemple.ts` to `hooks/temple/`
+- [x] Audit BattleGround.ts unique features before deprecation ✅ (deleted 2026-10-08)
+- [x] Extract `useBattleRewards` hook ✅ (`battle/battleRewards.ts` + `composables/useBattleOutcome.ts`)
+- [x] Move `useTemple.ts` to `hooks/temples/` ✅
 - [ ] Move ability hooks to `hooks/abilities/`
 
 #### 🔴 Large Vue Files (>800 lines) - Need Code Split
 
 | File | Lines | Action |
 |------|-------|--------|
-| `BattleroomDevTools.vue` | 1610 | Split into .vue/.ts/.scss |
+| `BattleroomDevTools.vue` | 1610 | ✅ Deleted 2026-10-08 (unreachable dev harness) |
 | `XpTempleSettings.vue` | 1154 | Split into .vue/.ts/.scss |
 | `XpConfigAchievement.vue` | 1429 | ✅ **Split Completed** (.vue/.ts/.scss separation) |
 | `XpAbilities.vue` | 978 | ✅ **Split Completed** (.vue/.ts/.scss separation) |
@@ -144,14 +144,10 @@ src/hooks/
 
 | File | Lines | Action |
 |------|-------|--------|
-| `BattleField.ts` | 1532 | Extract into battle hooks |
-| `BattleGround.ts` | 1315 | **Orphaned** - audit & deprecate |
-| `useBattleEngine.ts` | 974 | Split into sub-hooks |
+| `BattleField.ts` | 1532 | ✅ Rebuilt 2026-10-08 as a ~250-line page over `battle/*` + `composables/*` (see [Battle-Field-Architecture](./Battle-Field-Architecture.md)) |
+| `BattleGround.ts` | 1315 | ✅ Deleted 2026-10-08 (orphan; its animations live on in `_BattleField.scss`) |
+| `useBattleEngine.ts` | 974 | ✅ Deleted 2026-10-08 (never wired; replaced by `BattleService` + composables) |
 | `useTempleCreator.ts` | 929 | Split into sub-hooks |
-
-> [!IMPORTANT]
-> **BattleGround.ts** is orphaned (no .vue, not imported) but contains unique animation work.
-> Do NOT delete without full audit. Toast methods deprecated for battles - use `useBattleDialogs` instead.
 
 #### 🟢 Components to Atomize
 
@@ -279,3 +275,25 @@ ComponentName/
 ### Quarter 3: Player Customization
 - [ ] **Avatar Builder**: Expand the character customization options.
 - [ ] **Housing System**: Allow players to spend GP to decorate "My Home".
+
+---
+
+## 🏁 v1 Completion Plan (added 2026-10-08)
+
+> **Definition of done (proposed):** a parent installs the app on one phone, creates a GM profile and kid profiles, authors quests/beasts, and a kid can see today's quests, complete them (claim or battle), have XP/GP/AP land on their persisted profile, get GM approval where required, and spend GP on real-world rewards the parent can see. Temples, abilities and the world map stay as bonus content; multiplayer, cloud sync, push and housing are out of v1.
+
+- [x] **Persistence backbone**: every user-store stat mutation writes to ProfileDb (`persistUser`). ✅
+- [x] **Quest Log + schedule engine**: `QuestLogDb`, `QuestSchedule` (once/daily/weekly/custom windows, unit-tested), `QuestEngine.getQuestBoardForUser`. ✅
+- [x] **Completion service**: claim → log → pay now or hold for approval; GM approve/reject. ✅
+- [x] **Hero UI**: Quest Log shows open / pending / done, MyTask Claim is real, beast quests show "Fight!". ✅
+- [x] **GM UI**: `/game-master/approvals`, real Approvals page (quests + purchases + history), live dashboard tile. ✅
+- [x] **Quest battles**: rebuilt battle page; `/battle/:userId/quest/:questId` loads the quest's beast and victory records the completion. ✅ (see [Battle-Field-Architecture](./Battle-Field-Architecture.md))
+- [x] **GM gating**: Game Master toggle (GM-only, PIN required), `/game-master` guard, masquerade clean-up. ✅ (family-settings gating still open: board #24)
+- [x] **Shop loop**: shop sells GM-stocked accessories for real GP; purchases logged; GM fulfils/refunds in Approvals. ✅
+- [/] **Asset diet**: contexts scoped, dev art gated (225 → 195 MB). Part 2 (re-encode art, source maps, fonts, audio) is board #20.
+- [x] **Dead code sweep**: ~50 orphan files removed across two sweeps. ✅
+- [/] **Release checklist**: dev routes gated ✅; still open: `.env` for the Gemini key, native file export (board #22), Capacitor sync, store listing.
+- [x] **Temple progress** persisted per hero (position, keys, map, cleared rooms); chests/doors persistence is board #23.
+- [x] **Backup everything** (Settings → General) across all 13 local stores. ✅
+- [ ] **Remove the dead WordPress API** path and the pages still reading it (board #21).
+- [ ] **Browser walk-through / e2e suite** (board #13): first rendered verification of the whole loop.

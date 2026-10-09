@@ -199,14 +199,9 @@ Complex components that provide full features.
 
 Complete audio configuration panel with volume sliders, mute toggles, and sound theme selection.
 
-### BattleControls
+### BattleControls (removed)
 
-**Path**: `components/organisms/BattleControls/`
-
-Full battle action interface including:
-- Attack/Defend/Run buttons
-- Ability selection
-- Item usage
+There is no `BattleControls` organism any more. The battle command menu is `BattleDialogBox.vue` in `src/app/Console/BattleField/components/`; see [Battle Field Architecture](./Battle-Field-Architecture.md).
 
 ### CardUserStats
 

@@ -20,7 +20,6 @@ Hooks (composables) encapsulate reusable reactive logic following Vue 3's Compos
 | `useAudio` | Sound & music | Play, stop, volume control |
 | `useAbilities` | Get abilities | Fetch, filter, status |
 | `useAbilitySystem` | Ability actions | Use, unlock, cooldowns |
-| `useDialog` | Dialog state | Open, close, message queue |
 | `useMerchant` | Shop system | Buy, sell, inventory |
 | `useQuests` | Quest tracking | Active, complete, filter |
 | `useToast` | Notifications | Show toast messages |
@@ -169,29 +168,6 @@ Locked → Unlock (AP cost) → Unlocked → Use (MP cost) → Cooling → Avail
 
 ---
 
-## useDialog
-
-Dialog state management for RPG-style text boxes.
-
-```typescript
-import { useDialog } from '@/hooks/useDialog';
-
-const {
-  isOpen,              // Ref<boolean>
-  currentMessage,      // Ref<string>
-  messageQueue,        // Ref<string[]>
-  
-  open,                // () - Open dialog
-  close,               // () - Close dialog
-  showMessage,         // (message) - Show single message
-  queueMessages,       // (messages[]) - Queue multiple
-  nextMessage,         // () - Advance to next message
-  clearQueue,          // () - Clear all messages
-} = useDialog();
-```
-
----
-
 ## useMerchant
 
 Shop interaction system.
@@ -309,4 +285,4 @@ export function useCustomHook(options?: CustomHookOptions) {
 
 - [Architecture](./Architecture.md) - Technical overview
 - [Temple System](./Temple-System.md) - `useTemple` details
-- [Battle System Engine](./Battle-System-Engine.md) - Combat hooks
+- [Battle Field Architecture](./Battle-Field-Architecture.md) - Battle composables (`src/app/Console/BattleField/composables/`)

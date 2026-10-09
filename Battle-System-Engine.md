@@ -155,28 +155,13 @@ For deep dives into how dungeons are built using a DSL approach, see the **[[Tem
 
 ## 5. Engine Architecture
 
-```
-src/lib/engine/
-├── battle/
-│   ├── BattleEngine.ts      # Core turn-based logic
-│   ├── BattleState.ts       # Reactive battle state
-│   ├── EnemySpawner.ts      # Schedule-based spawning
-│   └── CombatActions.ts     # Defend, Run, Attack handlers
-├── dungeons/                # The Temple Engine (DSL based)
-│   ├── roomFactory.ts       # Room instance hydration
-│   ├── roomTypes.ts         # The Palette (4-character tokens)
-│   └── windTemple.ts        # Static configuration
-├── temples/                 # Existing temple definitions
-└── systems/
-    ├── HealthSystem.ts      # HP management
-    ├── RewardSystem.ts      # XP, GP distribution
-    └── ScheduleSystem.ts    # Chore → Beast spawn bridge
-```
+The battle engine is not under `src/lib/engine/`. The battle service is in `src/lib/services/battle/` (`BattleService.ts`, `BestiaryService.ts`), and the battle screen is mapped in [Battle Field Architecture](./Battle-Field-Architecture.md).
 
 ---
 
 ## Related Documentation
 
 - [Battleground Design](./battleground-design.md) - UI/Visual design
+- [Battle Field Architecture](./Battle-Field-Architecture.md) - Implementation map of the battle screen
 - [Hometown](./Hometown.md) - Hospital, Shop, etc.
 - [Roadmap](./Roadmap.md) - Project progress

@@ -11,17 +11,16 @@ This document outlines the structure of the "Do It for the XP" codebase, highlig
 The project is organized with the following top-level directories:
 
 - **android/** - Android platform-specific code, build settings, and native configurations
+- **assets/** - App icons and splash screens for mobile platforms
 - **ios/** - iOS platform-specific code, build settings, and native configurations
-- **resources/** - App icons and splash screens for mobile platforms
 - **src/** - Main application source code
 - **tests/** - Unit and end-to-end tests
 
 ## Core Configuration Files
 
 - **babel.config.json** - Babel configuration for JavaScript transpilation
-- **battleroom.config.js** - Configuration for the battleroom development environment
 - **capacitor.config.json** - Capacitor configuration for native platform builds
-- **craco.config.js** - Create React App Configuration Override for custom settings
+- **craco.config.js** - Leftover from a React experiment (a Create React App override). Unused: nothing references it and the Vue CLI build reads `vue.config.js`. Candidate for deletion.
 - **cypress.json** - Cypress end-to-end testing configuration
 - **ionic.config.json** - Ionic framework configuration
 - **jest.config.json** - Jest unit testing configuration
@@ -37,7 +36,7 @@ The project is organized with the following top-level directories:
 - **main.ts** - Application entry point
 - **app.config.ts** - Core application configuration
 - **manifest.webmanifest** - Web application manifest
-- **shims-vue.d.ts** - TypeScript type definitions for Vue
+- **types/shims-vue.d.ts** - TypeScript type definitions for Vue
 
 ### Main Directories
 
@@ -50,22 +49,11 @@ Contains static assets used throughout the application:
 - **images/** - Image files used throughout the app
 
 #### `components/`
-Reusable Vue components organized by feature:
-- **AudioSettings/** - Audio configuration UI components
-- **AvatarSelect/** - Avatar selection and customization
-- **CardUserStats/** - User statistics card components
-- **WeatherFX/** - Weather effects visualization
-- **XpAbility/** - Ability display and management components
-- **XpBackgroundSelector/** - Background selection components
-- **XpCardMenu/** - Card-based menu components
-- **XpDialog/** - Dialog and modal components
-- **XpGp/** - Gold Points related components
-- **XpIcon/** - Icon wrapper components
-- **XpIntroSplash/** - Introduction and splash screens
-- **XpLoading/** - Loading indicators
-- **XpStatBox/** - Statistics display components
-- **XpSwiperGallery/** - Image gallery components
-- **XpTypingText/** - Typewriter-style text animation components
+Reusable Vue components organized by atomic design level:
+- **atoms/** - Smallest reusable building blocks
+- **molecules/** - Small groups of atoms that work together
+- **organisms/** - Larger, self-contained UI sections
+- **templates/** - Page-level layouts
 
 #### `constants/`
 Application-wide constant values and enumerations.
@@ -83,11 +71,10 @@ Core application libraries and services:
     - BattleService.ts - Manages battle interactions
     - BestiaryService.ts - Manages beast/monster data
   - **gp/** - Gold Points service
-- **store/** - State management (Pinia stores in `stores/`, legacy Vuex in `index.ts` [DEPRECATED])
-- **types/** - TypeScript type definitions
+- **store/** - State management (Pinia stores in `stores/`)
 - **utils/** - Utility functions
 
-#### `mixins/`
+#### `lib/mixins/`
 Vue component mixins for sharing functionality.
 
 #### `router/`
@@ -99,11 +86,17 @@ Global styles and theming:
 - **mixins/** - SCSS mixins
 - **themes/** - Theme definitions
 
-#### `views/`
-Page components for application views:
-- **App/** - Core application views
-- **Console/** - Console/admin views
+#### `app/`
+Feature components for application screens:
+- **Admin/** - Game Master and admin tools
+- **Console/** - Console screens (MyPortal, WorldMap, BattleField, TempleGrounds)
 - **Dev/** - Development and debugging tools
+- **SideMenu/** - Side menu screens (settings, support, membership, and others)
+- **App.vue** - Root application component
+
+#### `views/`
+Standalone page views:
+- **LogIn/**, **XpIntro/**, **XpDemo/**, **XpGameOver/**
 
 ## Mobile Platform Code
 
@@ -121,9 +114,7 @@ iOS-specific configuration:
 
 ## Development Environments
 
-The codebase includes specialized configurations for different development environments:
-- Regular development mode
-- Battleroom development mode (enabled via BATTLEROOM_DEV environment variable)
+Non-production builds (`NODE_ENV` other than `production`) include developer-only features such as the Dev routes and the Support Dev Tools page. Production builds exclude them.
 
 ## Key Services
 

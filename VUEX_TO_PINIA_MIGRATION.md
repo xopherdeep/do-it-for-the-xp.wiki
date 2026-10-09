@@ -3,6 +3,8 @@
 > **Status**: 🟡 In Progress  
 > **Last Updated**: 2025-12-21  
 > **Goal**: Complete removal of all Vuex dependencies in favor of Pinia stores
+>
+> **Note (2026-10-08)**: The battle files referenced in the tables below (`BattleGround.ts`, `useBattleEngine.ts`, `BattleroomTestUtils`, `BattleGround.spec.ts`, `BattleroomDevTools`) were removed that day; their rows are kept as history.
 
 ---
 

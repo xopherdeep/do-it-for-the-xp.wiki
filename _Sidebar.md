@@ -7,6 +7,7 @@
 * [[Component-Library]]
 * [[Hooks-Reference]]
 * [[Temple-System]]
+* [[Battle-Field-Architecture]]
 * [[current_context]] - *For AI/Human Handoff*
 
 ### Start Screen
@@ -53,7 +54,6 @@
 * [[Hospital]]
 * [[Temple Grounds]]
 * [[Town Hall]]
-* [[Battle Ground]]
 
 ### The World Map
 * [[Hometown]]

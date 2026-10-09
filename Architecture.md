@@ -30,7 +30,7 @@ src/
 ├── lib/                    # Core libraries
 │   ├── api/                # API clients
 │   ├── databases/          # Local data persistence
-│   ├── engine/             # Game engine (battle, temples)
+│   ├── engine/             # Game engine (audio, quests, temples)
 │   ├── services/           # Business logic services
 │   ├── store/stores/       # Pinia state stores
 │   ├── types/              # TypeScript definitions
@@ -75,7 +75,7 @@ All state management uses **Pinia stores**, located in `src/lib/store/stores/`:
 |-------|------|---------|
 | `useUserStore` | `user.ts` | Authentication, user profiles, GP management |
 | `useGameStore` | `game.ts` | Global game state, theme, entity caching |
-| `useBattleStore` | `battle.ts` | Battle state, turn management |
+| `useBattleStore` | `battle.ts` | Active-battle flag, random-encounter step timer |
 | `useAudioStore` | `audio.ts` | Sound effects and music control |
 | `useTempleCreatorStore` | `temple-creator.ts` | Temple builder state |
 | `useBestiarySelectionStore` | `bestiary-selection.ts` | Beast selection for rooms |
@@ -115,11 +115,6 @@ The game engine is organized into subsystems under `src/lib/engine/`:
 
 ```
 engine/
-├── battle/                 # Combat engine
-│   ├── BattleState.ts      # Reactive battle state
-│   ├── EnemySpawner.ts     # Schedule-based spawning
-│   └── types.ts            # Battle type definitions
-│
 ├── core/                   # Core systems
 │   ├── BackgroundManager.ts   # Parallax backgrounds
 │   ├── DialogSystem.ts        # Text dialog system
@@ -140,6 +135,8 @@ engine/
     ├── fire-temple.ts
     └── ... (9 temples)
 ```
+
+Battle code is not under `engine/`. The battle service is in `src/lib/services/battle/`, and the battle screen is mapped in [Battle Field Architecture](./Battle-Field-Architecture.md).
 
 ---
 
@@ -210,7 +207,6 @@ Combinations of atoms into functional units:
 Complex, feature-rich components:
 
 - `AudioSettings/` - Full audio configuration
-- `BattleControls/` - Battle action interface
 - `CardUserStats/` - User statistics cards
 - `IntroSplash/` - Introduction screens
 - `WeatherFX/` - Weather effect overlays
@@ -228,7 +224,6 @@ Custom Vue composables in `src/hooks/`:
 | `useAudio` | Sound effect and music playback |
 | `useAbilities` | Ability system access |
 | `useAbilitySystem` | Ability management |
-| `useDialog` | Dialog state management |
 | `useMerchant` | Shop interactions |
 | `useQuests` | Quest tracking |
 | `useToast` | Toast notifications |
@@ -296,8 +291,7 @@ const theme = reactive({
 
 ## Development Tools
 
-- **Dev Views**: `src/views/Dev/` - Development utilities
-- **Battleroom Mode**: Special dev environment (via `BATTLEROOM_DEV` env variable)
+- **Dev Views**: `src/app/Dev/` (routes in `src/router/Dev/`) - Development utilities
 - **Debug Utilities**: `src/lib/utils/debug.ts`
 
 ---
@@ -306,5 +300,6 @@ const theme = reactive({
 
 - [Codebase Structure](./Codebase-Structure.md) - Detailed file breakdown
 - [Battle System Engine](./Battle-System-Engine.md) - Combat mechanics
+- [Battle Field Architecture](./Battle-Field-Architecture.md) - Battle screen, routes, and code map
 - [Temple System](./Temple-System.md) - Dungeon engine
 - [Roadmap](./Roadmap.md) - Development progress
