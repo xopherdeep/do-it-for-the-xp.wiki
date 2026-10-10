@@ -1,7 +1,21 @@
 # Current Context
 
-> **Last Updated**: 2026-10-09  
+> **Last Updated**: 2026-10-10  
 > **Focus Area**: Finishing v1 — verified end to end
+
+---
+
+## Session 2026-10-09/10: the battle made fabulous (supersedes the lists further down)
+
+**Where v1 stands.** The hero loop (see quests → claim or fight → rewards persist → GM approval → shop) was wired yesterday and verified only in jsdom. Today the battle screen was rendered in Chrome for the first time (Cypress 8.7 headless, 390×844), which exposed a dead arena background after any resize, a one-tap-skips-everything dialog, a 277 px HUD that clipped, soft-locks after Defend/Run, invalid sound keys and a 1-minute clock no real chore can beat. All fixed.
+
+**How it was done.** Two critique agents (kid-UX, engineering craft) and two bug finders (each finding verified by a skeptic) reviewed the old screen and the design contract; the contract became `docs/Battle-Field-Contract-v2.md`. Five Sonnet builders took board tasks #25–#29 on disjoint files (stage, checklist sheet, hero card, engine + unit tests, victory card); Fable owned the page wiring, outcome flow, dialog, feedback, docs and tests. See `docs/Battle-Field-Architecture.md` for the result.
+
+**Rules that changed (owner, please confirm):** strike ≈ 12% of max HP (was 6–19 flat); clock = 3 minutes per remaining chore via `Enemy.attackCooldown` (was 1); Defend = glancing hit now + fresh clock (was a free brace that double-struck); Run Away confirms first; free fights pay AP only; quests with "requires approval" are held as pending from the arena too; every fight ends at full HP (the hospital heal is still a stub).
+
+**Verification gate:** typecheck 0, lint 0 errors, jest green (5 new battle specs: stage 49, hero card, checklist, victory card, engine 51, page 4), Cypress battle walk-through renders every phase at 390×844 (screenshots under `tests/e2e/screenshots/battle.spec.js/`, ignored by git). Hands-on: sign in, open `/battle`.
+
+**Open on the board:** #13 (full browser walk-through of the whole loop), #19–#24 as before.
 
 ---
 

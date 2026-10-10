@@ -287,6 +287,7 @@ ComponentName/
 - [x] **Completion service**: claim → log → pay now or hold for approval; GM approve/reject. ✅
 - [x] **Hero UI**: Quest Log shows open / pending / done, MyTask Claim is real, beast quests show "Fight!". ✅
 - [x] **GM UI**: `/game-master/approvals`, real Approvals page (quests + purchases + history), live dashboard tile. ✅
+- [x] **Battle v2 (2026-10-10)**: the fight looks and feels like a game: beast stage with entrance/idle/hit/strobe, chore pips, deadline clock with a critical pulse, checklist bottom sheet with Done! confirmation, hero card with rolling HP, shake/flash/haptics, victory card counting the loot; engine retuned (12% strikes, 3 min/chore, Defend trade, Run confirm, approval hold, full HP after every fight, AP-only free fights); 6 jest suites + Cypress walk-through. See [Battle-Field-Architecture](./Battle-Field-Architecture.md). ✅
 - [x] **Quest battles**: rebuilt battle page; `/battle/:userId/quest/:questId` loads the quest's beast and victory records the completion. ✅ (see [Battle-Field-Architecture](./Battle-Field-Architecture.md))
 - [x] **GM gating**: Game Master toggle (GM-only, PIN required), `/game-master` guard, masquerade clean-up. ✅ (family-settings gating still open: board #24)
 - [x] **Shop loop**: shop sells GM-stocked accessories for real GP; purchases logged; GM fulfils/refunds in Approvals. ✅
