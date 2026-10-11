@@ -77,6 +77,7 @@ These items are critical for long-term stability and developer experience.
 - [ ] **Document Standards**: Create `docs/CodingStandards.md` ✅
 - [x] **Mobile Navigation Fix**: Resolved Compendium tab issues on mobile devices.
 - [x] **Compendium Tab Root Navigation**: Fixed bug where clicking active tabs didn't return to root index. ✅
+- [x] **Bottom Nav MMO Overhaul & Reactive Area Sync**: Replaced hardcoded black bottom bar with translucent MMO action dock, removed harsh bordered boxes, and converted area tracking to a reactive computed property. ✅
 - [/] **Mixin Migration**: Migrate all legacy Mixins to Composables (`src/hooks/`).
     - [x] `useTravelingMerchant`
     - [x] `useItemFetcher`
@@ -293,7 +294,8 @@ ComponentName/
 - [x] **Shop loop**: shop sells GM-stocked accessories for real GP; purchases logged; GM fulfils/refunds in Approvals. ✅
 - [/] **Asset diet**: contexts scoped, dev art gated (225 → 195 MB). Part 2 (re-encode art, source maps, fonts, audio) is board #20.
 - [x] **Dead code sweep**: ~50 orphan files removed across two sweeps. ✅
-- [/] **Release checklist**: dev routes gated ✅; still open: `.env` for the Gemini key, native file export (board #22), Capacitor sync, store listing.
+- [/] **Release checklist**: dev routes gated ✅; Cloudflare Pages deployed ✅; still open: `.env` for the Gemini key, native file export (board #22), Capacitor sync, store listing.
+- [x] **Web Hosting & Edge Deployment**: Cloudflare Pages configured and live at `https://do-it-for-the-xp.pages.dev` with SPA routing and asset cache headers. ✅
 - [x] **Temple progress** persisted per hero (position, keys, map, cleared rooms); chests/doors persistence is board #23.
 - [x] **Backup everything** (Settings → General) across all 13 local stores. ✅
 - [x] **World map 3D voxel models**: 9 custom voxel stages inspired by map icons wired to XpStageModel organism with performance throttling and center FAB clearance. ✅

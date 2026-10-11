@@ -1,7 +1,136 @@
 # Current Context
 
 > **Last Updated**: 2026-10-11  
-> **Focus Area**: Chemical X audit cleanup, test stabilization, and quality gate
+> **Focus Area**: 3D voxel dungeon monsters and room roaming
+
+---
+
+## Session 2026-10-11: Fix withoutEmptyTimes generic constraint in TimesOfDayEditor
+
+**What was done:**
+- Updated `withoutEmptyTimes` generic constraint in `timesOfDayEditor.ts` from `{ timesOfDay?: readonly string[] }` to `Record<string, any>`.
+- Resolved TS2353 excess property error when passing objects without `timesOfDay` in unit tests and consumers.
+
+---
+
+## Session 2026-10-11: Cloudflare Pages live deployment
+
+**What was done:**
+- Configured Cloudflare Pages SPA redirection via `public/_redirects` (`/* -> /index.html 200`).
+- Configured immutable asset caching headers via `public/_headers` for CSS, JS, fonts, media, and images.
+- Created and deployed project `do-it-for-the-xp` directly using Wrangler CLI to Cloudflare Pages.
+- Production deployment live at `https://main.do-it-for-the-xp.pages.dev` and `https://do-it-for-the-xp.pages.dev`.
+
+---
+
+## Session 2026-10-11: 3D voxel dungeon monsters and room roaming
+
+**What was done:**
+- **2D Sprite to 3D Voxel Engine**:
+  - Created `spriteToVoxel.ts` (`src/lib/engine/voxel/spriteToVoxel.ts`) to sample transparent monster PNG sprites (`001.png` to `093.png`) into extruded 3D voxel `Box[]` definitions with run-length consolidation and depth.
+  - Culled hidden faces via `buildMeshData` and cached generated meshes in-memory by sprite source URL.
+  - Added procedural fallback voxel mesh for instant display and headless resilience.
+- **Voxel Monster Organism**:
+  - Created `XpMonsterModel.vue` (`src/components/organisms/MonsterModel/XpMonsterModel.vue`) using `sharedLandmarkRenderer` to share the single WebGL context without GPU overhead.
+  - Added continuous 360-degree 3D voxel rotation (`spinSpeed: 0.9`), exposing `setSpinSpeed` and `setYaw` on `LandmarkHandle`.
+  - Added `useMonsterRoam.ts` to manage wandering waypoints, walking hop bobbing, and hover pause without 2D scale flipping during 3D rotation.
+  - Rendered authentic mixed-case Earthbound floating title badges (`Apple Kid`) above the monster.
+- **Temple Grounds Encounter Integration**:
+  - In `TempleGrounds.vue` and `TempleGrounds.ts`, mounted `<xp-monster-model>` in uncleared combat rooms (`monster`, `miniboss`, `boss`).
+  - Resolved active monster avatar dynamically via `BestiaryService` with fallback to `074.png` (Dustbunny).
+  - Hid static center action FAB in active combat rooms; tapping the 3D roaming monster directly launches the room battle action sheet.
+- **Unit Testing**:
+  - Added `tests/unit/spriteToVoxel.spec.ts` asserting RGBA buffer parsing, box consolidation, depth extrusion, and placeholder fallbacks.
+
+---
+
+## Session 2026-10-11: Regenerate 9:16 portrait home background asset
+
+**What was done:**
+- **Home Background Aspect Ratio & Bottom Nav Shelf Alignment**:
+  - Regenerated `src/assets/images/backgrounds/my-home.jpg` at `9:16` portrait aspect ratio (768x1376) to replace legacy `2:3` (1024x1536) asset.
+  - Eliminated horizontal cropping on mobile viewports.
+  - Removed baked-in 2D furniture (bed, table, chairs, barrels, chest), providing clean floor space for interactive 3D voxel models without visual duplication or overlap.
+  - Restored and repositioned the decorative horizontal shelf beam and diamond tapestry runner to sit cleanly at the bottom dock zone (bottom 11% of the viewport).
+  - Eliminated the doubled lower beam and dark panel beneath the tapestry so the bottom nav bar and XP/GP purse bar sit directly on a dedicated textured background.
+  - Preserved authentic 16-bit SNES pixel art style, glowing fireplace hearth, warm candle lighting, wood paneling, and center rugs.
+
+---
+
+## Session 2026-10-11: Full-bleed page background and floating frosted bottom nav dock
+
+**What was done:**
+- **Full-Bleed Viewport Background**:
+  - Positioned `.portal-dock` absolutely at the bottom edge in `MyPortal.vue` and `_MyPortal.scss`, allowing `ion-router-outlet` and page `ion-content` to span 100% of the viewport height.
+  - Page backgrounds (`my-home.jpg`, `hometown-ground.png`, `world-map.jpg`) extend completely behind the bottom nav bar and purse bar.
+  - Added frosted glass blur (`backdrop-filter: blur(16px)`) and semi-translucent tint to `XpBottomNav.vue` so the underlying room textures diffuse through the nav.
+- **Plaza Layout Alignment**:
+  - Adjusted `.my-home-plaza` padding in `_MyHome.scss` to prevent double bottom padding, keeping all voxels aligned with the room rugs without vertical scrollbars.
+
+---
+
+## Session 2026-10-11: Landmark title typography and Earthbound font update
+
+**What was done:**
+- **Typography Overhaul**:
+  - Replaced all-caps gothic font `Pixel Takhisis` in `XpLandmarkBadge.vue` with authentic Earthbound font `Apple Kid` (`font-family: "Apple Kid", "StatusPlz", sans-serif`).
+  - Restored clean mixed-case readability for landmark titles across all worlds and Hometown (e.g., "The Plains", "Hero's Home", "Gold Bank").
+  - Preserved arcade-style high-contrast gold fill (`#ffd700`) with 4-sided black drop outline and tuned `font-weight: normal` with `letter-spacing: 0.6px`.
+- **Unit Test Updates**:
+  - Updated `landmarkBadge.spec.ts` to assert mixed-case title rendering and uncluttered single-line badge contract.
+
+---
+
+## Session 2026-10-11: Passcode screen click sound effects and UI FX mapping
+
+**What was done:**
+- **UI FX Mapping**:
+  - Mapped `click` and `klick` in `src/assets/fx/index.ts` for Nintendo (`nintendo.Klick`), Sony (`sony.Navigation`), Earthbound (`earthbound.click`), Chrono Trigger, and Final Fantasy (`chronoTrigger.cursor`).
+  - Registered `click` in `src/lib/engine/audio/soundRegistry.ts` (`nintendo_click` via `Klick.wav`, `sony_click` via `Navigation.mp3`).
+  - Added `playClickSound` convenience helper in `src/hooks/useAudio.ts`.
+- **Passcode DialPad Integration**:
+  - Wired `play$fx("click")` on digit presses (`appendToCode`), backspace (`removeLastDigit`), clear (`clearCode`), and toggle show/hide passcode (`toggleShowPass`) in `src/app/SideMenu/SwitchProfile/DialPad.vue`.
+  - Added `play$fx("yes")` on passcode match, `play$fx("no")` on passcode mismatch, and `play$fx("select")` on dismiss.
+  - Safe-guarded controller calls (`toastController`, `alertController`, `modalController`) against null/undefined in test/offline environments.
+- **Verification**: Created `tests/unit/DialPadSound.spec.ts` covering registry mappings, `$fx.ui` mappings, and all DialPad audio triggers; all 9 tests passing green.
+
+---
+
+## Session 2026-10-11: Battle HUD typography, damage visibility, and authentic Earthbound sprites
+
+**What was done:**
+- **Authentic Earthbound Sprite Extraction**: Sliced pixel-perfect `smash.png` (82x28) and `you_won.png` (69x8) with transparent backgrounds from original sprite sheet into `src/assets/images/battle/`.
+- **Battle Damage & Smash Overhaul**:
+  - Replaced text smash popup in `BattleEnemyStage.vue` with authentic animated Earthbound `SMAAAASH!!` pixel art sprite while preserving screen-reader and DOM text contracts.
+  - Increased floating damage numbers from 1.8rem to 3.2rem using `Pixel Takhisis` with high-contrast outlines for instant readability.
+  - Enlarged chore counter label (1.2rem) and attack countdown labels (0.95rem / 1.55rem).
+- **Victory Announcement Banner**:
+  - Rendered authentic `YOU WON !` Earthbound pixel banner in `BattleVictoryCard.vue` with 4x crisp pixel scaling and purple drop shadow.
+  - Updated battle outcome resolver in `useBattleOutcome.ts` to announce "YOU WON!" across all battle victories.
+  - Bumped victory subtitle, quest, and work line font sizes.
+- **Battle Dialog Typography**: Increased `BattleDialogBox` text from 1.2rem to 1.55rem (`Apple Kid` / `StatusPlz`) and prompt to 1.15rem in `_BattleField.scss` so damage taken and action text are clearly readable.
+- **Verification**: Ran all 5 BattleField test suites (`BattleEnemyStage`, `BattleVictoryCard`, `BattleHeroCard`, `BattleField`, `XpBattleTaskMenu`); all 134 tests passed.
+
+---
+
+## Session 2026-10-11: Battle number ticker font upgrade (Pixel Takhisis)
+
+**What was done:**
+- **Font extraction & installation**: Unzipped `pixel_takhisis.zip` in Downloads and installed `pixel-takhisis.otf` into `src/assets/fonts/earthbound/`.
+- **Global font-face declaration**: Added `@font-face` definition for `"Pixel Takhisis"` in `src/styles/_fonts.scss`.
+- **Battle odometer ticker integration**: Applied `"Pixel Takhisis"` font family to `.digit` in `BattleHeroCard.vue` for rolling HP and MP ticker tiles.
+- **Verification**: Ran `BattleHeroCard.spec.ts` test suite; 36 of 36 unit tests passing.
+
+---
+
+## Session 2026-10-11: Bottom nav MMO UI/UX overhaul and reactive area tracking
+
+**What was done:**
+- **Reactive Area Compass Tracking**: Resolved issue where the main area tab failed to update on route changes. Replaced stale Options API reassignment with a computed `compass` in `MyPortal.ts` that reactively resolves area name, icon, and link from active route name and route path.
+- **Route Name Registration**: Added `name: "my-party"` to `my-portal.routes.ts` so route resolution handles party navigation consistently.
+- **Dynamic Active Tab State**: Wired `:active="activeNavTab"` from `MyPortal.ts` and `MyPortal.vue` to `XpBottomNav.vue` (`profile`, `area`, `party`), highlighting the active location or opened modal.
+- **MMO Hotbar Aesthetic**: Redesigned `XpBottomNav.vue` with translucent glassmorphic styling (`backdrop-filter: blur(16px)`), metallic top border accents, tactile hotbar slot frames, and glowing active states. Removed harsh dashed borders and black blocks.
+- **Translucent Dock Ledges**: Updated `.tab-docked-xp--ledge` and `.footer-docked-xp` to matching translucent glass backgrounds so page backgrounds remain visible behind the navigation dock.
 
 ---
 
@@ -238,13 +367,14 @@ components/
 - **3D Voxel Landmark System**:
   - Unified Shared WebGL Landmark Renderer (`sharedLandmarkRenderer.ts`): All buildings, stages, and temples share a single offscreen WebGL context and blit onto 2D canvases, preventing mobile WebGL context exhaustion (8/16 limit) and context loss crashes (`x_x` canvases) during Ionic page navigation.
   - Interactive Three.js WebGL voxel models for all 9 Temples (`XpTempleModel`).
-  - Interactive 3D voxel models for all 7 HomeTown destinations matching navigation menus 1:1: Hero's Home, Market, Hospital, Hotel, Bank, Town Hall, and The Plains (`world-plains` leave town gateway).
+  - Interactive 3D voxel models for all 7 HomeTown destinations matching navigation menus 1:1: Hero's Home, Market, Hospital, Hotel, Bank, Town Hall, and The Plains (`world-plains` leave town gateway located at the north plaza path between Town Hall and Gold Bank).
   - Center page menu FAB retired in `MyPortal.vue` as 3D voxel models provide direct 1:1 tactile navigation across plazas.
   - Interactive 3D voxel models for all 9 World Land shops: Pegasus Ranch, Wrecked Ship, Hermit's Tent, Crystal Caverns, Pond of Life Oasis, Witch's Hut, Snow Shack, Cloud Market, Theia City Emporium.
-  - Interactive 3D voxel models for World Plains hometown return gate (`home-town`) and travel pegasus (`pegasus`).
-  - Interactive 3D voxel models for Home interior menu landmarks: My Calendar (`home-calendar`), My Storage (`home-storage`), My Workbench (`home-workbench`), My Kitchen (`home-kitchen`), Cozy Bed (`home-bed`), Front Door (`home-door`).
-  - Direct camera-facing idle orientation, manual touch/drag rotation, Earthbound label badges, and click-to-enter routing (auto-rotation disabled).
-  - Perimeter plaza layout in MyHome, HomeTown, and World regions preserves 140px center clearance for the navigation FAB.
+  - Interactive 3D voxel models for World Travel Pegasus (`pegasus`) across all 8 World Region views (Mountains, Clouds, Desert, Forest, Ice, Islands, Moon, Swamps) providing 1:1 tactile navigation matching page menus.
+  - Interactive 3D voxel models for Hometown return gate (`home-town`) on World Plains, syncing 1:1 with `userActions` (preserving World Map purely for the 9 world stages).
+  - Interactive 3D voxel models for Home interior menu landmarks aligned with room background art: Cozy Bed (`home-bed`) top-left on bed, My Storage (`home-storage`) top-center, My Workbench (`home-workbench`) middle-left, My Kitchen (`home-kitchen`) middle-right, My Calendar (`home-calendar`) bottom-left on rug, and Front Door (`home-door`) bottom-center on entrance mat.
+  - Direct camera-facing idle orientation, manual touch/drag rotation, smash-style floating titles (title-only retro pixel font with thick black outline, removing black pill boxes and sublabel clutter), and click-to-enter routing (auto-rotation and idle bobbing disabled for 0% idle GPU draw calls; renders on-demand on drag and initial load).
+  - Modern iOS Minimalist Bottom Navigation (`XpBottomNav.vue`): Borderless, transparent tabs with frosted glass dock, 0.5px hairline top border, muted inactive states, and vibrant gold active highlighting without clunky box borders or inset shadows.
   - Bottom dock clearance (+120px) and top safe area clearance (+5.5rem) preventing HUD and hairline overlay.
   - Full unit test coverage in `templeVoxel.spec.ts` (9/9 passed) and `buildingVoxel.spec.ts`.
 
