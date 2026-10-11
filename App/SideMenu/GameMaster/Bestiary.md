@@ -61,6 +61,13 @@ Bestiary entries should be balanced for:
 - **Group dynamics** - Consider how monsters work together
 - **Reward scaling** - Balance rewards with challenge
 
+## Fallback and Demo Encounters
+
+When no configured beasts exist in the Bestiary or during quick test battles:
+- Encounters fall back to the Training Dummy enemy.
+- A random avatar is selected from the 93 beast portraits in `src/assets/images/beasts` (074 onward are the chore beasts drawn by `tools/art/beasts.py`).
+- Battle background layers (bg1 and bg2) are randomized across valid indices (0 to 325) for each encounter.
+
 ## Related Pages
 - [[Beasts & Challenges]]
 - [[Battle System]]

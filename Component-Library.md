@@ -20,6 +20,17 @@ Components are organized into three tiers following **Atomic Design**:
 
 Basic building blocks that form the foundation of the UI.
 
+### LandmarkBadge
+
+**Path**: `components/atoms/Badge/XpLandmarkBadge.vue`
+
+Unified caption badge for 3D landmarks (temples, hometown buildings, and world shops). Displays landmark title with an action cue, stylized with retro gold typography and dark backdrop blur.
+
+```vue
+<xp-landmark-badge title="Town Hall" cue="Tap to enter" />
+<xp-landmark-badge title="Pegasus Ranch" cue="Tap to shop" />
+```
+
 ### AnimatedNumber
 
 **Path**: `components/atoms/AnimatedNumber/`
@@ -192,6 +203,38 @@ Displays stat information with labels, values, and optional progress bars. Recen
 ## Organisms
 
 Complex components that provide full features.
+
+### TempleModel
+
+**Path**: `components/organisms/TempleModel/`
+
+Interactive 3D voxel landmark component for temples across the realms. Features 30 FPS idle throttling, 60 FPS drag rotation, `pixelRatio: 1`, tab visibility pause, and `<xp-landmark-badge>` atom integration.
+
+```vue
+<xp-temple-model temple-id="wind-temple" :size="115" />
+```
+
+### BuildingModel
+
+**Path**: `components/organisms/BuildingModel/`
+
+Interactive 3D voxel landmark component for Hometown buildings and Land world shops. Features performance throttling, unified `<xp-landmark-badge>` atom, and custom voxel geometries.
+
+```vue
+<xp-building-model building-id="town-hall" label="Town Hall" :size="115" />
+<xp-building-model building-id="pegasus-ranch" :size="115" />
+```
+
+### StageModel
+
+**Path**: `components/organisms/StageModel/`
+
+Interactive 3D voxel organism representing the 9 World Map stages inspired by their respective map icons (tornado, trees, tropical island, skull, twin mountains, cactus, thunderbolt, igloo, celestial moon). Features drag rotation, unified `<xp-landmark-badge>` atom, automatic route navigation on tap, and high performance multi-context WebGL management.
+
+```vue
+<xp-stage-model stage-id="world-plains" :size="105" />
+<xp-stage-model stage-id="world-forest" :size="105" />
+```
 
 ### AudioSettings
 

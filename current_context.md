@@ -1,7 +1,20 @@
 # Current Context
 
-> **Last Updated**: 2026-10-10  
-> **Focus Area**: Finishing v1 — verified end to end
+> **Last Updated**: 2026-10-11  
+> **Focus Area**: Chemical X audit cleanup, test stabilization, and quality gate
+
+---
+
+## Session 2026-10-11: ChemX audit remediation and test suite stabilization
+
+**What was done:**
+- **Dead vendored assets purged**: Removed 18 unused FontAwesome JS files in `src/assets/fonts/font-awesome/js/` (~23,000 lines, 20 MB). Icons continue loading cleanly via `all.css` webfonts. Reduced critical hazards from 65 to 55; token burn dropped from 4.18M to 1.03M ($117/mo); health grade upgraded to 90 (Grade A).
+- **Leaked markdown artifact**: Removed backtick fence from line 1 of `XpTempleCreatorGrid.vue`.
+- **Render hack eliminated**: Replaced `setTimeout(..., 0)` with `nextTick` in `XpIntroSplash.vue`.
+- **Timer handle discipline**: Added explicit lifecycle tracking and teardown for `progressTimer` in `XpMusicPlayer.vue`.
+- **BattleField test suite green**: Corrected Defend damage expectation in `BattleField.spec.ts` for Warrior job class (`braceFactor: 0.25` yields 1 damage, leaving 29 HP). All 62 test suites and 1,379 tests passing green.
+- **WordPress API direction**: `doit.forthexp.com` client endpoints preserved for future backend restoration.
+- **Verification gate**: Typecheck 0 errors, jest 1,379 passing, ChemX critical hazards down to 52.
 
 ---
 
@@ -59,6 +72,26 @@ Both agents finished before the pause: the dead-scaffolding sweep is complete (2
 ---
 
 ## Recent Development Focus
+
+### Random Battle Training Dummy Update (2026-10-10)
+- **Random Background**: Dummy encounters now dynamically randomize `bg1` and `bg2` across the valid earthbound background spectrum (0-325) rather than relying on static fallback defaults.
+- **Random Beast Avatar**: The dummy enemy now assigns a random avatar from the 73 available beast portraits (1-73) instead of rendering without an image.
+
+
+### World Map 3D Voxel Stages (2026-10-10)
+- **All 9 Voxel Stage Models**: Built voxel geometries in `stageShapes.ts` inspired by map icons:
+  - Plains (whirling tornado vortex)
+  - Forests (pine and canopy trees with mushrooms)
+  - Islands (tropical palm atoll and ocean)
+  - Swamps (mossy skull totem)
+  - Mountains (twin snow-capped volcanic peaks)
+  - Sands (desert saguaro cactus with arms)
+  - Clouds (thundercloud with electric lightning bolt)
+  - Tundras (arctic snow igloo with arched entryway)
+  - The Moon (cosmic crescent with glowing celestial star)
+- **Organism Component**: Created `XpStageModel` organism with 30 FPS idle throttling, 60 FPS drag rotation, `pixelRatio: 1`, tab visibility pause, `<xp-landmark-badge>` atom integration, and route navigation.
+- **World Map Plaza Layout**: Arranged in `WorldMap.vue` with 4-row layout leaving the center 140px clearing for the navigation FAB and safe top clearance below HUD bars.
+- **Unit Tested**: Full Jest suite in `stageVoxel.spec.ts` covering box counts, positions, normals, colors, indices, and fallback handling.
 
 ### Interface Polish (In Progress)
 Refining the core UI elements for a premium RPG feel.
@@ -197,6 +230,23 @@ components/
 ├── molecules/   # Composed units
 └── organisms/   # Complex features
 ```
+
+---
+
+## Active Systems & Features
+
+- **3D Voxel Landmark System**:
+  - Unified Shared WebGL Landmark Renderer (`sharedLandmarkRenderer.ts`): All buildings, stages, and temples share a single offscreen WebGL context and blit onto 2D canvases, preventing mobile WebGL context exhaustion (8/16 limit) and context loss crashes (`x_x` canvases) during Ionic page navigation.
+  - Interactive Three.js WebGL voxel models for all 9 Temples (`XpTempleModel`).
+  - Interactive 3D voxel models for all 7 HomeTown destinations matching navigation menus 1:1: Hero's Home, Market, Hospital, Hotel, Bank, Town Hall, and The Plains (`world-plains` leave town gateway).
+  - Center page menu FAB retired in `MyPortal.vue` as 3D voxel models provide direct 1:1 tactile navigation across plazas.
+  - Interactive 3D voxel models for all 9 World Land shops: Pegasus Ranch, Wrecked Ship, Hermit's Tent, Crystal Caverns, Pond of Life Oasis, Witch's Hut, Snow Shack, Cloud Market, Theia City Emporium.
+  - Interactive 3D voxel models for World Plains hometown return gate (`home-town`) and travel pegasus (`pegasus`).
+  - Interactive 3D voxel models for Home interior menu landmarks: My Calendar (`home-calendar`), My Storage (`home-storage`), My Workbench (`home-workbench`), My Kitchen (`home-kitchen`), Cozy Bed (`home-bed`), Front Door (`home-door`).
+  - Direct camera-facing idle orientation, manual touch/drag rotation, Earthbound label badges, and click-to-enter routing (auto-rotation disabled).
+  - Perimeter plaza layout in MyHome, HomeTown, and World regions preserves 140px center clearance for the navigation FAB.
+  - Bottom dock clearance (+120px) and top safe area clearance (+5.5rem) preventing HUD and hairline overlay.
+  - Full unit test coverage in `templeVoxel.spec.ts` (9/9 passed) and `buildingVoxel.spec.ts`.
 
 ---
 
