@@ -60,6 +60,9 @@ Compendium.
 ## C. Classes (task 35) — `src/lib/services/stats/ClassPassives.ts`
 
 Each class gets one passive that the loop feels. `classPassive(jobClass)` returns a typed object the engine reads.
+The class tree is 4 base classes, 8 advanced classes (one base parent each, unlocked at that parent's class level 10)
+and 3 crown classes (two advanced parents each, both at class level 10). An advanced class is its parent's passive
+plus one nudge made only of existing `ClassPassive` fields, so no engine changed for them.
 
 | Class | Passive |
 | --- | --- |
@@ -67,11 +70,23 @@ Each class gets one passive that the loop feels. `classPassive(jobClass)` return
 | Mage | Items and abilities cost 25 % less MP; wins restore 10 % MP. |
 | Thief | +25 % GP from quests and chests; Run Away succeeds 90 % against monsters. |
 | Monk | Each chore earns +1 minute on the clock; +1 AP on every win. |
-| Paladin (Warrior 10 + Monk 10) | Warrior's brace, and wins heal 10 % HP. |
-| Ninja (Thief 10 + Warrior 10) | Thief's run, and the beast's first strike of every fight is skipped. |
-| Sage (Mage 10 + Monk 10) | Mage's discount doubled (50 %), and Monk's minute. |
+| Knight (Warrior 10) | Warrior's wall (brace 0.25), and every win heals 5 % HP. |
+| Berserker (Warrior 10) | Brace 0.35 (Defend takes 35 % of the strike), and every win heals 15 % HP. |
+| White Mage (Mage 10) | Mage's 25 % MP discount; wins restore 20 % MP and heal 10 % HP. |
+| Black Mage (Mage 10) | 35 % off every MP cost; wins restore 10 % MP. |
+| Assassin (Thief 10) | Run Away succeeds 90 % against monsters; +30 % GP from quests and chests. |
+| Ranger (Thief 10) | +25 % GP from quests and chests; each chore earns +1 minute on the clock. |
+| Martial Artist (Monk 10) | Each chore earns +2 minutes on the clock; +1 AP on every win. |
+| Mystic (Monk 10) | +2 AP on every win; wins restore 10 % MP. |
+| Paladin (Knight 10 + Mystic 10) | Warrior's brace, and wins heal 10 % HP. |
+| Ninja (Assassin 10 + Berserker 10) | Thief's run, and the beast's first strike of every fight is skipped. |
+| Sage (White Mage 10 + Mystic 10) | Mage's discount doubled (50 %), and Monk's minute. |
 
 Rules: `calculateLevelUp` adds the class level bonus (`getClassStatBonus`) to max HP/MP on a normal level-up
-too. Paladin, Ninja and Sage become pickable in the profile's class picker once `JOB_UNLOCK_REQUIREMENTS`
-are met (the class levels are on the hero: `classLevels[jobClass]`); the picker shows them locked with the
-requirement until then. Tests: a spec per passive on the pure function and on the engine hooks that read it.
+too. The eight advanced classes and Paladin, Ninja and Sage become pickable in the Class Codex once
+`JOB_UNLOCK_REQUIREMENTS` are met (the class levels are on the hero: `stats.classes[jobClass].level`, keyed by the
+class name exactly as spelled, spaces included); the Codex shows them sealed with the requirement until then.
+Paladin, Ninja and Sage keep their passives when the parents changed (they used to unlock from two base classes);
+a hero who already plays one keeps it, and one who met only the old pair may find it sealed again (no migration).
+Tests: a spec per passive on the pure function (`tests/unit/ClassPassives.spec.ts`), the tree rules in
+`tests/unit/ClassTree.spec.ts`, and the engine hooks that read the passives.
