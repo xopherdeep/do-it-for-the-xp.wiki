@@ -148,6 +148,18 @@ interface PowerStanding {
 - Component specs (no `@ionic/vue` imports): the Powers card states and the profile AP box.
 - Cypress: seed world, earn AP by a quest, open My Powers, cast, see the countdown, see the chat line as the GM.
 
+## Phase 1: the MVP cut (owner asked 2026-10-11 for the least that works without breaking anything)
+
+Ships the ledger on what already exists. Nothing in the quest or battle loop changes; every addition is additive.
+
+1. **AP shows the total.** `UserProfileModal.vue` and `XpFabUserHud.vue` read `heroApWindows(stats.ap).total`; `is-percentage` removed. Two files.
+2. **My Powers is real.** `MyAbilities.vue/.ts` lists the family's Powers with the status badge from the existing, tested `computeHeroAbilityStatuses` (calendar windows as they are today) and one Cast button that calls the existing `useAbility` (MP charge already tested). The deprecated `useAbilities` hook goes.
+3. **Casts are per hero.** New `CastLogDb` (`id, userId, abilityId, abilityName, castAt, mpPaid`). `computeHeroAbilityStatuses` takes the hero's last cast per ability in place of `ability.lastUsed`; `useAbility` keeps writing `lastUsed` so old screens stay whole.
+4. **The ledger.** `useAbility` also posts the chat line to `family-chat` (`ChatMessage.kind: "system"`, Town Crier) and pushes a `power-cast` notification to every Game Master profile, shown through `showAlert`.
+5. **AP lands on the completion day.** `recordAPGain` takes `at`; `approveCompletion` passes the entry's `completedAt`.
+
+No timer, no cap above 1, no rolling windows, no editor fields, no `Stats` class change. "30 min" lives in the Power's name and description, the frequency is the cap, and the parent's watch is the timer. Specs: `CastLogDb`, the `heroAbilityStatus` cooldown-by-cast cases, `useAbility` ledger side effects, the AP box. Everything above the line in this document is Phase 2.
+
 ## Out of scope (next specs)
 
 - **Skill tree for spells.** Learning is a lifetime-AP milestone plus prerequisites and class level (all already in the model); choice comes from quick-draw slots, swapped at the Hotel; spells bend time, HP, MP, clocks and information in battle and temples but never mint AP, XP or GP. Own spec after this ships.
