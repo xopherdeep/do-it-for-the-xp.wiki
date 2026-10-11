@@ -5,6 +5,15 @@
 
 ---
 
+## Session 2026-10-11: Add menu button to Compendium app bar
+
+**What was done:**
+- Added `ion-menu-button` in the `#start-actions` slot of `XpRpgPage` within `XpCompendiumDashboard.vue`.
+- Wired audio feedback with `play$fx('select')` on menu button press, matching `XpDashboard.vue`.
+- Exposed `play$fx` directly from `setup()` in `XpCompendiumDashboard.vue`.
+
+---
+
 ## Session 2026-10-11: Fix withoutEmptyTimes generic constraint in TimesOfDayEditor
 
 **What was done:**
@@ -417,3 +426,11 @@ components/
 2. Read: `docs/current_context.md` (this file) - Get oriented
 3. Check: Active files in `XpTemples/` - Temple Creator focus
 4. Review: `lib/store/stores/` - State architecture
+
+## Session 2026-10-11 (Fable + Sonnet builders on the chemx board, tasks #886–#913)
+
+**Landed on master (all local, not pushed):** Powers privilege ledger Phase 1 (AP total on profile/HUD; My Powers page with Cast; per-hero cast log; Town Crier chat line + `power-cast` notification; AP stamped at completion); Class Codex (full-screen, from the equipment dock) and the hybrid class tree 4 → 8 → 3 (Knight/Berserker, White/Black Mage, Assassin/Ranger, Martial Artist/Mystic; Paladin/Ninja/Sage as crown classes; passives composed from existing fields); quests carry `timesOfDay` (calendar tabs work, N-a-day chores as one quest, timed seed, GM chips); first-grade intro copy; RPG toasts everywhere with X + swipe; dungeon dialogs as pixel reveals (riddle, shop, room actions with art), temple-cleared egg reveal, encounter reveals with beast art, chests open closed; onboarding gates (first Pegasus unlocks the overworld; whistle = fast travel); 3D look builder in profile creation + full-screen face picker; profile edit no longer wipes fields; teleports pair themselves; any door into a boss room is the Boss door; Master Room = Pegasus Egg chamber (golden egg icon), Boss Key naming, full-screen room type guide; test script runs jest directly.
+
+**Rules decided by the owner today:** AP is never spent; privileges are cast with MP; the ledger is the feature, nothing enforced; controls at the bottom within thumb reach; money-valued things stay in shops.
+
+**Open:** Phase 2 of the Powers spec (rolling windows, duration timer, caps); the "empty player screen" the owner wants improved (which screen is unanswered); Pegasus chest with a checklist (offered); spell skill tree spec; Class Codex "In real life" copy for crown classes; `chemx verify` test step times out on the full ~6 min suite; other-session work in flight (scene transitions, apiHost, sharedLandmarkRenderer typecheck errors). Spec: docs/superpowers/specs/2026-10-11-powers-privilege-ledger-design.md.
