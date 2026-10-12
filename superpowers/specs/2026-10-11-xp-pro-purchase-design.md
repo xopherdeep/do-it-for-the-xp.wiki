@@ -58,6 +58,8 @@ Code ownership:
 
 `/buy/xp/…` and `/buy/forthexp/…` already belong to the XP developer-API plans; the family product uses `doitforthexp` so the two never collide.
 
+The XP plugin's existing `POST /xp/v1/pro` and `_xp_is_pro` user meta are a different thing: an admin-set flag on WordPress users of the COMPASS XP network. XP Pro for the family app never reads or writes them; family entitlement lives only in Gatekeeper's `gk_xp_pro_*` records.
+
 ## 3. Server
 
 ### 3.1 Plan catalog and Bazaar resolver (`xophz-compass-xp`)
@@ -217,7 +219,7 @@ All gates block **creating or editing** a Pro feature. Nothing a family already 
 1. Stripe: a live and a test webhook endpoint pointing at the Hookshot receive URL, with the four events in 3.3. The Stripe signing secret goes into the Hookshot webhook's signing secret, header `Stripe-Signature`, mode `hmac`. Billing Portal turned on in the Stripe dashboard.
 2. RevenueCat: project with the iOS and Android apps; entitlement `pro`; products `xp_pro_monthly`, `xp_pro_yearly`, `xp_pro_lifetime`; one offering with all three. Webhook to the Hookshot receive URL with an Authorization value of `Bearer <secret>`; the same secret goes into the Hookshot webhook, mode `bearer`.
 3. App Store Connect and Play Console: the three products at $4.99, $39.99 (both with a 7-day free introductory offer) and $79, in one subscription group.
-4. WordPress (`doit.forthexp.com`): activate Xophz COMPASS, Bazaar, Gatekeeper, Hookshot and XP. Checked 2026-10-11 (second pass): Hookshot is active and Bazaar's `/buy/…` router works, but it falls back to the checkout simulator because no Stripe secret key is set in Settings > Connectors. Gatekeeper and XP are not active yet (no `gatekeeper` or `xp/v1` routes). The front end shows a maintenance page; REST and `/buy/…` are unaffected. Also set the WordPress Address (`siteurl`, currently `http://`) to `https://` to match the Site Address. Then add `do-it-for-the-xp.pages.dev` (and the production domain once there is one) to `compass_trusted_redirect_domains`; set `gatekeeper_xp_pro_webhooks`; `xp_pro_lifetime_on_sale = true`.
+4. WordPress (`doit.forthexp.com`): activate Xophz COMPASS, Bazaar, Gatekeeper, Hookshot and XP. Checked 2026-10-12: Hookshot, Bazaar, Gatekeeper (26.10.12-384) and XP are active. Bazaar's `/buy/…` router works but falls back to the checkout simulator because no Stripe secret key is set in Settings > Connectors. The front end shows a maintenance page; REST and `/buy/…` are unaffected. Also set the WordPress Address (`siteurl`, currently `http://`) to `https://` to match the Site Address. Then add `do-it-for-the-xp.pages.dev` (and the production domain once there is one) to `compass_trusted_redirect_domains`; set `gatekeeper_xp_pro_webhooks`; `xp_pro_lifetime_on_sale = true`.
 5. App `.env` (and `.env.example`): `VUE_APP_COMPASS_URL=https://doit.forthexp.com`, `VUE_APP_RC_IOS_KEY`, `VUE_APP_RC_ANDROID_KEY`.
 
 ## 6. Testing
