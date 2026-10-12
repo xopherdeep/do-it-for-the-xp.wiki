@@ -125,7 +125,11 @@ Rules:
 
 - **Entitled** when `status === 'active'` and (`expires_at` is null or now < `expires_at` + 3 days). The 3 days cover store billing retries.
 - **A grant is idempotent.** It merges the source refs and keeps the license key. If a family holds both a subscription and the lifetime plan, lifetime wins (`expires_at = null`, `plan = 'lifetime'`); a later subscription event never shortens it.
-- **Revoke** sets `status = 'revoked'` (refund, chargeback). **Expire** sets `status = 'expired'` (subscription ended). Both keep the record, so buying again reuses the same key.
+- **Revoke only what the refund bought.** Refunding or disputing the lifetime payment sets `status = 'revoked'`. Any other refund (a subscription charge) leaves an active lifetime alone and otherwise sets `status = 'expired'`, so the next renewal turns Pro back on. An admin **Restore** action next to "Reset devices" reactivates a revoked record.
+- **Expire only from the current paid source.** The record keeps `period_source` (`stripe:<sub id>` or `revenuecat:<product id>`) and `lifetime_source`. An expiry from any other source (an old subscription, the other store) changes nothing, and `expires_at` only ever moves later (`max`).
+- **Production wins.** A sandbox event never changes a production record.
+- Every write to a family's record runs under a per-family MySQL lock (`GET_LOCK`), and the AI and rate-limit counters use atomic increments.
+- Both expired and revoked records are kept, so buying again reuses the same key.
 - A license never goes through `Gatekeeper_Licenses::validate()`. That path accepts made-up `CX-` keys (a separate task is closing it), and XP Pro keys must not depend on it.
 - When a grant creates a new key and an email is known, it sends one `wp_mail` with the key and the restore steps.
 
@@ -146,7 +150,9 @@ The existing `handle_hookshot_incoming` (`product === 'forthexp'`) is left alone
 
 | Event | Action |
 |---|---|
-| `checkout.session.completed` with `metadata.product === 'doitforthexp'` | Grant: plan from metadata; `expires_at` = now + 7 days if the subscription is trialing, else the period end (subscription) or null (lifetime); record `customer`, `subscription`, `payment_intent`, `customer_details.email`; `env` from `livemode` |
+| `checkout.session.completed` with `metadata.product === 'doitforthexp'` and `payment_status` `paid` or `no_payment_required` (an `unpaid` session grants nothing) | Grant: plan from metadata; `expires_at` = now + 7 days if the subscription is trialing, else the period end (subscription) or null (lifetime); record `customer`, `subscription`, `payment_intent`, `customer_details.email`; `env` from `livemode` |
+| `checkout.session.async_payment_succeeded` | Grant, as for a paid checkout |
+| `checkout.session.async_payment_failed` | Revoke that purchase (rules in 3.2) |
 | `invoice.paid` for a known `subscription` | Extend `expires_at` to the invoice's period end |
 | `customer.subscription.deleted` for a known `subscription` | Expire |
 | `charge.refunded` (full refund) or `charge.dispute.created` for a known `payment_intent` or `customer` | Revoke |
@@ -240,10 +246,10 @@ All gates block **creating or editing** a Pro feature. Nothing a family already 
 
 ## 5. Configuration checklist (no code)
 
-1. Stripe: a live and a test webhook endpoint pointing at the Hookshot receive URL, with the four events in 3.3. The Stripe signing secret goes into the Hookshot webhook's signing secret, header `Stripe-Signature`, mode `hmac`. Billing Portal turned on in the Stripe dashboard.
+1. Stripe: a live and a test webhook endpoint pointing at the Hookshot receive URL, with the six events in 3.3. The Stripe signing secret goes into the Hookshot webhook's signing secret, header `Stripe-Signature`, mode `hmac`. Billing Portal turned on in the Stripe dashboard.
 2. RevenueCat: project with the iOS and Android apps; entitlement `pro`; products `xp_pro_monthly`, `xp_pro_yearly`, `xp_pro_lifetime`; one offering with all three. Webhook to the Hookshot receive URL with an Authorization value of `Bearer <secret>`; the same secret goes into the Hookshot webhook, mode `bearer`.
 3. App Store Connect and Play Console: the three products at $4.99, $39.99 (both with a 7-day free introductory offer) and $79, in one subscription group.
-4. WordPress (`doit.forthexp.com`): activate Xophz COMPASS, Bazaar, Gatekeeper, Hookshot and XP. Checked 2026-10-12: Hookshot, Bazaar, Gatekeeper (26.10.12-384) and XP are active. Bazaar's `/buy/…` router works but falls back to the checkout simulator because no Stripe secret key is set in Settings > Connectors. The front end shows a maintenance page; REST and `/buy/…` are unaffected. Also set the WordPress Address (`siteurl`, currently `http://`) to `https://` to match the Site Address. Then add `do-it-for-the-xp.pages.dev` (and the production domain once there is one) to `compass_trusted_redirect_domains`; set `gatekeeper_xp_pro_webhooks`; `xp_pro_lifetime_on_sale = true`.
+4. WordPress (`doit.forthexp.com`): activate Xophz COMPASS, Bazaar, Gatekeeper, Hookshot and XP. Checked 2026-10-12: Hookshot, Bazaar, Gatekeeper (26.10.12-384) and XP are active. Bazaar's `/buy/…` router works but falls back to the checkout simulator because no Stripe secret key is set in Settings > Connectors. The front end shows a maintenance page; REST and `/buy/…` are unaffected. Also set the WordPress Address (`siteurl`, currently `http://`) to `https://` to match the Site Address. The site answers through Cloudflare, so define `XOPHZ_HOOKSHOT_TRUSTED_PROXIES` in `wp-config.php` with Cloudflare's published IP ranges; otherwise every visitor shares one rate-limit bucket. Then add `do-it-for-the-xp.pages.dev` (and the production domain once there is one) to `compass_trusted_redirect_domains`; set `gatekeeper_xp_pro_webhooks`; `xp_pro_lifetime_on_sale = true`.
 5. App `.env` (and `.env.example`): `VUE_APP_RC_IOS_KEY`, `VUE_APP_RC_ANDROID_KEY`. The WordPress site needs no setting: `apiHost.ts` already resolves it.
 
 ## 6. Testing
