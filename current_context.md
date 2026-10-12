@@ -3,6 +3,81 @@
 > **Last Updated**: 2026-10-11  
 > **Focus Area**: 3D voxel dungeon monsters and room roaming
 
+## Session 2026-10-11: Batch 2 image WebP optimization (world & hometown backgrounds)
+
+**What was done:**
+- Converted 12 full-screen background JPG images in `src/assets/images/backgrounds/` to WebP (quality 85, method 6) and removed original JPG files:
+  - `world-mountains.jpg` -> `world-mountains.webp`
+  - `world-map.jpg` -> `world-map.webp`
+  - `world-ice.jpg` -> `world-ice.webp`
+  - `hometown.jpg` -> `hometown.webp`
+  - `world-plains.jpg` -> `world-plains.webp`
+  - `world-moon.jpg` -> `world-moon.webp`
+  - `world-swamps.jpg` -> `world-swamps.webp`
+  - `world-islands.jpg` -> `world-islands.webp`
+  - `world-desert.jpg` -> `world-desert.webp`
+  - `world-forest.jpg` -> `world-forest.webp`
+  - `world-clouds.jpg` -> `world-clouds.webp`
+  - `my-home.jpg` -> `my-home.webp`
+- Reduced background asset weight from 34,019,040 bytes down to 3,527,872 bytes (89.63% size reduction, saving 30.49 MB).
+- Updated code references across `worldRegistry.ts`, `XpDemo.vue`, `JobClassSelector.vue`, `AccessoryShop.ts`, `_MyHome.scss`, `_WorldMap.scss`, and all individual world SCSS stylesheets.
+
+---
+
+## Session 2026-10-11: Batch 1 image WebP optimization (about/ & midjourney/)
+
+**What was done:**
+- Converted 21 full-resolution PNG images across `src/assets/images/about/` and `src/assets/images/midjourney/` to WebP (quality 85).
+- Reduced folder weight from 53.36 MB down to 5.03 MB (90.6% size reduction, saving 48.33 MB).
+- Updated code references across `XpIntro.vue`, `LogIn.scss`, `XpGameOver.vue`, `IntroSplashDemo.vue`, `AccessoryShop.ts`, and town hub SCSS (`GoldBank`, `HospitalHub`, `HotelHub`).
+
+---
+
+## Session 2026-10-11: Cloudflare Pages production deployment resolved
+
+**What was done:**
+- Removed unreferenced `public/samples/wind-temple-0-0.png` (31.4 MiB) exceeding Cloudflare's 25 MiB file size cap.
+- Created canonical production deployment on Cloudflare Pages project `do-it-for-the-xp` with branch `master`.
+- Verified live HTTP 200 response and app rendering on root URL `https://do-it-for-the-xp.pages.dev`.
+- Attached custom domains `app.forthexp.com` and `app.doit.forthexp.com` to the live Pages project.
+
+---
+
+## Session 2026-10-11: Monster voxel framing, NPC directional facing, and authentic nameplates
+
+**What was done:**
+- **Voxel Sizing & Camera Framing**:
+  - Centered Y coordinates in `src/lib/engine/voxel/spriteToVoxel.ts` around `y = 0` and reduced extrusion depth to `1.6` for crisp 3D pixel relief without bulky square silhouettes.
+  - Adjusted camera distance to 64 and target Y to 0 in `src/components/organisms/MonsterModel/XpMonsterModel.vue`, eliminating viewport clipping so full creature forms fit with balanced padding.
+- **NPC Movement & Directional Facing**:
+  - Eliminated continuous 360-degree spinning (`spinSpeed: 0`).
+  - Added directional yaw tracking in `src/components/organisms/MonsterModel/useMonsterRoam.ts`: monsters face their heading when walking (+0.6 rad right, -0.6 rad left) and turn forward (0 rad) upon arrival or hover.
+  - Added NPC walking hop (`is-moving`) and gentle breathing idle (`is-idle`) CSS animations.
+- **Under-Enemy Nameplates & Authentic Monster Naming**:
+  - Moved `XpLandmarkBadge` beneath the creature canvas and shadow (`.name-under`).
+  - Eliminated generic "Temple Guardian" fallback in `src/app/Console/TempleGrounds/TempleGrounds.ts`.
+  - Added `resolveMonsterInfo` to extract authored monster names (`titleWords(monsterType)`) and element-specific names (e.g. Fire Elemental, Stone Guardian, Ice Wyrm, Dark Phantom, Radiant Guardian) with matching bestiary avatars for both the roaming voxel and combat choice reveal.
+- **Room Lifecycle Keying & Actual Beast Data**:
+  - Bound `:key="`monster-${currentLevel}-${currentPosition[0]}-${currentPosition[1]}`"` on `xp-monster-model` in `TempleGrounds.vue` so moving rooms cleanly disposes the previous room's WebGL client and spawns the new room's monster.
+  - Updated `TempleGrounds.ts` to query `BestiaryDb` for the actual beast record, supporting custom `imageUrl` and `localImage` assets rather than only avatar numbers.
+
+---
+
+## Session 2026-10-11: Build, typecheck, and test suite clean verification
+
+**What was done:**
+- **Voxel Sprite Decoding & Test Resilience**:
+  - Added timeout fallback guard to `sampleImagePixels` in `src/lib/engine/voxel/spriteToVoxel.ts` to prevent unhandled promise hangs during headless/SSR execution.
+  - Updated `tests/unit/spriteToVoxel.spec.ts` with mock image decode failure handling.
+- **Router Guard Optional Chaining**:
+  - Added optional chaining to `router.beforeResolve`, `router.afterEach`, and `router.onError` in `src/router/_Guards/transition.guard.ts` so lightweight mock router instances in unit tests run cleanly without stub errors.
+- **Jest Worktree Isolation**:
+  - Configured `testPathIgnorePatterns` and `modulePathIgnorePatterns` in `jest.config.json` to ignore `<rootDir>/.claude/`, preventing stale worktree spec pollution.
+- **Chemx Verification**:
+  - `chemx typecheck`: Clean (0 errors).
+  - `chemx test`: 1,863 passed, 0 failed.
+  - Production build (`npm run vue-build`): Complete.
+
 ---
 
 ## Session 2026-10-11: Add menu button to Compendium app bar
@@ -71,7 +146,7 @@
 **What was done:**
 - **Full-Bleed Viewport Background**:
   - Positioned `.portal-dock` absolutely at the bottom edge in `MyPortal.vue` and `_MyPortal.scss`, allowing `ion-router-outlet` and page `ion-content` to span 100% of the viewport height.
-  - Page backgrounds (`my-home.jpg`, `hometown-ground.png`, `world-map.jpg`) extend completely behind the bottom nav bar and purse bar.
+  - Page backgrounds (`my-home.webp`, `hometown-ground.png`, `world-map.webp`) extend completely behind the bottom nav bar and purse bar.
   - Added frosted glass blur (`backdrop-filter: blur(16px)`) and semi-translucent tint to `XpBottomNav.vue` so the underlying room textures diffuse through the nav.
 - **Plaza Layout Alignment**:
   - Adjusted `.my-home-plaza` padding in `_MyHome.scss` to prevent double bottom padding, keeping all voxels aligned with the room rugs without vertical scrollbars.

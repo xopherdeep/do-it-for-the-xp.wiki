@@ -67,7 +67,7 @@ These items are critical for long-term stability and developer experience.
 - [x] **Profile Persistence**: Current user profile now persists to localStorage across page reloads
 - [ ] **Unit Testing**: Increase coverage for core logic (Battle System, GP calculations).
 - [ ] **E2E Testing**: Expand Cypress tests for critical flows (Login → Task Completion → Reward).
-- [ ] **Asset Optimization**: Review `assets` folder size and implement lazy loading for images/audio.
+- [/] **Asset Optimization**: Convert assets to WebP (Batch 1 & 2 complete: about, midjourney, world backgrounds, hometown; saving over 78 MB total).
 
 ### Phase 3: Code Quality & Refactoring
 > **Goal**: Split large files, extract reusable hooks, atomize components. SFCs should be <500 lines.
@@ -77,6 +77,7 @@ These items are critical for long-term stability and developer experience.
 - [ ] **Document Standards**: Create `docs/CodingStandards.md` ✅
 - [x] **Mobile Navigation Fix**: Resolved Compendium tab issues on mobile devices.
 - [x] **Compendium Tab Root Navigation**: Fixed bug where clicking active tabs didn't return to root index. ✅
+- [x] **Compendium App Bar Menu Button**: Added menu button with select audio feedback to the Compendium dashboard app bar. ✅
 - [x] **Bottom Nav MMO Overhaul & Reactive Area Sync**: Replaced hardcoded black bottom bar with translucent MMO action dock, removed harsh bordered boxes, and converted area tracking to a reactive computed property. ✅
 - [/] **Mixin Migration**: Migrate all legacy Mixins to Composables (`src/hooks/`).
     - [x] `useTravelingMerchant`
@@ -292,7 +293,7 @@ ComponentName/
 - [x] **Quest battles**: rebuilt battle page; `/battle/:userId/quest/:questId` loads the quest's beast and victory records the completion. ✅ (see [Battle-Field-Architecture](./Battle-Field-Architecture.md))
 - [x] **GM gating**: Game Master toggle (GM-only, PIN required), `/game-master` guard, masquerade clean-up. ✅ (family-settings gating still open: board #24)
 - [x] **Shop loop**: shop sells GM-stocked accessories for real GP; purchases logged; GM fulfils/refunds in Approvals. ✅
-- [/] **Asset diet**: contexts scoped, dev art gated (225 → 195 MB). Part 2 (re-encode art, source maps, fonts, audio) is board #20.
+- [/] **Asset diet**: contexts scoped, dev art gated (225 -> 195 MB). Part 2 (re-encode art, source maps, fonts, audio) is board #20. Batch 1 WebP converted (saved 48.3 MB).
 - [x] **Dead code sweep**: ~50 orphan files removed across two sweeps. ✅
 - [/] **Release checklist**: dev routes gated ✅; Cloudflare Pages deployed ✅; still open: `.env` for the Gemini key, native file export (board #22), Capacitor sync, store listing.
 - [x] **Web Hosting & Edge Deployment**: Cloudflare Pages configured and live at `https://do-it-for-the-xp.pages.dev` with SPA routing and asset cache headers. ✅
