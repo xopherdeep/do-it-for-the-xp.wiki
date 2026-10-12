@@ -8,7 +8,7 @@ Do It For The XP earns money from a family subscription called **XP Pro**, sold 
 
 Success means: a parent on any platform can buy Pro, the app unlocks within seconds, the unlock follows the family to their other devices, cancellations and refunds remove it, and nothing a family made is ever deleted when Pro lapses.
 
-### Decisions (agreed 2026-10-11)
+### Decisions (agreed 2026-10-11, gates revised 2026-10-12)
 
 | Topic | Decision |
 |---|---|
@@ -18,11 +18,24 @@ Success means: a parent on any platform can buy Pro, the app unlocks within seco
 | Identity | A random Family ID per install, an `XP-PRO-` license key per family, email backup. No passwords. Real accounts wait for Family Sync |
 | Price | $4.99/month, $39.99/year, 7-day free trial on both; Founder's Lifetime $79 one-time, for a limited time |
 | Unit | Per family, never per kid |
-| Pro-only at launch | More than 2 heroes; Temple Creator and custom beasts; advanced scheduling |
-| Free forever | Quests, claim and battle, GM approval, XP/GP/AP, rewards shop, every class, every region, built-in temples |
-| Later Pro headline | Family Sync (multiplayer across devices). Not built; out of scope here |
+| Pro-only at launch | Temple Creator; advanced scheduling; AI helpers |
+| Free forever | Unlimited heroes; custom quests and custom beasts; claim and battle; GM approval; XP/GP/AP; rewards shop; the basic Gold Bank; Do This, Not That; every class, every region, built-in temples |
+| Later Pro (roadmap, out of scope here) | Parent reports; a Pro cosmetic set for heroes; Gold Bank+ (interest, savings goals, allowance); Family Sync (multiplayer across devices) as the headline |
 
-Competitor reference: S'mores Up Premium $4.99/mo; Joon $12.99/mo or $89.99/yr; BusyKid about $4/mo; Homey and Habitica free.
+### What competitors gate (researched 2026-10-12)
+
+| Paid feature | Who charges for it | Our answer |
+|---|---|---|
+| Advanced scheduling, auto-assigning chores | S'mores Up ($4.99/mo) | Pro: advanced scheduling, AI schedule suggestions |
+| Reports (daily/weekly/monthly, skipped tasks) | S'mores Up, Joon ($12.99/mo, $89.99/yr) | Later Pro: parent reports |
+| Money skills (jars, allowance, investing) | S'mores Up (MoneyWise), Homey ($4.99/mo, $49.99/yr; 1 jar free), BusyKid (about $4/mo) | Basic Gold Bank free; later Pro: Gold Bank+ |
+| Penalty management, reward approval | S'mores Up | Free: they are part of our core loop (Do This, Not That; HP; the approval queue) |
+| Game customization and difficulty | Joon | Pro: Temple Creator. Custom quests and beasts stay free |
+| Family-size limits | Homey (3 members free; reviewers complain) | None: unlimited heroes free |
+| Exclusive cosmetics, monthly item sets | Habitica | Later Pro: a cosmetic set that adds, never takes away |
+| Separate parent and kid devices | Joon (two apps) | Later Pro: Family Sync |
+
+Nobody charges for the basic loop. They charge for parent power tools, money features and cosmetics, which is the line this spec draws.
 
 ## 2. Architecture
 
@@ -53,6 +66,7 @@ Code ownership:
 | Plan catalog and `/buy/doitforthexp/…` resolver | `xophz-compass-xp` (new `class-xophz-compass-xp-pro.php`) | Same pattern as the existing `class-xophz-compass-xp-subscriptions.php` resolver for `/buy/xp/…` |
 | Licenses, adapters, REST endpoints | `xophz-compass-gatekeeper` (new `class-gatekeeper-xp-pro*.php`) | Gatekeeper already owns licenses and Hookshot fulfillment |
 | Bearer authentication for RevenueCat | `xophz-compass-hookshot` (`Hookshot_Signature`) | Hookshot authenticates every inbound webhook |
+| AI helpers proxy | `xophz-compass-gatekeeper` (`class-gatekeeper-xp-pro-ai.php`), using COMPASS core's Google connector | Pro AI must check the license, and the Gemini key must stay on the server |
 | Checkout session creation | `xophz-compass-bazaar` (unchanged) | The existing dynamic resolver path already does everything needed |
 | Paywall, purchase UI, entitlement cache | `do-it-for-the-xp` | |
 
@@ -166,18 +180,28 @@ Device cap: an 11th device gets `409 {error:'device_limit'}`; support can reset 
 
 The family_id works like a key: whoever holds it can claim the license. It's a random UUID that never leaves the family's devices except in calls to these endpoints and in Stripe or RevenueCat metadata.
 
-## 4. App (`do-it-for-the-xp`)
+### 3.5 AI helpers proxy (`xophz-compass-gatekeeper`)
+
+Today `src/lib/services/ai/GeminiService.ts` calls Gemini straight from the app with `VUE_APP_GEMINI_API_KEY`, which ships the key inside the public bundle and hard-codes `gemini-2.0-flash` (COMPASS core already treats 2.0 as retired). XP Pro moves these calls to the server:
+
+- `POST /compass/v1/gatekeeper/xp-pro/ai` with `{ license_key, device_id, task, input }`. The license must be entitled (3.2) and the device registered, or it's a `402 {error:'pro_required'}`.
+- `task` is one of the four the app uses today: `monster_name`, `checklist` (from a quest name), `full_beast`, `schedule`. The **prompt templates move into PHP**, one per task; `input` is the task's structured fields only (names, short text, numbers), each length-capped. The endpoint never accepts a free-form prompt, so a Pro key can't be used as a general Gemini proxy.
+- The Gemini key and model come from COMPASS core's `google` connector, the same resolution `Xophz_Compass_Gemini_API` uses (its model fallback included). Responses are parsed to the JSON shape each task's caller expects today, and a malformed reply is a `502`.
+- Limit: 100 AI calls per license per day (a per-license transient counter), `429` beyond that. The number is an option, `xp_pro_ai_daily_limit`.
+
+
 
 ### 4.1 Modules
 
 | File | Kind | Responsibility |
 |---|---|---|
 | `src/lib/databases/ProDb.ts` | DB, `@ionic/storage` `__xp_pro`, like `FamilySettingsDb` | `{ familyId, deviceId, license: { key, plan, expiresAt, env, lastValidatedAt } \| null }` |
-| `src/lib/services/pro/proPlans.ts` | pure | Plan ids, display prices for the web, the gate list (`heroes`, `templeCreator`, `advancedSchedule`), `FREE_HERO_LIMIT = 2` |
+| `src/lib/services/pro/proPlans.ts` | pure | Plan ids, display prices for the web, the gate list (`templeCreator`, `advancedSchedule`, `aiHelpers`) |
 | `src/lib/services/pro/entitlement.ts` | pure | `isPro(cached, now, buildEnv)`, `needsRecheck(cached, now)`; the offline rules in 4.4 |
 | `src/lib/services/pro/familyIdentity.ts` | pure plus DB | Creates `familyId` (UUID v4 from `crypto.randomUUID`) and `deviceId` on first launch; `adoptFamily(id)` after a restore |
 | `src/lib/services/pro/proClient.ts` | fetch | The five endpoints; base URL from `VUE_APP_COMPASS_URL` |
 | `src/lib/services/pro/storeBilling.ts` | native only | `@revenuecat/purchases-capacitor`: `configure({ apiKey, appUserID: familyId })`, offerings, purchase, restore. Keys from `VUE_APP_RC_IOS_KEY` / `VUE_APP_RC_ANDROID_KEY` (public SDK keys) |
+| `src/lib/services/ai/GeminiService.ts` | fetch (rewritten) | Same four exported functions and return shapes, now calling `/xp-pro/ai`; `isGeminiConfigured()` becomes "is Pro". `VUE_APP_GEMINI_API_KEY` is removed from the app and `.env.example` |
 | `src/lib/store/stores/pro.ts` | Pinia | `isPro`, `plan`, `loading`; `init()`, `purchase(plan)`, `claim()`, `restoreWithKey(key)`, `recover(email)`, `manage()`, `requirePro(gate)` |
 | `src/router/_Guards/pro.guard.ts` | guard | Routes with `meta.pro = '<gate>'` open the upsell instead of navigating when not Pro |
 
@@ -204,14 +228,14 @@ The family_id works like a key: whoever holds it can claim the license. It's a r
 - Production builds treat `env === 'sandbox'` licenses as not Pro; development builds accept both.
 - This is client-side enforcement in a local-first app, so a determined user could patch it. That's acceptable for a family app at this price; Family Sync will be enforced on the server.
 
-### 4.5 The three gates
+### 4.5 The gates
 
-All gates block **creating or editing** a Pro feature. Nothing a family already has stops working when Pro is missing or lapses: extra heroes stay playable, custom temples stay playable, and saved schedules keep firing.
+All gates block **creating or editing** a Pro feature. Nothing a family already has stops working when Pro is missing or lapses: custom temples stay playable and saved schedules keep firing. There is no limit on heroes, quests or beasts.
 
 | Gate | Where | Free behavior |
 |---|---|---|
-| `heroes` | `AddProfile.ts`, on save of a new non-adult profile | Allowed while kid profiles (`isAdult === false`) number fewer than `FREE_HERO_LIMIT`; otherwise `requirePro('heroes')`. Adult/GM profiles are never counted |
-| `templeCreator` | `meta.pro = 'templeCreator'` on the temple create and edit routes in `src/router/Admin/temples.routes.ts` (`xp-room-editor` and the `temples/:templeId/*` editors) and on `bestiary/create-update/:id?` in `bestiary.routes.ts`; the "New temple" and "New beast" buttons call `requirePro` first | Built-in temples and beasts play normally; the Compendium lists them read-only |
+| `templeCreator` | `meta.pro = 'templeCreator'` on the temple create and edit routes in `src/router/Admin/temples.routes.ts` (`xp-room-editor` and the `temples/:templeId/*` editors); the "New temple" button calls `requirePro` first | Built-in temples play normally and are listed read-only. Custom beasts (`bestiary.routes.ts`) and custom quests are free and ungated |
+| `aiHelpers` | The AI buttons in `BeastDetailsModal.vue` (name, checklist), `QuestTypeTab.vue` (full beast) and `AchievementScheduleTab.vue` (schedule) call `requirePro('aiHelpers')` before calling `GeminiService` | The buttons show with a padlock and open the upsell; everything they would fill in can still be typed by hand |
 | `advancedSchedule` | `AchievementScheduleTab.vue` | Free: `basicSchedule` once, daily (one time a day) and weekly with "which days". Pro: `custom` (repeat and interval), the times-of-day chips, and "times per day" above 1. Locked controls show a small padlock and open the upsell when tapped |
 
 ## 5. Configuration checklist (no code)
@@ -224,9 +248,9 @@ All gates block **creating or editing** a Pro feature. Nothing a family already 
 
 ## 6. Testing
 
-- **App, jest** (`chemx test`): `entitlement.spec.ts` (lifetime, active, inside the 3-day grace, expired, 30-day offline window, sandbox in a production build); `familyIdentity.spec.ts` (created once, stable, adopt); `pro.store.spec.ts` with a mocked `proClient` (claim polling stops on success and on timeout; restore adopts the family; network error keeps Pro); a gate spec for the hero count (adults never counted; existing extra heroes untouched).
-- **App, Cypress**: `pro.spec.js` — with `cy.intercept` stubbing `claim`, `validate` and `plans`: the third kid opens the upsell; `/pro/return` unlocks; the Temple Creator route is blocked when free and open when Pro.
-- **Server, PHP fixture runner**: none of these plugins has a PHP test harness (COMPASS's vitest suite covers only its Vue side), so the decision tables in the two adapters are written as pure static methods (event in, operation out) and exercised by a PHP fixture runner: `wp-content/plugins/xophz-compass-gatekeeper/tests/run-xp-pro-fixtures.php`, run with `pnpm wp:cli eval-file …` against the Docker stack. Fixtures: real-shaped Stripe and RevenueCat JSON for every row of the tables in 3.3, plus a replayed event (no double grant), an unverified webhook (dropped), and a wrong webhook id (dropped).
+- **App, jest** (`chemx test`): `entitlement.spec.ts` (lifetime, active, inside the 3-day grace, expired, 30-day offline window, sandbox in a production build); `familyIdentity.spec.ts` (created once, stable, adopt); `pro.store.spec.ts` with a mocked `proClient` (claim polling stops on success and on timeout; restore adopts the family; network error keeps Pro); `GeminiService.spec.ts` with a mocked `proClient` (each function sends its task and fields, and maps the reply to today's return shape; `pro_required` surfaces as the upsell).
+- **App, Cypress**: `pro.spec.js` — with `cy.intercept` stubbing `claim`, `validate` and `plans`: a fourth kid can be added on the free plan; `/pro/return` unlocks; an AI button opens the upsell when free; the Temple Creator route is blocked when free and open when Pro.
+- **Server, PHP fixture runner**: none of these plugins has a PHP test harness (COMPASS's vitest suite covers only its Vue side), so the decision tables in the two adapters are written as pure static methods (event in, operation out) and exercised by a PHP fixture runner: `wp-content/plugins/xophz-compass-gatekeeper/tests/run-xp-pro-fixtures.php`, run with `pnpm wp:cli eval-file …` against the Docker stack. Fixtures: real-shaped Stripe and RevenueCat JSON for every row of the tables in 3.3, plus a replayed event (no double grant), an unverified webhook (dropped), and a wrong webhook id (dropped). The AI proxy gets fixtures too: no license (402), expired license (402), unknown task (400), over-long input (400), the daily limit (429), and a canned Gemini reply per task mapped to the expected JSON (the Gemini call is stubbed with `pre_http_request`).
 - **End to end, manual before launch**: Stripe test mode from `localhost:8100` (Bazaar picks the test key on its own) through webhook, claim, renewal (Stripe test clock), cancel and refund; RevenueCat sandbox on an iOS and an Android device; restore on a second device with the key.
 
 ## 7. Out of scope
@@ -236,9 +260,9 @@ Family Sync and multiplayer; accounts and passwords; price experiments; ads; cou
 ## 8. Build order
 
 1. Hookshot `bearer` verify mode.
-2. Gatekeeper: license store, both adapters, intake, endpoints, fixture runner, admin listing.
+2. Gatekeeper: license store, both adapters, intake, endpoints, fixture runner, admin listing; then the AI proxy (3.5).
 3. XP plugin: catalog and `/buy/doitforthexp` resolver; `/xp-pro/plans`.
 4. App: `ProDb`, pure services and specs, `proClient`, Pinia store, Go Pro and Return screens, Settings panel, web purchase.
-5. App: the three gates.
+5. App: the gates, and `GeminiService` moved onto the AI proxy.
 6. App: RevenueCat native purchase and restore (needs the store products from section 5).
 7. Docs: `docs/XP-Membership.md` rewritten from this spec; Gatekeeper, Hookshot and XP plugin `docs/CHANGELOG.md` entries.
