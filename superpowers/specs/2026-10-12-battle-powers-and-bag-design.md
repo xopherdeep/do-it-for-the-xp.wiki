@@ -36,7 +36,7 @@ The battle menu has Attack, Defend, Item and Run Away. Two things are missing fr
 | Run Away (full width) | |
 
 - **Tackle** is the old Attack: it opens the chore checklist, with the same rules. Its icon is the hero's class weapon (table below). The checklist sheet title changes from "Attack!" to "Tackle!".
-- **Powers**: `faIcon: "book-spells"`.
+- **Powers**: `faIcon: "book-spells"`. Menu buttons are found by their `.menu-item` text (there is no per-button `data-cy`).
 - **Goods** is the old Item: it opens the bag (section 3). `faIcon: "backpack"`.
 - The action ids stay `attack`, `defend`, `item`, `run-away` so the existing hooks and specs keep working; `powers` is new.
 - The run confirm pair is unchanged.
@@ -109,12 +109,12 @@ Engine refusals keep today's wording ("The clock is not running.", "The last cho
 - `battleBagRole(item): 'effect' | 'potions' | 'powers' | 'none'`. Bottles and Goods are `potions`; Book Of Spells is `powers` (names compared case-insensitively); a `BATTLE_ITEMS` name is `effect`; everything else is `none`.
 - Any **unlocked** item in the bag can be used. It no longer has to be in a hand.
 - `BattleItemCard` keeps today's shape (`name, faIcon, mp, effect, reason`) so the bag UI (W3) can be built in parallel with this refactor.
-- `describeBattleItem(item, ctx)` returns the card: name, faIcon, mp (with the class discount), effect label, and the reason it can't be used: "Can't use that in a fight." for `none`, "Already used this fight.", "Not enough MP.", "Locked" plus the unlock hint for a locked item. Containers (`potions`, `powers`) return a card with mp 0, no reason, and an effect line ("Your potions", "Your Powers").
+- `describeBattleItem(item, ctx)` returns the card: name, faIcon, mp (with the class discount), effect label, and the reason it can't be used: "Can't use that in a fight." for `none`, "Already used this fight" and "Not enough MP" (today's strings), and `unlockHintOf(name)` ("Locked: ...") for a locked item. Containers (`potions`, `powers`) return a card with mp 0, no reason, and an effect line ("Your potions", "Your Powers").
 - `useBattleItem(item, ctx)` checks the reason, then MP, then calls `applyBattleEffect` and charges MP only when the outcome is ok and not `needsTaskPick`. The Silver Arrow flow (task pick, second call with `taskId`) is unchanged.
 
 **UI (`XpEquipmentModal.vue`, `ItemInfoModal.vue`, `EquippedItemsCard.vue`):**
 
-- New props on `XpEquipmentModal`: `mode?: 'equip' | 'battle'` (default `equip`) and `battleCard?: (item: EquipmentItem) => BattleItemCard | null`. New emit: `use-item(item)`.
+- New props on `XpEquipmentModal`: `mode?: 'equip' | 'battle'` (default `equip`), `battleCard?: (item: EquipmentItem) => BattleItemCard | null` and `opensDirectly?: (item: EquipmentItem) => boolean` (the page answers it with `battleBagRole`, so the bag needs no battle rules). New emit: `use-item(item)`.
 - In battle mode the grid is the same and dragging is off. The dock is shown read-only: no drops and no change-class button. Tapping a hand opens its card like a grid tile does.
 - Tapping a **container** (Bottles, Goods, Book Of Spells) emits `use-item` straight away, without opening a card.
 - Tapping anything else opens `ItemInfoModal` in battle mode. It shows the name, the effect line, the MP cost, and a **Use** button (`data-cy="item-use"`, min 48 px). When the card has a reason, the button is disabled and the reason shows under it. Use emits `use-item` and the bag closes.
@@ -138,7 +138,7 @@ export function drinkPotion(userId: string, entryId: string): BattleEffectOutcom
 - Lines: "You drink a Health Potion: +50 HP", "+30 MP", Elixir "HP and MP fully restored!". Sound: the heal sound.
 - Refusals: "Your HP is full." / "Your MP is full." / "You are already at full strength." (Elixir). Nothing is spent on a refusal.
 - User store: `spendInventoryItem(userId, entryId, qty = 1): boolean`. It finds the first raw row whose `toEntry(row).id` matches, decrements its `qty` / `quantity`, removes the row when it reaches 0, syncs the current user and calls `persistUser`.
-- UI: `BattlePotionSheet.vue` (new; it reuses the `BattleItemMenu.vue` sheet shell, which is then retired). Each row shows the icon, name, x qty, effect and reason. Empty state: "Your bottles are empty. Temple shops brew potions." Back button. `data-cy="potion-sheet"`, rows `potion-<id>`.
+- UI: `BattlePotionSheet.vue` (new), built on a shared `BattleSheet.vue` shell lifted from `BattleItemMenu.vue`, which is then retired. Each row shows the icon, name, x qty, effect and reason. Empty state: "Your bottles are empty. Temple shops brew potions." Back button. `data-cy="potion-sheet"`, rows `potion-<id>`.
 
 ### 5. Powers in a fight: `src/lib/services/battle/BattlePowers.ts` (new)
 
@@ -154,8 +154,8 @@ export const PRESET_BATTLE_EFFECTS: Record<string, BattleEffectId>;
 
 export interface BattlePowerCard { mp: number; effect: string; reason: string | null }
 
-/** The hero's unlocked in-game Powers that have a fight effect, with the battle card for each. */
-export function battlePowers(abilities: Ability[], userId: string, unlockedIds: string[], ctx: BattleEffectContext):
+/** The hero's (ctx.userId) unlocked in-game Powers that have a fight effect, with the battle card for each. */
+export function battlePowers(abilities: Ability[], ctx: BattleEffectContext, now?: Date):
   { ability: Ability; card: BattlePowerCard }[];
 
 /** Cast in a fight: reason check, MP check (heroMpBill of mpCost), applyBattleEffect, charge MP on ok. */
@@ -165,7 +165,7 @@ export function castBattlePower(ability: Ability, ctx: BattleEffectContext): Bat
 - Unlocked means the same as My Powers (`computeHeroAbilityStatuses`: status is not `locked`). Real-life Powers never appear.
 - A fight cast does **not** go through `AbilityService.useAbility`: no cast log, no Town Crier line, no adult notification, and `lastUsed` is not stamped. The Power's real-world frequency cooldown does not apply inside a fight; once-per-fight is the only limit.
 - The success line puts the caster first: "{Hero} casts Stop! Time stands still for 15 minutes!". Recall asks "Which chore flies back to the board?" and the page opens the checklist in `postpone` mode, exactly like the Silver Arrow.
-- UI: `BattlePowersSheet.vue` (new): the same sheet shell, holding `XpPowerCard`s. `XpPowerCard` gets an optional `battle?: BattlePowerCard` prop. When it is set, the AP meter is hidden, the cost line reads "{mp} MP · {effect}", the state line is the reason, and Cast is enabled when there is no reason. Empty state: "No battle Powers yet. Earn AP to unlock them." `data-cy="powers-sheet"`.
+- UI: `BattlePowersSheet.vue` (new): the same `BattleSheet.vue` shell, holding `XpPowerCard`s. `XpPowerCard` gets an optional `battle?: BattlePowerCard` prop. When it is set, the AP meter is hidden, the cost line reads "{mp} MP · {effect}", the state line is the reason, and Cast is enabled when there is no reason. Empty state: "No battle Powers yet. Earn AP to unlock them." `data-cy="powers-sheet"`.
 
 ### 6. Compendium: the "In battle" field
 
@@ -234,12 +234,12 @@ export function castBattlePower(ability: Ability, ctx: BattleEffectContext): Bat
 | # | Unit | Effort | Depends on | Owns |
 |---|---|---|---|---|
 | W1 | Effect table + BattleItems refactor + `Ability.battleEffect` type | deep | none | `BattleEffects.ts`, `BattleItems.ts`, `src/types/abilities.ts`, their specs |
-| W2 | Potions rules + `spendInventoryItem` | standard | none | `BattlePotions.ts`, `user.ts` (one function), specs |
+| W2 | Potions rules + `spendInventoryItem` | standard | W1 | `BattlePotions.ts`, `user.ts` (one function), specs |
 | W3 | Bag battle mode | standard | none (uses today's `BattleItemCard`) | `XpEquipmentModal.vue`, `ItemInfoModal.vue`, `EquippedItemsCard.vue`, specs |
 | W4 | Powers rules + preset picks | standard | W1 | `BattlePowers.ts`, `AbilityPresets.ts`, spec |
-| W5 | Compendium In battle field | light | W1 | `XpCreateUpdateAbility.vue` (+ its `.ts` if any), spec |
+| W5 | Compendium In battle field | light | W4 | `XpCreateUpdateAbility.vue` (+ its `.ts` if any), spec |
 | W6 | Potion and Powers sheets + `XpPowerCard` battle prop | standard | W2, W4 | `BattlePotionSheet.vue`, `BattlePowersSheet.vue`, `XpPowerCard.vue`, specs; deletes `BattleItemMenu.vue` + spec |
 | W7 | Page wiring (menu layout, Tackle weapon icon, sheet state, flows) | deep | W1-W6 | `BattleField.ts`, `BattleField.vue`, `_BattleField.scss`, `battle/battleMenu.ts`, `XpBattleTaskMenu.vue` (title only), their specs |
 | W8 | Contract text + e2e + fixture | light | W7 | `Battle-Field-Contract-v2.md`, `battle.spec.js`, `battle-backup.json` |
 
-Waves: W1, W2 and W3 run in parallel; then W4 and W5; then W6; then W7; then W8.
+Waves (W2 needs W1's `heroPoints`, so it waits): W1 + W3; then W2 + W4; then W5 + W6; then W7; then W8. The plan is `docs/superpowers/plans/2026-10-12-battle-powers-and-bag.md`.
