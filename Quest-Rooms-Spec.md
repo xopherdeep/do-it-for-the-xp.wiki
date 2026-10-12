@@ -37,7 +37,7 @@ A temple's combat rooms hold **quests** instead of loose beasts. Each quest alre
      3. **0 HP means the Hospital** (owner, 2026-10-12: "when they get to 0 they are in the hospital, essentially grounded, and they get fined a hospital bill they have to pay"). The hero is admitted automatically, treated to full HP and MP, and billed `REVIVE_COST`. The bill comes out of the wallet first, then savings, and the rest is owed at the bank. While any of the bill is unpaid the hero is **grounded**: no privileges. Fights, quests and the board still work. Paying the bill off at the Gold Bank lifts the grounding.
      4. **Doing the chore is always the cheapest path.** Finishing before the clock runs out costs no damage.
      5. **The strike timer must be accurate.** A one-dish Dish Goblin gets a short clock. A whole-sink boss gets a long one.
-7. **Rebuild the nine shipped temples** around themes, using quests from the beast library. These themes are confirmed: Wind = quick easy chores, Earth = plants and yard, Water = bathroom, Shadow = kitchen. These are **drafts**: Fire = cooking and big jobs, Ice = laundry and fridge/freezer, Light = school, Moon = bedtime and self-care, Storm = bedroom, clutter and toys. A beast's library `element` is an art choice (10 beasts per element), so the theme is its own field.
+7. **Rebuild the nine shipped temples** around themes, using quests from the beast library. These themes are confirmed: Wind = quick easy chores, Earth = plants and yard, Water = bathroom, Shadow = kitchen. The owner confirmed the rest on 2026-10-12: Fire = cooking and big jobs, Ice = laundry and fridge/freezer, Light = school, Moon = bedtime and self-care, Storm = bedroom, clutter and toys. A beast's library `element` is an art choice (10 beasts per element), so the theme is its own field.
 
 ## 4. What the code does today
 
@@ -253,11 +253,11 @@ Quests woken from a template default to `individual`. "Dishes assigned to all" a
 | Earth (`earth-temple`) | forest | plants, yard, pets | owner (pets added) | 16 | 5 / 1 / 1 |
 | Water (`water-temple`) | islands | bathroom | owner | 9 | 5 / 1 / 1 |
 | Shadow (`shadow-temple`) | swamps | kitchen (dishes, grease, trash) | owner | 12 | 7 / 1 / 1 |
-| Fire (`fire-temple`) | mountains | cooking and big jobs (garage, car) | **draft** | 7 | 4 / 1 / 1 |
-| Ice (`ice-temple`) | tundra | laundry, fridge and freezer, snow | **draft** | 11 | 3 / 1 / 1 |
-| Light (`light-temple`) | desert | school, homework, reading | **draft** | 10 | 5 / 1 / 1 |
-| Moon (`moon-temple`) | moon | bedtime and self-care | **draft** | 10 | 6 / 1 / 1 |
-| Storm (`storm-temple`) | clouds | bedroom, clutter, toys | **draft** | 12 | 5 / 1 / 1 |
+| Fire (`fire-temple`) | mountains | cooking and big jobs (garage, car) | owner | 7 | 4 / 1 / 1 |
+| Ice (`ice-temple`) | tundra | laundry, fridge and freezer, snow | owner | 11 | 3 / 1 / 1 |
+| Light (`light-temple`) | desert | school, homework, reading | owner | 10 | 5 / 1 / 1 |
+| Moon (`moon-temple`) | moon | bedtime and self-care | owner | 10 | 6 / 1 / 1 |
+| Storm (`storm-temple`) | clouds | bedroom, clutter, toys | owner | 12 | 5 / 1 / 1 |
 
 Each of the 100 beasts gets exactly one theme in the roster (checked):
 - **Wind:** dust-bunny-king, cobweb-widow, dust-dervish, fluffalo, gravel-gnome, crumb-crawler, mustwisp, spill-sprite, mailbox-mimic, cushion-croc, bag-golem, fingerprint-phantom, dim-wisp.
@@ -386,13 +386,13 @@ Dependencies:
 
 Each slice ends with `chemx verify`.
 
-## 15. Open questions for the owner
+## 15. Decisions (all approved by the owner, 2026-10-12)
 
-1. **Shared or individual:** should the quest's assignment type decide (Team Effort and Rat Race shared; Solo, Rotate and Bounty individual), with only the clearing hero paid? *Recommend yes.*
-2. **Heroes not assigned** see the beast asleep and pass, rather than fighting it for AP only. *Recommend asleep.*
-3. **Parting strike size (tunable):** one full strike. Thief and Ninja halve it through the brace factor; agility dodges it, capped at 50%. *Recommend as written.*
-4. **Grudge cap (tunable):** 3 marks × 25%, so 1.75× at most. *Recommend as written.*
-5. **Strike clock defaults:** 1→3, 2→5, 3→8, 5→12, 8→20, 13→30, 21→45, 34→60, 55+→90 minutes. Should parents set minutes directly? *Recommend yes: prefilled from the difficulty and editable on the "Why" tab.*
-6. **Hospital bill:** a flat ₲100 (`REVIVE_COST`, *tunable*) that stacks per admission and does not scale with level. Keep? Also, can a Game Master forgive a bill from the hero's card (logged in chat)? *Recommend flat, stacking, and yes to forgiving.*
-7. **Tier attack factor:** 1 / 1.2 / 1.5 for monster, miniboss and boss (*tunable*). This keeps bosses scarier now that every run succeeds. Keep it?
-8. **Draft themes** (Fire, Ice, Light, Moon, Storm) and the library gaps in §11: confirm the themes, and approve a batch of about 6 new beasts.
+1. **Shared or individual:** the quest's assignment type decides. Team Effort and Rat Race are shared (one clear clears it for every assignee, only the clearing hero is paid); Solo, Rotate and Bounty are individual.
+2. **Heroes not assigned** see the beast asleep and pass.
+3. **Parting strike (tunable):** one full strike; Thief and Ninja halve it through the brace factor; agility dodges it, capped at 50%.
+4. **Grudge (tunable):** +25% per mark, 3 marks, so 1.75× at most.
+5. **Strike clock:** defaults 1→3, 2→5, 3→8, 5→12, 8→20, 13→30, 21→45, 34→60, 55+→90 minutes; parents can edit the minutes on the "Why" tab (prefilled from the difficulty).
+6. **Hospital bill:** a flat ₲100 (`REVIVE_COST`, tunable) per admission, stacking, not scaled by level; a Game Master can forgive a bill from the hero's card (logged in chat).
+7. **Tier attack factor (tunable):** 1 / 1.2 / 1.5 for monster, miniboss and boss.
+8. **Themes:** Fire = cooking and big jobs, Ice = laundry and fridge/freezer, Light = school, Moon = bedtime and self-care, Storm = bedroom, clutter and toys are confirmed (no longer drafts); a batch of about 6 new beasts for the §11 gaps is approved.
