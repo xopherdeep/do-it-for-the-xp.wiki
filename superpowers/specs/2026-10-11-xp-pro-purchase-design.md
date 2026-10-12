@@ -28,7 +28,7 @@ Competitor reference: S'mores Up Premium $4.99/mo; Joon $12.99/mo or $89.99/yr; 
 
 ```
                  ┌──────────── Web (Cloudflare Pages) ─────────────┐
- Go Pro screen ──┤ GET {COMPASS}/buy/doitforthexp/{plan}            │
+ Go Pro screen ──┤ GET doit.forthexp.com/buy/doitforthexp/{plan}    │
                  │   ?family_id&device_id&return_url=…/#/pro/return │
                  └──► Bazaar ─► Stripe Checkout ─► Stripe webhook ──┐
                  ┌──────────── iOS / Android ──────────────────────┐ │
@@ -217,8 +217,8 @@ All gates block **creating or editing** a Pro feature. Nothing a family already 
 1. Stripe: a live and a test webhook endpoint pointing at the Hookshot receive URL, with the four events in 3.3. The Stripe signing secret goes into the Hookshot webhook's signing secret, header `Stripe-Signature`, mode `hmac`. Billing Portal turned on in the Stripe dashboard.
 2. RevenueCat: project with the iOS and Android apps; entitlement `pro`; products `xp_pro_monthly`, `xp_pro_yearly`, `xp_pro_lifetime`; one offering with all three. Webhook to the Hookshot receive URL with an Authorization value of `Bearer <secret>`; the same secret goes into the Hookshot webhook, mode `bearer`.
 3. App Store Connect and Play Console: the three products at $4.99, $39.99 (both with a 7-day free introductory offer) and $79, in one subscription group.
-4. WordPress: add `do-it-for-the-xp.pages.dev` (and the production domain once there is one) to `compass_trusted_redirect_domains`; set `gatekeeper_xp_pro_webhooks`; `xp_pro_lifetime_on_sale = true`.
-5. App `.env` (and `.env.example`): `VUE_APP_COMPASS_URL` (the WordPress site running Bazaar and Gatekeeper), `VUE_APP_RC_IOS_KEY`, `VUE_APP_RC_ANDROID_KEY`.
+4. WordPress (`doit.forthexp.com`): activate Xophz COMPASS, Bazaar, Gatekeeper, Hookshot and XP. As of 2026-10-11 the site answers, but `/wp-json/` lists no `gatekeeper`, `hookshot` or `xp/v1` routes and `/buy/bronze` returns 404, so these plugins are not active there yet. Bazaar's buy router needs no WooCommerce. Also set the WordPress Address (`siteurl`, currently `http://`) to `https://` to match the Site Address. Then add `do-it-for-the-xp.pages.dev` (and the production domain once there is one) to `compass_trusted_redirect_domains`; set `gatekeeper_xp_pro_webhooks`; `xp_pro_lifetime_on_sale = true`.
+5. App `.env` (and `.env.example`): `VUE_APP_COMPASS_URL=https://doit.forthexp.com`, `VUE_APP_RC_IOS_KEY`, `VUE_APP_RC_ANDROID_KEY`.
 
 ## 6. Testing
 
