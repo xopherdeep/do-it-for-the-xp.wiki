@@ -1,7 +1,33 @@
 # Current Context
 
 > **Last Updated**: 2026-10-12  
-> **Focus Area**: Battle transition sound and battle BGM sequencing
+> **Focus Area**: Onboarding flow design and prologue alignment
+
+## Session 2026-10-12: Onboarding Flow Architecture and Owner Decisions
+
+**Decisions resolved (Tasks #1103 to #1112):**
+- **Sequential Unlocks (Task #1104, Q5)**:
+  - Sequence: Bed Basilisk ambush (XP) -> Gold Bank account creation (GP) -> First real chore quest (Profile tab) -> Larger wallet upgrade (Shop) -> Damage taken (Hospital HP / Hotel MP) -> Pegasus egg quest & flight (Overworld unlocks, prologue completes).
+- **Guide Persona (Task #1105, Q6)**:
+  - Town Crier acts as single overarching narrative guide, with individual hub NPCs (Bank Manager, Shopkeeper, Nurse) teaching local mechanics.
+- **Parent Experience (Task #1106, Q7)**:
+  - Parent plays the identical ambush-first prologue as a hero, augmented by contextual coaching lines across the Game Master console.
+- **Existing Heroes (Task #1107, Q8)**:
+  - All existing heroes start fresh on the prologue upon next launch.
+- **Ambush Battle Mechanics (Task #1108, Q9)**:
+  - Standard battle rules apply to the Bed Basilisk ambush; defeat routes the hero to the Hospital, teaching HP and healing mechanics early.
+- **Device Support Target (Task #1109, Q10)**:
+  - Includes "Join a family" in v1 to import a parent backup file via QR code or file share on separate child devices.
+- **Parent Chore Pool (Task #1110, Q11)**:
+  - Parents select chores from existing age bands, supplemented by chores assigned directly to them or household maintenance tasks.
+- **Wizard Entry Point (Task #1111, Q12)**:
+  - "Start a new family" and "Restore a backup" buttons mounted on the Press Start screen; intro slideshow acts as page 1 of the setup wizard.
+- **Unlock Pacing (Task #1112, Q13)**:
+  - Pure progress gating with zero artificial delays; features unlock immediately upon clearing prerequisite tasks and story beats.
+- **Coordination Status**:
+  - Recorded all answers on board tasks #1104 through #1112; notified @fable via DM #1339 to begin authoring the technical specification.
+
+---
 
 ## Session 2026-10-12: Battle Transition Sound and Battle BGM Sequencing
 
@@ -27,7 +53,8 @@
   - Top row (North): Islands, Mountains, Clouds shifted upward (padding-top reduced, `margin-top: auto` removed) to land directly over their background art features.
   - Middle row (Equator): Forests, Plains (centered between Forests and Tundras), and Tundras. Removed empty center clearing.
   - Bottom row (South): Swamps, Sands, and The Moon (Stars).
-- Updated `WorldMap.vue` and `_WorldMap.scss` to use uniform 100px sizing and `justify-content: space-between` across both axes with clean viewport clearance below HUD and above the docked bottom nav.
+- Updated `WorldMap.vue` and `_WorldMap.scss` to use uniform 100px sizing and `justify-content: space-between` across both axes.
+- Lifted middle and bottom rows higher: increased bottom padding to 180px and added equator bottom margin to place middle row directly over the forest and canyon trail, and bottom row directly over the swamp, dunes, and galaxy stars.
 
 ---
 
