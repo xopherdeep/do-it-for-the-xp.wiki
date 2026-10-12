@@ -1,4 +1,4 @@
-# Battle: Powers and the Item bag
+# Battle: Tackle, Powers and the Goods bag
 
 Date: 2026-10-12. Status: approved design, ready for a plan.
 
@@ -6,7 +6,7 @@ Date: 2026-10-12. Status: approved design, ready for a plan.
 
 The battle menu has Attack, Defend, Item and Run Away. Two things are missing from a normal RPG fight:
 
-1. **Item** should open the item bag the way it opens everywhere else in the game. Tapping an item uses it in the fight when it applies.
+1. **Item** (now **Goods**) should open the item bag the way it opens everywhere else in the game. Tapping an item uses it in the fight when it applies.
 2. **Abilities / magic**, named **Powers** (the word the portal already teaches: "My Powers", AP earns them, MP casts them).
 
 ## Owner decisions (2026-10-12)
@@ -27,17 +27,29 @@ The battle menu has Attack, Defend, Item and Run Away. Two things are missing fr
 
 ## Design
 
-### 1. Battle menu
-
-Rows, two columns:
+### 1. Battle menu (owner's layout, 2026-10-12)
 
 | | |
 |---|---|
-| Attack (full width) | |
-| Powers | Item |
-| Defend | Run Away |
+| Tackle | Defend |
+| Powers | Goods |
+| Run Away (full width) | |
 
-Powers: `faIcon: "book-spells"`, `data-cy="menu-powers"`. Item keeps `backpack`. The run confirm pair is unchanged.
+- **Tackle** is the old Attack: it opens the chore checklist, with the same rules. Its icon is the hero's class weapon (table below). The checklist sheet title changes from "Attack!" to "Tackle!".
+- **Powers**: `faIcon: "book-spells"`.
+- **Goods** is the old Item: it opens the bag (section 3). `faIcon: "backpack"`.
+- The action ids stay `attack`, `defend`, `item`, `run-away` so the existing hooks and specs keep working; `powers` is new.
+- The run confirm pair is unchanged.
+
+**Class weapons:** `CLASS_WEAPON_ICONS` in `battle/battleMenu.ts` plus `tackleIcon(jobClass)`. A hero with no class, or a class missing from the map, gets `fist-raised` (today's Attack icon). Every icon below exists in the bundled Font Awesome Pro 5.15.4.
+
+| Class | Icon | Class | Icon | Class | Icon |
+|---|---|---|---|---|---|
+| Warrior | axe | Mage | staff | Thief | dagger |
+| Knight | sword | White Mage | hand-holding-magic | Assassin | swords |
+| Berserker | axe-battle | Black Mage | wand-magic | Ranger | bow-arrow |
+| Paladin | mace | Sage | book-spells | Ninja | sickle |
+| Monk | fist-raised | Martial Artist | hand-rock | Mystic | hand-sparkles |
 
 ### 2. Shared battle effects: `src/lib/services/battle/BattleEffects.ts` (new)
 
@@ -89,7 +101,7 @@ Engine refusals keep today's wording ("The clock is not running.", "The last cho
 
 **Behaviour change:** once-per-fight is now keyed by effect, not item name. Chronos' Clock and the Stop Power share one Time Stop per fight.
 
-### 3. Item: the bag in battle mode
+### 3. Goods: the bag in battle mode
 
 **Rules (`BattleItems.ts`):**
 
@@ -164,7 +176,7 @@ export function castBattlePower(ability: Ability, ctx: BattleEffectContext): Bat
 ### 7. Page wiring: `BattleField.ts` / `.vue`
 
 - Replace `showItemMenu` with one `sheet` ref: `'task' | 'bag' | 'potions' | 'powers' | null`. `showMenu`, the back button and `closeSheet` read it.
-- Item opens the bag (`XpEquipmentModal mode="battle"`, `battleCard` from `describeBattleItem`). On `use-item`, the bag closes first. Then:
+- Goods opens the bag (`XpEquipmentModal mode="battle"`, `battleCard` from `describeBattleItem`). On `use-item`, the bag closes first. Then:
   - `potions` opens the potion sheet.
   - `powers` opens the Powers sheet.
   - `effect` runs `useBattleItem`; `needsTaskPick` goes to the task pick.
@@ -179,7 +191,8 @@ export function castBattlePower(ability: Ability, ctx: BattleEffectContext): Bat
 `docs/Battle-Field-Contract-v2.md`:
 
 - Line 16 gets an exception: "except the Equipment bag (`XpEquipmentModal mode="battle"`), which is the same bag as everywhere else".
-- A new section "H. Item and Powers" summarises sections 1-7 of this spec, with the `data-cy` hooks.
+- Line 31 (menu rows) and line 65 (checklist title) follow section 1: Tackle | Defend, Powers | Goods, Run Away; title "Tackle!".
+- A new section "H. Goods and Powers" summarises sections 1-7 of this spec, with the `data-cy` hooks.
 
 ## Edge cases
 
@@ -201,11 +214,12 @@ export function castBattlePower(ability: Ability, ctx: BattleEffectContext): Bat
 - Component specs:
   - `XpEquipmentModal` battle mode: Use button, disabled reason, container emits, read-only dock.
   - `BattlePotionSheet`, `BattlePowersSheet`, the `XpPowerCard` `battle` prop.
-  - `BattleField.spec`: the menu has Powers and Item; each opens its sheet.
+  - `BattleField.spec`: the menu reads Tackle, Defend, Powers, Goods, Run Away in that order; Tackle wears the class weapon (and `fist-raised` with no class); Powers and Goods each open their sheet.
+  - `battleMenu` spec: `tackleIcon` for every class in `JOB_CLASS_OPTIONS` plus the fallback.
   - `XpCreateUpdateAbility`: the In battle field.
 - E2E, `tests/e2e/specs/battle.spec.js`:
   - Fixture changes: the `battle-backup.json` hero gets a Health Potion in the pack, an unlocked in-game Power with a battle effect, and enough MP.
-  - Steps: Item opens the bag, Ice Wand is used, Bottles opens the potion sheet, the hero drinks one; Powers opens the sheet, the hero casts one.
+  - Steps: Goods opens the bag, Ice Wand is used, Bottles opens the potion sheet, the hero drinks one; Powers opens the sheet, the hero casts one.
 - Gate: `chemx verify`.
 
 ## Out of scope
@@ -225,7 +239,7 @@ export function castBattlePower(ability: Ability, ctx: BattleEffectContext): Bat
 | W4 | Powers rules + preset picks | standard | W1 | `BattlePowers.ts`, `AbilityPresets.ts`, spec |
 | W5 | Compendium In battle field | light | W1 | `XpCreateUpdateAbility.vue` (+ its `.ts` if any), spec |
 | W6 | Potion and Powers sheets + `XpPowerCard` battle prop | standard | W2, W4 | `BattlePotionSheet.vue`, `BattlePowersSheet.vue`, `XpPowerCard.vue`, specs; deletes `BattleItemMenu.vue` + spec |
-| W7 | Page wiring (menu, sheet state, flows) | deep | W1-W6 | `BattleField.ts`, `BattleField.vue`, `_BattleField.scss`, `BattleField.spec.ts` |
+| W7 | Page wiring (menu layout, Tackle weapon icon, sheet state, flows) | deep | W1-W6 | `BattleField.ts`, `BattleField.vue`, `_BattleField.scss`, `battle/battleMenu.ts`, `XpBattleTaskMenu.vue` (title only), their specs |
 | W8 | Contract text + e2e + fixture | light | W7 | `Battle-Field-Contract-v2.md`, `battle.spec.js`, `battle-backup.json` |
 
 Waves: W1, W2 and W3 run in parallel; then W4 and W5; then W6; then W7; then W8.
