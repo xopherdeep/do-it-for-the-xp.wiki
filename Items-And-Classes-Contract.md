@@ -12,10 +12,16 @@ the description starts with (`mpCostOf`). The battle engine is `src/lib/services
 
 ## A. In battle (task 32) — `src/lib/services/battle/BattleItems.ts`
 
-The battle menu gains **Item** between Defend and Run Away. It opens the same bottom sheet style as the task
-menu, listing the two hands: name, MP cost, one line of what it does here, and a reason when it can't be used
-("Not enough MP", "Already used this fight", "Does nothing here"). Using one costs the MP, plays a sound,
-shows one dialog line, and hands the move back to the hero (it does not end the turn).
+The battle menu is Tackle | Defend, Powers | Goods, Run Away. **Goods** (the old Item) opens the Equipment bag in
+battle mode (`XpEquipmentModal mode="battle"`, the same bag as everywhere else): **any unlocked item can be used,
+not only the ones held in the hands**. Tapping a tile opens its card: name, MP cost, one line of what it does here,
+and a **Use** button, disabled with a reason when it can't be used ("Not enough MP", "Already used this fight",
+"Can't use that in a fight.", or the unlock hint of a locked item). Using one costs the MP, plays a sound, shows one
+dialog line, and hands the move back to the hero (it does not end the turn). The effects live in one shared table,
+`BattleEffects.ts`, so a Power and its matching item behave the same; **once per fight is per effect, whoever
+cast it** (Chronos' Clock and the Stop Power share one Time Stop). The full rules, the effect table and the sheets
+are in `docs/superpowers/specs/2026-10-12-battle-powers-and-bag-design.md`, and the fight contract is section H of
+`docs/Battle-Field-Contract-v2.md`.
 
 | Item | MP | In battle | Engine call (new, public, tested) |
 | --- | --- | --- | --- |
@@ -25,11 +31,14 @@ shows one dialog line, and hands the move back to the hero (it does not end the 
 | Silver Arrow | 25 | **Sends one chore back to the board**: the fight has one fewer task, the beast's health shrinks by that slice. The chore is not completed, only postponed. Opens the task picker. | `postponeTask(taskId)` |
 | Sol's Flare | 100 | **Halves the beast's attack** for the rest of the fight. Once per fight. | `weakenEnemy(0.5)` |
 | Fire Wand | 50 | Burns the fuse: **each chore earns 1.5× the minutes** on the clock for the rest of the fight. Once per fight. | `scaleCooldown(1.5)` |
-| Bottles | 0 | **Heals 25 % of max HP.** Once per fight. | `updateUserHP` via the store |
-| Everything else (Lantern, Bombs, Hook Shot, Pegasus Boots, Wind Whistle, Tesla's Bolt, Gaia's Quake, Night's Light, Gale's Wind, X's Invisibility, the navigation items) | — | "Does nothing here." The sheet shows it greyed with that line. | — |
+| Bottles, Goods | 0 | Open the **potion sheet**: Health Potion, Mana Potion, Ether and Elixir heal or restore and are **spent from the pack**. No MP, no once-per-fight limit. | `drinkPotion` (`BattlePotions.ts`) |
+| Book Of Spells | 0 | Opens the **Powers sheet** (the hero's in-game Powers, cast with MP). | `castBattlePower` (`BattlePowers.ts`) |
+| Everything else (Lantern, Bombs, Hook Shot, Pegasus Boots, Wind Whistle, Tesla's Bolt, Gaia's Quake, Night's Light, Gale's Wind, X's Invisibility, the navigation items) | — | "Can't use that in a fight." The Use button is disabled and shows that reason. | — |
 
 `useBattleItem(item, ctx)` is pure apart from the store and the service: it returns `{ ok, line, sound }` like
-`ItemUse.useItem` does, and `BattleItems.spec.ts` covers every row above plus MP refusal and once-per-fight.
+`ItemUse.useItem` does, runs the item's effect through `applyBattleEffect` and charges the MP only on ok.
+`BattleItems.spec.ts` and `BattleEffects.spec.ts` cover every row above plus MP refusal and once-per-fight, and the
+Cypress walk-through (`tests/e2e/specs/battle.spec.js`) uses the Ice Wand, a Health Potion and the Stop Power.
 
 ## B. On the quest board (task 33) — `src/lib/services/quests/ItemEffects.ts`
 
