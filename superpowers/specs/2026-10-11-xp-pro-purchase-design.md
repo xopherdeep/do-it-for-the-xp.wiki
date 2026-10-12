@@ -96,7 +96,7 @@ It hooks `xophz_resolve_buy_request` and handles only `segments[0] === 'doitfort
 - It leaves `success_url` and `cancel_url` unset so Bazaar builds them from `return_url`, which `Xophz_Compass_Security::is_allowed_redirect_url` checks. Bazaar appends `session_id={CHECKOUT_SESSION_ID}&purchased=doitforthexp`.
 - Bazaar already switches to the Stripe test key when `return_url` points at localhost, so local development uses test mode automatically.
 
-GET `/compass/v1/gatekeeper/xp-pro/plans` (public) returns the catalog with `on_sale` flags so the web app shows the same prices the server charges.
+GET `/compass/v1/gatekeeper/xp-pro/plans` (public) returns the catalog with `on_sale` flags so the web app shows the same prices the server charges. Gatekeeper reads the catalog through the filter `gatekeeper_xp_pro_plans`, which the XP plugin fills from `get_plans()`, so neither plugin calls the other's classes.
 
 ### 3.2 License records (`xophz-compass-gatekeeper`)
 
@@ -199,7 +199,7 @@ Today `src/lib/services/ai/GeminiService.ts` calls Gemini straight from the app 
 | `src/lib/services/pro/proPlans.ts` | pure | Plan ids, display prices for the web, the gate list (`templeCreator`, `advancedSchedule`, `aiHelpers`) |
 | `src/lib/services/pro/entitlement.ts` | pure | `isPro(cached, now, buildEnv)`, `needsRecheck(cached, now)`; the offline rules in 4.4 |
 | `src/lib/services/pro/familyIdentity.ts` | pure plus DB | Creates `familyId` (UUID v4 from `crypto.randomUUID`) and `deviceId` on first launch; `adoptFamily(id)` after a restore |
-| `src/lib/services/pro/proClient.ts` | fetch | The five endpoints; base URL from `VUE_APP_COMPASS_URL` |
+| `src/lib/services/pro/proClient.ts` | fetch | The endpoints; the site comes from `src/lib/api/apiHost.ts` (`compassRestRoot()`, `compassSiteRoot()`): the hosting WordPress site when xophz-compass-xp serves the app, otherwise `https://doit.forthexp.com` |
 | `src/lib/services/pro/storeBilling.ts` | native only | `@revenuecat/purchases-capacitor`: `configure({ apiKey, appUserID: familyId })`, offerings, purchase, restore. Keys from `VUE_APP_RC_IOS_KEY` / `VUE_APP_RC_ANDROID_KEY` (public SDK keys) |
 | `src/lib/services/ai/GeminiService.ts` | fetch (rewritten) | Same four exported functions and return shapes, now calling `/xp-pro/ai`; `isGeminiConfigured()` becomes "is Pro". `VUE_APP_GEMINI_API_KEY` is removed from the app and `.env.example` |
 | `src/lib/store/stores/pro.ts` | Pinia | `isPro`, `plan`, `loading`; `init()`, `purchase(plan)`, `claim()`, `restoreWithKey(key)`, `recover(email)`, `manage()`, `requirePro(gate)` |
@@ -214,7 +214,7 @@ Today `src/lib/services/ai/GeminiService.ts` calls Gemini straight from the app 
 
 ### 4.3 Purchase flows
 
-**Web.** `purchase(plan)` sends the browser to `{COMPASS}/buy/doitforthexp/{plan}?family_id=…&device_id=…&return_url={origin}/#/pro/return`. Bazaar creates the Stripe session and redirects. The webhook grants; `/pro/return` claims.
+**Web.** `purchase(plan)` sends the browser to `{compassSiteRoot()}/buy/doitforthexp/{plan}?family_id=…&device_id=…&return_url={origin}/#/pro/return`. Bazaar creates the Stripe session and redirects. The webhook grants; `/pro/return` claims.
 
 **Native.** `purchase(plan)` → `storeBilling.purchase(package)`. On success, poll `claim()` exactly as `/pro/return` does: the RevenueCat webhook usually lands within a few seconds. The app never unlocks from the SDK's local result alone; Gatekeeper decides.
 
@@ -244,13 +244,13 @@ All gates block **creating or editing** a Pro feature. Nothing a family already 
 2. RevenueCat: project with the iOS and Android apps; entitlement `pro`; products `xp_pro_monthly`, `xp_pro_yearly`, `xp_pro_lifetime`; one offering with all three. Webhook to the Hookshot receive URL with an Authorization value of `Bearer <secret>`; the same secret goes into the Hookshot webhook, mode `bearer`.
 3. App Store Connect and Play Console: the three products at $4.99, $39.99 (both with a 7-day free introductory offer) and $79, in one subscription group.
 4. WordPress (`doit.forthexp.com`): activate Xophz COMPASS, Bazaar, Gatekeeper, Hookshot and XP. Checked 2026-10-12: Hookshot, Bazaar, Gatekeeper (26.10.12-384) and XP are active. Bazaar's `/buy/…` router works but falls back to the checkout simulator because no Stripe secret key is set in Settings > Connectors. The front end shows a maintenance page; REST and `/buy/…` are unaffected. Also set the WordPress Address (`siteurl`, currently `http://`) to `https://` to match the Site Address. Then add `do-it-for-the-xp.pages.dev` (and the production domain once there is one) to `compass_trusted_redirect_domains`; set `gatekeeper_xp_pro_webhooks`; `xp_pro_lifetime_on_sale = true`.
-5. App `.env` (and `.env.example`): `VUE_APP_COMPASS_URL=https://doit.forthexp.com`, `VUE_APP_RC_IOS_KEY`, `VUE_APP_RC_ANDROID_KEY`.
+5. App `.env` (and `.env.example`): `VUE_APP_RC_IOS_KEY`, `VUE_APP_RC_ANDROID_KEY`. The WordPress site needs no setting: `apiHost.ts` already resolves it.
 
 ## 6. Testing
 
 - **App, jest** (`chemx test`): `entitlement.spec.ts` (lifetime, active, inside the 3-day grace, expired, 30-day offline window, sandbox in a production build); `familyIdentity.spec.ts` (created once, stable, adopt); `pro.store.spec.ts` with a mocked `proClient` (claim polling stops on success and on timeout; restore adopts the family; network error keeps Pro); `GeminiService.spec.ts` with a mocked `proClient` (each function sends its task and fields, and maps the reply to today's return shape; `pro_required` surfaces as the upsell).
 - **App, Cypress**: `pro.spec.js` — with `cy.intercept` stubbing `claim`, `validate` and `plans`: a fourth kid can be added on the free plan; `/pro/return` unlocks; an AI button opens the upsell when free; the Temple Creator route is blocked when free and open when Pro.
-- **Server, PHP fixture runner**: none of these plugins has a PHP test harness (COMPASS's vitest suite covers only its Vue side), so the decision tables in the two adapters are written as pure static methods (event in, operation out) and exercised by a PHP fixture runner: `wp-content/plugins/xophz-compass-gatekeeper/tests/run-xp-pro-fixtures.php`, run with `pnpm wp:cli eval-file …` against the Docker stack. Fixtures: real-shaped Stripe and RevenueCat JSON for every row of the tables in 3.3, plus a replayed event (no double grant), an unverified webhook (dropped), and a wrong webhook id (dropped). The AI proxy gets fixtures too: no license (402), expired license (402), unknown task (400), over-long input (400), the daily limit (429), and a canned Gemini reply per task mapped to the expected JSON (the Gemini call is stubbed with `pre_http_request`).
+- **Server, COMPASS PHP harness** (`xophz-compass/tests/harness`, run with `node wp-content/plugins/<plugin>/tests/run-tests.mjs`; PHP runs inside the `u-wordpress` container): the decision tables in the two adapters are pure static methods (event in, operation out) tested row by row with real-shaped Stripe and RevenueCat JSON for every row of the tables in 3.3, plus a replayed event (no double grant), an unverified webhook (dropped), and a wrong webhook id (dropped). The AI proxy: no license (402), expired license (402), unknown task (400), over-long input (400), the daily limit (429), and a canned Gemini reply per task mapped to the expected JSON. Hookshot gets its first `tests/run-tests.mjs` for the `bearer` mode.
 - **End to end, manual before launch**: Stripe test mode from `localhost:8100` (Bazaar picks the test key on its own) through webhook, claim, renewal (Stripe test clock), cancel and refund; RevenueCat sandbox on an iOS and an Android device; restore on a second device with the key.
 
 ## 7. Out of scope
