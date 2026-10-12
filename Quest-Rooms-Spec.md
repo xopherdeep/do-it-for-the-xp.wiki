@@ -1,6 +1,6 @@
 # Quest Rooms: temples full of real chores
 
-Design spec, 2026-10-12. The owner's decisions are settled. Theme assignments marked **draft** are not confirmed yet. No code ships with this document.
+Design spec, 2026-10-12. Every decision, including all nine themes, was approved by the owner on 2026-10-12 (see section 15). No code ships with this document.
 
 ## 1. Summary
 
@@ -289,11 +289,11 @@ Template schedule rules:
 | Earth | kibble-kobold 1 daily am · droop-dryad 1 weekly · zoomie-zephyr 2 daily · plop-golem 2 weekly · weed-wyrm 2 weekly | leaf-lion 5 weekly | meadow-minotaur 8 weekly | 21 |
 | Water | soggy-slug 1 daily · bare-roll-imp 1 daily · toothpaste-serpent 2 daily bed · puddle-phantom 2 daily · smudge-specter 2 weekly | drain-drake 5 weekly | potty-poltergeist 8 weekly | 21 |
 | Shadow | plate-pixie 1 daily · gravy-ghoul 1 daily · mug-thug 1 daily · crumb-gremlin 1 daily · cupboard-kobold 2 daily am · dish-goblin 2 daily · garbage-gargoyle 2 weekly | stickyfoot-slime 5 weekly | grease-gorgon 8 weekly | 23 |
-| Fire (draft) | hangry-hob 1 daily am · snack-snatcher 2 daily · simmer-salamander 2 weekly · cardboard-golem 2 weekly | grime-griffin 5 weekly | junkpile-jotun 13 monthly | 25 |
-| Ice (draft) | hamper-hound 1 daily bed · socktopus 2 weekly · wrinkle-wyvern 2 weekly | leftover-lich 5 weekly | laundry-lurker 13 weekly | 23 |
-| Light (draft) | paperwork-pixie 1 school · backpack-boggart 1 school bed · bookwyrm 2 daily · sum-sphinx 2 school · desk-drake 2 weekly | homework-hydra 5 school | pop-quiz-poltergeist 8 weekly | 21 |
-| Moon (draft) | fang-fairy 2 daily am+night · scroll-troll 2 daily bed · snooze-sloth 2 daily am · pajama-pooka 1 daily am · grubgoblin 1 daily · hairball-harpy 1 daily am | stinkwisp 5 daily | night-owlbear 8 daily bed | 22 |
-| Storm (draft) | bed-basilisk 1 daily am · shoe-shrew 1 daily · mess-hog 2 daily · toybox-troll 2 daily · piece-poltergeist 2 weekly | under-bed-bogey 5 weekly | clutter-chimera 8 weekly | 21 |
+| Fire | hangry-hob 1 daily am · snack-snatcher 2 daily · simmer-salamander 2 weekly · cardboard-golem 2 weekly | grime-griffin 5 weekly | junkpile-jotun 13 monthly | 25 |
+| Ice | hamper-hound 1 daily bed · socktopus 2 weekly · wrinkle-wyvern 2 weekly | leftover-lich 5 weekly | laundry-lurker 13 weekly | 23 |
+| Light | paperwork-pixie 1 school · backpack-boggart 1 school bed · bookwyrm 2 daily · sum-sphinx 2 school · desk-drake 2 weekly | homework-hydra 5 school | pop-quiz-poltergeist 8 weekly | 21 |
+| Moon | fang-fairy 2 daily am+night · scroll-troll 2 daily bed · snooze-sloth 2 daily am · pajama-pooka 1 daily am · grubgoblin 1 daily · hairball-harpy 1 daily am | stinkwisp 5 daily | night-owlbear 8 daily bed | 22 |
+| Storm | bed-basilisk 1 daily am · shoe-shrew 1 daily · mess-hog 2 daily · toybox-troll 2 daily · piece-poltergeist 2 weekly | under-bed-bogey 5 weekly | clutter-chimera 8 weekly | 21 |
 
 **Library gaps** (for the next `beast_portraits.py` batch):
 - **Water (bathroom):** only 9 beasts. There is no whole-bathroom deep clean for a boss, so the toilet is the boss. Little kids get only five beasts. Wanted: "Clean the whole bathroom" (boss) and a little-kid toilet check.
