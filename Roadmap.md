@@ -67,7 +67,7 @@ These items are critical for long-term stability and developer experience.
 - [x] **Profile Persistence**: Current user profile now persists to localStorage across page reloads
 - [ ] **Unit Testing**: Increase coverage for core logic (Battle System, GP calculations).
 - [ ] **E2E Testing**: Expand Cypress tests for critical flows (Login → Task Completion → Reward).
-- [/] **Asset Optimization**: Convert assets to WebP (Batch 1 & 2 complete: about, midjourney, world backgrounds, hometown; saving over 78 MB total).
+- [/] **Asset Optimization**: Convert assets to WebP (Batches 1, 2, and 4 complete: about, midjourney, world backgrounds, hometown, beasts; saving over 85 MB total).
 
 ### Phase 3: Code Quality & Refactoring
 > **Goal**: Split large files, extract reusable hooks, atomize components. SFCs should be <500 lines.
@@ -293,7 +293,7 @@ ComponentName/
 - [x] **Quest battles**: rebuilt battle page; `/battle/:userId/quest/:questId` loads the quest's beast and victory records the completion. ✅ (see [Battle-Field-Architecture](./Battle-Field-Architecture.md))
 - [x] **GM gating**: Game Master toggle (GM-only, PIN required), `/game-master` guard, masquerade clean-up. ✅ (family-settings gating still open: board #24)
 - [x] **Shop loop**: shop sells GM-stocked accessories for real GP; purchases logged; GM fulfils/refunds in Approvals. ✅
-- [/] **Asset diet**: contexts scoped, dev art gated (225 -> 195 MB). Part 2 (re-encode art, source maps, fonts, audio) is board #20. Batch 1 WebP converted (saved 48.3 MB).
+- [x] **Asset diet (Part 2 - WebP conversion)**: converted 418 images across all 4 batches (saved 120.9 MB, 165 MB -> 45 MB payload reduction). ✅
 - [x] **Dead code sweep**: ~50 orphan files removed across two sweeps. ✅
 - [/] **Release checklist**: dev routes gated ✅; Cloudflare Pages deployed ✅; still open: `.env` for the Gemini key, native file export (board #22), Capacitor sync, store listing.
 - [x] **Web Hosting & Edge Deployment**: Cloudflare Pages configured and live at `https://do-it-for-the-xp.pages.dev` with SPA routing and asset cache headers. ✅

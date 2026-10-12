@@ -1,7 +1,177 @@
 # Current Context
 
-> **Last Updated**: 2026-10-11  
-> **Focus Area**: 3D voxel dungeon monsters and room roaming
+> **Last Updated**: 2026-10-12  
+> **Focus Area**: Battle transition sound and battle BGM sequencing
+
+## Session 2026-10-12: Battle Transition Sound and Battle BGM Sequencing
+
+**What was done:**
+- Battle Transition Sound Before Animation:
+  - Added `sound: "enterBattle"` to `{ effect: "swirl", direction: "in" }` in `sceneTransitions.ts`.
+  - Added an 800 ms pause before `cover(plan)` in `transition.guard.ts` for swirl transitions when reduced motion is disabled, allowing the encounter sting to ring out before the swirl covers the screen.
+  - Registered `enterBattle` and `startBattle` sound effect bindings across `chronoTrigger` and `finalFantasy` RPG themes in `src/assets/fx/index.ts`.
+- Battle Music Trigger Directly After Intro Animation:
+  - Removed decoupled `BATTLE_BGM_ROUTES` handling and `useBattleStore` dependency from `bgm.guard.ts`, eliminating the arbitrary 4.2-second wait timeout.
+  - Updated `BattleField.ts` `startIntro` callback to trigger `audio.startBossBgm()` for bosses and `audio.startBattleBgm()` for standard encounters right when the enemy arrives on stage.
+  - Removed duplicate `audio.startBossBgm()` call from `beginBattle`.
+- Test Verification:
+  - Updated `tests/unit/sceneTransitions.spec.ts` asserting `sound: "enterBattle"` on the battle swirl transition plan.
+  - Added unit test in `tests/unit/BattleAudio.spec.ts` asserting `startBattleBgm()` immediately dispatches the `battle` BGM slot.
+
+---
+
+## Session 2026-10-12: World Map 3x3 Biome Layout Realignment
+
+**What was done:**
+- Realigned World Map plaza layout from 4 rows to a 3x3 grid aligning directly with `world-map.webp` illustration landmarks:
+  - Top row (North): Islands, Mountains, Clouds shifted upward (padding-top reduced, `margin-top: auto` removed) to land directly over their background art features.
+  - Middle row (Equator): Forests, Plains (centered between Forests and Tundras), and Tundras. Removed empty center clearing.
+  - Bottom row (South): Swamps, Sands, and The Moon (Stars).
+- Updated `WorldMap.vue` and `_WorldMap.scss` to use uniform 100px sizing and `justify-content: space-between` across both axes with clean viewport clearance below HUD and above the docked bottom nav.
+
+---
+
+## Session 2026-10-12: Retro-Modern RPG Shopfront Redesign
+
+**What was done:**
+- Replaced cluttered shop layout in `AccessoryShop.vue` with an authentic retro-modern RPG shopfront matching Earthbound and glassmorphism standards.
+- Created `ShopClerkStage.vue` (`src/app/Console/MyPortal/HomeTown/AccessoryShop/components/ShopClerkStage.vue`):
+  - Dedicated upper scenic viewport (250px) framing authentic pixel art shopkeeper background (`wrecked-ship.webp`, `pegasus-ranch.webp`, etc.) without obscuring cards.
+  - Earthbound-style dialog window with clerk nameplate, greeting, charisma discount badge, and closed sign.
+- Created `ShopWalletWare.vue` (`src/app/Console/MyPortal/HomeTown/AccessoryShop/components/ShopWalletWare.vue`):
+  - Featured wallet capacity upgrade card positioned at the top of the shelf with gold accents, live status cues, and instant upgrade modal prompt.
+- Created `ShopItemCard.vue` (`src/app/Console/MyPortal/HomeTown/AccessoryShop/components/ShopItemCard.vue`):
+  - 2-column responsive grid card with glassmorphism backdrop, centered item photo/icon, clean `Apple Kid` typography, and embedded price tag (with shortfall indicator when out of budget).
+  - Eliminated broken `margin: 2em`, `border-radius: 0 0 65px 65px`, and overflow `-20px` badge positioning.
+- Created `ShopItemModal.vue` (`src/app/Console/MyPortal/HomeTown/AccessoryShop/components/ShopItemModal.vue`):
+  - Single reusable inspection and purchase modal with item artwork, description, 3-column wallet economics breakdown, and tactile Buy/Cancel actions.
+- Header and Controls Refactor:
+  - Added interactive Gold/Purse HUD pill to header toolbar with coin icon and wallet amount routing to ATM.
+  - Eliminated 110px footer toolbar in favor of compact shelf filter chips ("All Items", "Can Afford", "Can't Afford") and inline search.
+  - Increased `ITEMS_PER_PAGE` from 4 to 8.
+  - Mapped missing `pond-of-life.webp` background.
+- Verification:
+  - Added unit test suite in `tests/unit/AccessoryShopComponents.spec.ts` (10 of 10 tests passing).
+  - Verified `tests/unit/shopHours.spec.ts` and `tests/unit/PurchaseService.spec.ts` passing (64 of 64 tests).
+  - Full TypeScript typecheck clean (0 errors).
+
+---
+
+**What was done:**
+- Added custom 3D voxel palettes for all 9 sacred Pegasi in `src/components/organisms/BuildingModel/voxel/buildingShapes.ts`, matching `PEGASUS_LOOK`:
+  - Ventus (Clouds): Silver-white coat (`#f1f2f6`), storm slate mane and wings (`#2f3542`)
+  - Ignis (Mountains): Crimson coat (`#ff4757`), radiant gold mane and wings (`#f1c40f`)
+  - Sol (Desert): Sun orange coat (`#ffa502`), sunset coral mane and wings (`#ff6b81`)
+  - Aura (Plains): Spring green coat (`#badc58`), pure white mane and wings (`#ffffff`)
+  - Terra (Forest): Emerald coat (`#2ed573`), dark forest bark slate mane and wings (`#2f3542`)
+  - Glacie (Ice): Crystalline cyan coat (`#00d2d3`), glacier violet-blue mane and wings (`#5352ed`)
+  - Aqua (Islands): Ocean cobalt coat (`#3742fa`), seafoam mint mane and wings (`#7bed9f`)
+  - Venenum (Swamps): Shadow purple coat (`#8e44ad`), acid poison lime mane and wings (`#badc58`)
+  - Umbra (Moon): Midnight navy coat (`#130f40`), radiant star white mane and wings (`#ffffff`)
+- Added locked dormant palette (`#94a3b8`, `#64748b`, `#cbd5e1`, `#a1a1aa`) for unfreed Pegasi.
+- Updated `XpBuildingModel.vue` with `world` prop and reactive unlock detection against `user.stats?.pegasi`:
+  - When unlocked: displays the sacred Pegasus name (e.g., "Aura", "Ignis") and "Fly to World Map" with vibrant full-color 3D voxel model.
+  - When locked: displays "Travel World" with asleep cue, applies `.is-locked` (45% opacity, 60% grayscale), and builds dormant voxel geometry.
+  - Switches 3D mesh reactively via `sceneBuildingId`.
+- Updated all 9 world views (`WorldPlains.vue`, `WorldClouds.vue`, `WorldDesert.vue`, `WorldForest.vue`, `WorldIce.vue`, `WorldIslands.vue`, `WorldMoon.vue`, `WorldMountains.vue`, `WorldSwamps.vue`) to pass `world="<world>"` without hardcoded label overrides.
+- Added comprehensive unit test suite in `tests/unit/PegasusWorldModel.spec.ts` (9 of 9 tests passing).
+- Fixed `pegasus-ranch` prefix collision in `XpBuildingModel.vue` and `buildingShapes.ts`:
+  - `props.buildingId.startsWith("pegasus-")` was inadvertently matching `pegasus-ranch`, causing the Plains ranch shop to render as a duplicate Pegasus ("Aura") and navigate to the world map instead of the shop.
+  - Excluded `pegasus-ranch` from `isPegasus` in `XpBuildingModel.vue` and `getBuildingBoxes` in `buildingShapes.ts`.
+  - Pegasus Ranch now renders its 3D barn voxel model, badge title "Pegasus Ranch", cue "Tap to shop", and routes to the shop on tap.
+
+---
+
+## Session 2026-10-12: Battle hero card HP MP status panel alignment
+
+**What was done:**
+- Fixed header identity wrapping: added `white-space: nowrap` and `flex-shrink: 0` on `.hero-level` to prevent "Lv" and level number from splitting onto two vertical lines.
+- Improved name truncation resilience: added `flex: 1 1 auto` and `min-width: 0` to `.hero-name`, and increased card `max-width` to 192px to accommodate longer hero names cleanly.
+- Restructured `stat-label` for HP and MP: wrapped stacked letters in individual block spans with a dedicated column flex container (`width: 16px`, `height: 30px`, `font-size: 0.82rem`, `line-height: 0.88`), replacing fragile word-wrapping and negative letter-spacing hacks.
+- Centered rolling odometer digits: applied `display: flex; align-items: center; justify-content: center` with `padding-bottom: 4px` on `.digit` tiles to offset `Pixel Takhisis` ascender whitespace and center numbers vertically.
+- Verified test suite: all 36 unit tests in `src/app/Console/BattleField/__tests__/BattleHeroCard.spec.ts` passing green.
+
+---
+
+## Session 2026-10-11: Temple choice reveal encounter art stage positioning
+
+**What was done:**
+- Moved encounter and room art (`[data-cy="choice-art"]`) out of the action sheet panel (`.choice-reveal__panel`) and into `.choice-reveal__stage` in `src/app/Console/TempleGrounds/components/TempleChoiceReveal.vue`.
+- Rendered `.choice-reveal__stage` when either `sprite` or `showArt && art` is present (`hasStage`).
+- Centered the art in the light rays and flash above the docked sheet panel, matching the chest and door reveal layout.
+- Applied `choice-land` bounce animation and drop shadow to the sprite.
+- Updated `tests/unit/TempleChoiceReveal.spec.ts` to assert that art renders on the stage outside the sheet panel.
+
+---
+
+## Session 2026-10-11: Temple creator preview layout overlap and clipboard copy fallback
+
+**What was done:**
+- Fixed template branching in `src/app/Admin/XpCompendium/views/XpTemples/components/tabs/XpTempleLayout.vue`: changed `v-if="showMazeConfig"` to `v-else-if="showMazeConfig"` so the grid editor does not render simultaneously with the preview modal and obscure buttons.
+- Hidden floating action buttons (Save, Management Shovel, Floor Switcher) during preview and maze configuration modes (`&& !showPreview && !showMazeConfig`).
+- Added responsive styling for `.preview-container` and `.code-preview` with vertical scroll constraints (`max-height: 52vh`) so action buttons remain visible on mobile devices.
+- Created `src/lib/utils/clipboard.ts` with `copyTextToClipboard` supporting both standard Clipboard API and `document.execCommand('copy')` fallback for non-secure HTTP contexts.
+- Updated `copyToClipboard` in `src/app/Admin/XpCompendium/views/XpTemples/components/XpTempleCreator/hooks/useTempleCreator.ts` to use `copyTextToClipboard`.
+- Added unit tests in `tests/unit/clipboard.spec.ts` covering secure API and non-secure fallback paths.
+
+---
+
+## Session 2026-10-11: Dungeon room transition footstep sound effects
+
+- Extracted 2-step footstep asset `src/assets/audio/nintendo/earthbound/step.wav` (0.55s) from `steps.wav` for room-to-room transitions.
+- Preserved full 4-step sequence `src/assets/audio/nintendo/earthbound/steps.wav` (1.22s) for stairs transitions between floors.
+- Registered `step` (2 steps) and `steps` (4 steps) across `$fx` themes in `src/assets/fx/index.ts` and `src/assets/fx/earthbound.fx.ts`.
+- Wired `fx('step')` playback on room movement in `moveWithUpdate()` within `src/app/Console/TempleGrounds/TempleGrounds.ts`.
+- Wired `steps` sound effect to stairs climbing (`climb()` in `src/lib/services/temples/RoomInteractions.ts`).
+- Updated unit test assertions in `tests/unit/RoomInteractions.spec.ts` covering stairs sound outcome.
+
+---
+
+## Session 2026-10-11: Toast notification center positioning with close button
+
+**What was done:**
+- Updated default toast position in `src/hooks/useToast.ts` (`rpgToastOptions` and `useToast`) from `bottom` to `middle`.
+- Verified dismiss buttons include `closeOutline` cancel action button with `Dismiss` aria-label for instant dismissal.
+- Updated `say()` message helper in `src/app/Console/TempleGrounds/TempleGrounds.ts` to display dungeon toasts at `middle` position.
+- Updated toast placement documentation and comments across `src/styles/themes/earthbound.scss` and `CLAUDE.md`.
+- Updated unit test assertions in `tests/unit/useToast.spec.ts` covering center default positioning and dismiss button presence.
+
+---
+
+## Session 2026-10-11: Batch 3 image WebP optimization (temples, shops, battleback backgrounds)
+
+**What was done:**
+- Converted 292 images across temple rooms, shops, and battleback backgrounds to WebP (quality 85, method 6) and removed original JPG/PNG files:
+  - 5 shop background PNGs in `src/assets/images/backgrounds/shops/` (15.28 MB -> 1.81 MB, 88.14% reduction)
+  - 277 temple room background JPGs across `wind-temple/`, `light-temple/`, `ice-temple/`, `water-temple/`, `earth-temple/`, `fire-temple/`, and `shadow-temple/` (39.94 MB -> 21.52 MB, 46.14% reduction)
+  - 10 battleback background PNGs `src/assets/images/backgrounds/battleback*.png` (5.80 MB -> 369.59 KB, 93.63% reduction)
+- Total weight reduced from 61,029,875 bytes (58.20 MB) down to 23,698,178 bytes (22.60 MB), saving 37,331,697 bytes (35.60 MB, 61.17% overall reduction).
+- Updated code references:
+  - `src/app/Console/TempleGrounds/TempleGrounds.ts` (updated `getBgImage` and `currentBgImage` require statements from `.jpg` to `.webp`)
+  - `src/app/Console/MyPortal/HomeTown/AccessoryShop/AccessoryShop.ts` (updated `shopBackgrounds` require paths from `.png` to `.webp`)
+  - `vue.config.js` (verified IgnorePlugin regex compatibility with WebP backgrounds and updated comment)
+  - `src/views/XpDemo/XpDemo.vue` (updated commented wind temple image path to `.webp`)
+
+---
+
+## Session 2026-10-11: Batch 4 image WebP optimization (beasts/)
+
+**What was done:**
+- Converted 93 monster battle sprite PNG images in `src/assets/images/beasts/` (`001.png` through `093.png`) to WebP (quality 85, method 6, transparency preserved) and removed original PNG files.
+- Reduced beast sprites weight from 8,988,589 bytes down to 2,158,374 bytes (75.99% size reduction, saving 6,830,215 bytes / 6.51 MB).
+- Updated code references:
+  - `src/lib/services/battle/BestiaryService.ts` (`getAvatar()` returns `.webp`)
+  - `src/components/molecules/AvatarSelect/AvatarSelect.vue` (`getAvatarImage()` returns `.webp`)
+  - `src/app/Admin/XpCompendium/views/XpAchievements/XpAchievements.ts` (`getBeastAvatar()` returns `.webp`)
+  - `src/app/Admin/XpCompendium/views/XpAchievements/XpConfigAchievement/components/XpAchievementItem.vue` (`beastAvatarUrl()` returns `.webp`)
+  - `src/app/Admin/XpCompendium/views/XpAchievements/XpConfigAchievement/hooks/useAchievementForm.ts` (`beastAvatarUrl` returns `.webp`)
+  - `src/app/Admin/XpCompendium/views/XpBestiary/XpBestiary.vue` (`getAvatar()` returns `.webp`)
+  - `src/app/Admin/XpCompendium/views/XpBestiary/components/XpAddBeast.vue` (`getAvatar()` returns `.webp`)
+  - `src/app/Admin/XpCompendium/views/XpBestiary/components/XpBeastSelectorItem.vue` (`avatarUrl` returns `.webp`)
+  - `tests/unit/TempleChoiceReveal.spec.ts` (test beast art fixtures updated to `.webp`)
+- Unit tests verified clean: `TempleChoiceReveal.spec.ts` and `BestiaryService.spec.ts` passing (23/23 tests).
+
+---
 
 ## Session 2026-10-11: Batch 2 image WebP optimization (world & hometown backgrounds)
 
@@ -504,7 +674,7 @@ components/
 
 ## Session 2026-10-11 (Fable + Sonnet builders on the chemx board, tasks #886–#913)
 
-**Landed on master (all local, not pushed):** Powers privilege ledger Phase 1 (AP total on profile/HUD; My Powers page with Cast; per-hero cast log; Town Crier chat line + `power-cast` notification; AP stamped at completion); Class Codex (full-screen, from the equipment dock) and the hybrid class tree 4 → 8 → 3 (Knight/Berserker, White/Black Mage, Assassin/Ranger, Martial Artist/Mystic; Paladin/Ninja/Sage as crown classes; passives composed from existing fields); quests carry `timesOfDay` (calendar tabs work, N-a-day chores as one quest, timed seed, GM chips); first-grade intro copy; RPG toasts everywhere with X + swipe; dungeon dialogs as pixel reveals (riddle, shop, room actions with art), temple-cleared egg reveal, encounter reveals with beast art, chests open closed; onboarding gates (first Pegasus unlocks the overworld; whistle = fast travel); 3D look builder in profile creation + full-screen face picker; profile edit no longer wipes fields; teleports pair themselves; any door into a boss room is the Boss door; Master Room = Pegasus Egg chamber (golden egg icon), Boss Key naming, full-screen room type guide; test script runs jest directly.
+**Landed on master (all local, not pushed):** Powers privilege ledger Phase 1 (AP total on profile/HUD; My Powers page with Cast; per-hero cast log; Town Crier chat line + `power-cast` notification; AP stamped at completion); Class Codex (full-screen, from the equipment dock) and the hybrid class tree 4 → 8 → 3 (Knight/Berserker, White/Black Mage, Assassin/Ranger, Martial Artist/Mystic; Paladin/Ninja/Sage as crown classes; passives composed from existing fields); quests carry `timesOfDay` (calendar tabs work, N-a-day chores as one quest, timed seed, GM chips); first-grade intro copy; RPG toasts everywhere with X + swipe; dungeon dialogs as pixel reveals (riddle, shop, room actions with art), temple-cleared egg reveal, encounter reveals with beast art, chests open closed; onboarding gates (first Pegasus unlocks the overworld; whistle = fast travel); 3D look builder in profile creation + full-screen face picker; profile edit no longer wipes fields; teleports pair themselves; any door into a boss room is the Boss door; Master Room = Pegasus Egg chamber (golden egg icon), Boss Key naming, full-screen room type guide with evenly spaced dock rail options; test script runs jest directly.
 
 **Rules decided by the owner today:** AP is never spent; privileges are cast with MP; the ledger is the feature, nothing enforced; controls at the bottom within thumb reach; money-valued things stay in shops.
 
