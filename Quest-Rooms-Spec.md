@@ -4,7 +4,7 @@ Design spec, 2026-10-12. The owner's decisions are settled. Theme assignments ma
 
 ## 1. Summary
 
-A temple's combat rooms hold **quests** instead of loose beasts. Each quest already brings its beast, its checklist (the hero's attacks), its schedule, its difficulty and its rewards. Clearing a room completes the quest, and completing the quest from the board clears the room. A room's beast returns when the quest is due again. The game never gets harder over time. When a hero dodges a chore, the economy that already exists pays for it: running from a quest fight costs one strike and leaves a **grudge** on that beast, lost HP puts the hero **down** (0 HP, no privileges), and doing any chore gets them back up.
+A temple's combat rooms hold **quests** instead of loose beasts. Each quest already brings its beast, its checklist (the hero's attacks), its schedule, its difficulty and its rewards. Clearing a room completes the quest, and completing the quest from the board clears the room. A room's beast returns when the quest is due again. The game never gets harder over time. When a hero dodges a chore, the economy that already exists pays for it: running from a quest fight costs one strike and leaves a **grudge** on that beast, a hero who hits 0 HP is carried to the **Hospital**, treated, and billed, and stays **grounded** (no privileges) until the bill is paid at the Gold Bank. Chores are how the gold comes in.
 
 ## 2. Goals and non-goals
 
@@ -34,7 +34,7 @@ A temple's combat rooms hold **quests** instead of loose beasts. Each quest alre
    - **Run-away mechanic (approved; the two numbers are tunable):**
      1. Leaving a fight always works and always costs one full strike, the **parting strike**. A run can no longer fail at random, because a failed run could trap a kid who cannot do the chore right now. Thief, Ninja and agility keep their identity by softening or dodging the parting strike. Free fights have no parting strike.
      2. **Grudge.** Each flee puts one grudge mark on that quest's beast for that hero, up to **3**. Each mark adds **+25%** strike damage in later fights with that beast (*tunable*). The marks show on the beast. Completing the quest clears them. Nothing grows by itself over time.
-     3. **0 HP means down:** a hero who is down cannot cast privileges. Completing **any** quest revives the hero to about 25% HP. The Hospital (paid in GP) stays as the other way back.
+     3. **0 HP means the Hospital** (owner, 2026-10-12: "when they get to 0 they are in the hospital, essentially grounded, and they get fined a hospital bill they have to pay"). The hero is admitted automatically, treated to full HP and MP, and billed `REVIVE_COST`. The bill comes out of the wallet first, then savings, and the rest is owed at the bank. While any of the bill is unpaid the hero is **grounded**: no privileges. Fights, quests and the board still work. Paying the bill off at the Gold Bank lifts the grounding.
      4. **Doing the chore is always the cheapest path.** Finishing before the clock runs out costs no damage.
      5. **The strike timer must be accurate.** A one-dish Dish Goblin gets a short clock. A whole-sink boss gets a long one.
 7. **Rebuild the nine shipped temples** around themes, using quests from the beast library. These themes are confirmed: Wind = quick easy chores, Earth = plants and yard, Water = bathroom, Shadow = kitchen. These are **drafts**: Fire = cooking and big jobs, Ice = laundry and fridge/freezer, Light = school, Moon = bedtime and self-care, Storm = bedroom, clutter and toys. A beast's library `element` is an art choice (10 beasts per element), so the theme is its own field.
@@ -47,7 +47,7 @@ A temple's combat rooms hold **quests** instead of loose beasts. Each quest alre
 | Due-date rule | `src/lib/engine/quests/QuestSchedule.ts` | `getQuestWindow` (once/daily/weekly/custom; weekly with `repeatOnDays` gives one-day windows), `getQuestProgressFor` counts this hero's non-rejected log entries in the window; pending entries count toward the allowance | party-aware counting; deadline on a window's last day |
 | Board | `src/lib/engine/quests/QuestEngine.ts` `getQuestBoardForUser` | `open / done / notDue` + `pending` + `overdue`; drafts hidden; Gale's Wind hides everything | also feeds the temple |
 | List rows | `src/lib/services/quests/QuestList.ts` | assignee, due label, status | "Done by Mia" for shared quests |
-| Completion | `src/lib/services/quests/QuestCompletionService.ts` | `completeQuest` logs pending or approved (Tesla's Bolt trusted hour skips approval); `recordBattleCompletion` logs an already-paid battle win | + clear grudge, revive if down |
+| Completion | `src/lib/services/quests/QuestCompletionService.ts` | `completeQuest` logs pending or approved (Tesla's Bolt trusted hour skips approval); `recordBattleCompletion` logs an already-paid battle win | + clear grudge |
 | Log | `src/lib/databases/QuestLogDb.ts` | `QuestLogEntry {questId, userId, completedAt, status, source}` | none |
 | Alerts | `src/lib/services/notifications/questWatch.ts` | due-soon and overdue notes every 5 minutes | names the ambushing beast |
 | Encounters | `src/lib/services/battle/encounterClock.ts`, `src/lib/store/stores/battle.ts`, `src/router/_Guards/battle.guard.ts` | a random **free** fight every 120-240 wall-clock steps on town, map and region routes; `pendingAmbush` waits for an away hero | an overdue quest's beast takes the slot |
@@ -60,12 +60,13 @@ A temple's combat rooms hold **quests** instead of loose beasts. Each quest alre
 | Audit | `src/lib/services/temples/templeAudit.ts` | entrance, exit, boss, boss key, master room (+ optional map, compass) | + optional size check |
 | Room sheet | `src/lib/services/temples/RoomInteractions.ts` (combat case) | cleared means "Nothing left here but the smell", else Fight | quest statuses |
 | Battle from a room | `src/app/Console/BattleField/battle/encounterLoader.ts` | `loadTempleEncounter` uses room beasts and authored rewards, with no quest; `loadQuestEncounter` uses beast + checklist + `questRewards` | a temple room can carry a quest |
-| Outcome | `src/app/Console/BattleField/composables/useBattleOutcome.ts` | approval hold and log only when `ctx.kind === "quest"`; temple wins call `markRoomCleared`; a defeat leaves `LIMP_HOME_HP = 1` | quest-aware; down at 0 |
+| Outcome | `src/app/Console/BattleField/composables/useBattleOutcome.ts` | approval hold and log only when `ctx.kind === "quest"`; temple wins call `markRoomCleared`; a defeat leaves `LIMP_HOME_HP = 1` and goes to the `game-over` splash (`src/views/XpGameOver/XpGameOver.vue`); a temple trap does the same (`roomInteractions/hero.ts` `hurtHero`, `useRoomOutcomes.ts`) | quest-aware; 0 HP admits to the Hospital |
 | Strikes | `src/lib/services/battle/battleService/strikeMath.ts` | `strikeDamage` ≈ 12% max HP × attack/10 × roll, × `strikeFactor` (≤1), × brace; `escapeChanceAgainst` 75% / Thief-Ninja 90% / miniboss 50% / boss 25% + agility, cap 95% | + grudge; escape odds retire |
 | Run | `src/lib/services/battle/BattleService.ts` `handleRun` | a success costs nothing; a failure costs one free strike and keeps the hero in the fight; free fights always escape | parting strike |
 | Clock | `battleService/attackClock.ts` | per-chore minutes = `enemy.attackCooldown` (default 3) × `cooldownScale` (Fire Wand 1.5) + class minutes (Monk +1, Martial Artist +2); clock = remaining chores × minutes; every finished chore restarts it; Ice Wand +10 min, Chronos freezes 15 min (`BattleEffects.ts`) | quest sets the base |
-| Powers | `src/lib/services/abilities/AbilityService.ts` (`useAbility` refuses only on `mp`), `docs/superpowers/specs/2026-10-11-powers-privilege-ledger-design.md` R3 | no HP gate | + `down` refusal |
-| Healing | `src/lib/services/hometown/Lodging.ts` | heal 50 GP, revive 100 GP, hotel 10 GP, free bench 25% once a day | down heroes use the Hospital |
+| Powers | `src/lib/services/abilities/AbilityService.ts` (`useAbility` refuses only on `mp`), `docs/superpowers/specs/2026-10-11-powers-privilege-ledger-design.md` R3 | no HP or debt gate; battle casts never go through `useAbility` | + `grounded` refusal |
+| Healing | `src/lib/services/hometown/Lodging.ts` | heal 50 GP, revive 100 GP (full HP and MP), hotel 10 GP, free bench 25% once a day | admission reuses the revive |
+| Purse and bank | `src/lib/services/gp/wallet.ts` (`GpPurse {wallet, savings, debt, limit}`, `payDownDebt` from the wallet), `GPService.ts`, `stores/user/resources.ts`, `GoldBank/GoldBank.ts` + `ATMModal.vue`, `UserHud/MyGoldPoints` | `debt` exists and can be paid down, but no gameplay ever creates it | + `hospitalBill` |
 | Party | `src/app/Console/MyPortal/MyParty.vue`, quest `assignee[]` | the family is the party; no party record | none |
 | Library | `src/lib/services/core/beastLibrary.ts` (from `tools/art/beast_roster.json`), `librarySuggest.ts` | `room`, `age`, `element`; `suggestBeasts`, `adoptLibraryBeast` (stable ids) | + `theme` |
 | Starter world | `src/lib/services/core/StarterWorld.ts` | 12 open-bounty quests, difficulty 1-3, own reward table | binds to rooms by beast |
@@ -116,7 +117,7 @@ The occurrence key `${questId}@${dayKeyOf(window.start)}` is derived and never s
 ### 5.6 Running away: the parting strike
 `handleRun` always succeeds. `escapeChanceAgainst` and the 75/90/50/25 table retire.
 - **Free fights** (`alwaysEscapes`: random overworld beasts, room-editor test fights) have no parting strike.
-- **Every other fight:** before "Got away safely!", one strike: `strikeDamage(maxHp, attack, braced, roll, braceFactor, strikeFactor, grudge)`. It never takes HP below 0. At 0 the hero leaves down: "You stagger away. You're down."
+- **Every other fight:** before "Got away safely!", one strike: `strikeDamage(maxHp, attack, braced, roll, braceFactor, strikeFactor, grudge)`. It never takes HP below 0. A parting strike that empties HP admits the hero to the Hospital (5.8) on the way out: "You stagger away... and wake up in the Hospital."
 - **Softened** (`braced = true`, so `braceFactor` applies: half for most classes, a quarter for a Warrior's wall) when the hero was already bracing from Defend, or when the class has `runChance` set (Thief and Ninja slip away). The two do not stack.
 - **Dodged entirely** in four cases: the clock is frozen (Chronos); a Thor's Hammer skip is owed (it is used up); the Ninja's `skipFirstStrike` is still owed; or a roll falls under `min(0.5, runChanceBonus)` (trained agility, 1% a point; the 0.5 cap is *tunable*).
 - Leaving a fight that carries a quest adds one grudge mark (5.7), even when the strike was dodged.
@@ -129,14 +130,36 @@ The occurrence key `${questId}@${dayKeyOf(window.start)}` is derived and never s
 - **Shown** as one to three red marks on the enemy card and the room sheet ("It remembers you ran"). The board row gets a small icon.
 - Nothing else changes the marks: no decay and no growth over time.
 
-### 5.8 Down and back up
-- A hero is down when `hp.now ≤ 0`. A defeat now leaves the hero at 0: `LIMP_HOME_HP` becomes `DOWN_HP = 0`. The game-over splash reads "You're down. Finish any quest to get back up, or see the Hospital."
-- While down:
-  - `useAbility`/`castPower` refuses with a new reason, `down`, placed before `mp`: "You're down. Finish a quest to get back up." This applies to real-life privileges. Battle spells are not gated.
-  - Random free encounters skip the hero.
-  - Quest ambushes still come, because the chore is the way back.
-  - Fights stay allowed.
-- **Revive:** when a completion is logged (any source, pending or approved), a down hero goes to `ceil(0.25 × max HP)` (`QUEST_REVIVE_SHARE`, *tunable*). The Hospital's revive (`REVIVE_COST` 100 GP) is the other way back. Reading "the Hospital stays as the other way back" literally, the Hotel and the free bench refuse a down hero.
+### 5.8 The Hospital, the bill and grounding
+**Admission.** Whenever a hero's HP reaches 0 they are admitted at once and never left at 0. This covers a lost fight, a parting strike that empties HP, and a temple trap. Every path calls one service, `admitToHospital(userId, cause)` (new `src/lib/services/hometown/hospitalAdmission.ts`):
+1. **Treatment.** HP and MP are set to full, the same gains as `quoteCare("revive")`. `LIMP_HOME_HP` and the limp-home line retire.
+2. **The bill.** `HOSPITAL_BILL = REVIVE_COST` (100 GP, *tunable*). The pure `chargeHospitalBill(purse, bill)` takes it from the wallet first, then savings, and adds whatever is left to `hospitalBill`.
+   - The bill is **flat; it does not scale with level**. Quest pay comes from difficulty (`gp = d × 10`), not level, so a level-scaled bill would grow while income stays the same. That would be the growth mechanic decision 6 rules out.
+   - Bills **stack**: a second admission adds another 100.
+3. **The moment.** The arena (or the temple) fades on one line, "You were carried to the Hospital." Then the route goes to `hospital-hub` with `?admitted=1`, where the nurse reads the bill: "Treatment: ₲100. ₲40 from your wallet, ₲60 still owed. You're grounded until the bill is paid at the Gold Bank." The `game-over` splash is no longer used by fights or traps.
+4. **Notices.** A hero notification and a Game Master notification, using a new `XpNotificationKind` `"hospital"` modelled on `power-cast` in `AbilityService.tellTheFamily`. A line goes in the `family-chat` room: "Mia was carried to the Hospital. Bill ₲100 (₲60 owed)."
+
+**Hospital debt is its own field.** The purse gets `hospitalBill`. Reusing `debt` would make grounding depend on money that is owed for other reasons. A separate field keeps one meaning: owed > 0 means grounded. `normalizePurse`, `Purse`, `stores/user/resources.ts` and `utils/User/stats.ts` carry it, and `isGrounded(purse) = hospitalBill > 0`.
+
+**Grounded.**
+- `useAbility`/`castPower` refuse with a new reason, `grounded`, checked **first**: "Grounded: pay your hospital bill at the Gold Bank." Battle spells never pass through `useAbility`, so they keep working.
+- Fights, quests, the board, temples and shops all work as usual. Chores are how the gold comes in.
+
+**Paying it off.**
+- The Gold Bank's pay-down button (`GoldBank.ts` `clickPayDebt`, `ATMModal.vue`) pays the hospital bill first, then any other debt, from the wallet as `payDownDebt` does today. Savings come out through the existing Withdraw.
+- `payHospitalBill(purse, amount)` sits beside `payDownDebt` in `wallet.ts`.
+- Paying the bill to 0 lifts the grounding at once. A toast reads "Bill paid. You're free!" and the Game Masters get a "Mia paid the hospital bill" notification.
+
+**What the hero sees.**
+- A **GROUNDED** chip on the HUD (`UserHud/components/XpMainHud.vue`) showing "Bill ₲60". Tapping it goes to the Gold Bank. In temples, where there is no HUD, `XpVitalsBar.vue` shows the same chip.
+- My Powers cards keep their Cast buttons disabled with the grounded reason.
+- The Gold Bank and `MyGoldPoints` show the bill as its own line above debt.
+
+**What a parent sees.**
+- The `"hospital"` notification and the chat line at admission and at payoff.
+- A "Grounded · ₲60 owed" chip on the hero's card in the Game Master's dashboard profile switcher (`XpDashboard/components/XpImpersonateProfile.vue`).
+
+The quest-completion revive and the Hotel and bench refusals from the earlier draft are dropped. Clearing grudges on completion (5.7) stays.
 
 ### 5.9 Quest ambushes at the due interval (`src/lib/services/battle/questAmbush.ts`)
 - When a random encounter springs, `pickQuestAmbush(board, effects, grudges, now)` looks for a quest that is all of these:
@@ -160,6 +183,8 @@ The occurrence key `${questId}@${dayKeyOf(window.start)}` is derived and never s
 | `LibraryBeast` + roster JSON | `theme: TempleTheme` | `'wind'|'earth'|'water'|'fire'|'ice'|'light'|'shadow'|'moon'|'storm'` (the temple's element key; beast `element` also has lightning and neutral, so the two never mix) |
 | `Beast` (`BestiaryDb.ts`) | `theme?: TempleTheme` | copied by `adoptLibraryBeast`; custom beasts may set it later |
 | hero profile (`stores/user.ts`) | `questGrudges?` | 5.7 |
+| `GpPurse` (`gp/wallet.ts`, `stats.gp`) | `hospitalBill?: number` | 5.8; owed > 0 means grounded |
+| `XpNotificationKind` (`notifications/Notifications.ts`) | `"hospital"` | admission and payoff |
 | `pendingAmbush` (`stores/battle.ts`) | `questId?` | 5.9 |
 | `Encounter` (`encounterLoader.ts`) | `quest` and `roomKey` together; `grudge` | a temple room can carry a quest |
 | `BattleService` | `setGrudge(f)`; parting strike when `!alwaysEscapes` | 5.6 |
@@ -173,10 +198,10 @@ The occurrence key `${questId}@${dayKeyOf(window.start)}` is derived and never s
 2. **Seals.** `floors.ts` seals on entry when `lockOnEnter && !isRoomCleared`, replacing `!hasVisited`. A restored beast seals again and the map keeps the room.
 3. **Stepping in.** `useRoomBeast.ts` + `roomActions` show the 5.3 status. A lurking room offers Fight.
 4. **The fight.** `templeBattleRoute` → `loadTempleEncounter` resolves the quest. If there is one, it builds the fight as `loadQuestEncounter` does: beast, checklist as attacks (the quest name when there is none), `questRewards(quest)`, the tier, the clock (5.5) and the grudge (5.7). The encounter carries both `quest` and `roomKey`. A dormant room fights as today.
-5. **Win = complete.** If the quest requires approval, `completeQuest(quest, hero, "battle")` logs a pending claim and pays nothing. Otherwise `commitRewards(rewardsForHero(questRewards))` + `recordBattleCompletion`. **Both** paths call `markRoomCleared` (unseal), clear the grudge and revive a down hero. The room's authored `xp/gp/ap` is ignored when a quest is present.
+5. **Win = complete.** If the quest requires approval, `completeQuest(quest, hero, "battle")` logs a pending claim and pays nothing. Otherwise `commitRewards(rewardsForHero(questRewards))` + `recordBattleCompletion`. **Both** paths call `markRoomCleared` (unseal) and clear the grudge. The room's authored `xp/gp/ap` is ignored when a quest is present.
 6. **Held claims.** The room reads pending and lets the hero through. An approval pays at the quest's own rate (`approveCompletion`). A rejection makes the beast lurk again on the next sync.
-7. **Defeat.** The hero is at 0 HP, down; the splash shows; the room stays sealed (seals reapply on entry, as today).
-8. **Run.** The hero always leaves (5.6): parting strike, plus one grudge mark if the fight carried a quest. A sealed room stays sealed, so the way on is still through the chore.
+7. **Defeat.** `admitToHospital(hero, "battle")`: full HP and MP, the bill, then the carried-to-the-Hospital moment and `hospital-hub`. The temple run is saved, and the room's beast still lurks. The room seals again on the next entry.
+8. **Run.** The hero always leaves (5.6): parting strike, plus one grudge mark if the fight carried a quest. If the strike empties HP, the hero is admitted (5.8). A sealed room stays sealed, so the way on is still through the chore.
 9. **Board ↔ temple.** A claim on the board logs an entry, and the next sync shows the room cleared. A room win logs an entry, and the board shows the quest done. A quest battle from the board clears the room too.
 10. **Restore.** The window rolls over, the board item turns `open`, the sync takes the key out, and the beast is back.
 11. **Blood moons.** `resetTempleProgress` still forgets keys, doors, chests and classic and dormant rooms. Quest rooms ignore the moon: the sync puts back whatever their schedules say. Flee marks survive. `XpBloodMoonModal.vue` copy: "Quest rooms follow their chores; the blood moon brings back beast rooms, chests, keys and doors."
@@ -295,12 +320,12 @@ Template schedule rules:
 4. **Hero progress.** Saved `clearedRooms` keys of rooms that turned into quest rooms are re-derived on the first sync. A beast the hero beat in a dormant room stays beaten until a blood moon, as today.
 5. **Quests without a beast** use the runtime suggestion plus the form prefill. No data is rewritten.
 6. **Quests without `estimatedMinutes`** get the difficulty default.
-7. **Grudges** start empty. A hero sitting at 1 HP from an old defeat is not down.
+7. **Grudges** and hospital bills start empty. Existing `debt` stays plain debt and never grounds anyone. A hero sitting at 1 HP from an old defeat is simply low.
 8. **Docs to update:**
    - `Battle-Field-Contract-v2.md` (handleRun, clock)
    - `Items-And-Classes-Contract.md` and `Stats-Contract.md` (Thief, Ninja and agility now soften or dodge the parting strike)
    - `Temple-Generation-Contract.md` §5 (blood moon)
-   - the Powers ledger spec R3 (`down`)
+   - the Powers ledger spec R3 (`grounded`, checked first)
    - the Thief and Ninja blurbs in `ClassPassives.ts`
 
 ## 13. Test plan
@@ -312,11 +337,14 @@ Unit (jest, through `chemx test`):
 - `BattleServiceStrikeMath.spec`: the grudge multiplies and is clamped to [1, 1.75]; `strikeFactor` behaviour unchanged; parting strike softened by brace or `runChance`; dodge cap 0.5.
 - `BattleService.spec`: run always succeeds; free fights take no strike; frozen clock, Thor's Hammer and Ninja first strike dodge; HP floors at 0; there is no failed-run path.
 - `encounterLoader.spec`: a temple quest room yields quest, roomKey, beast checklist, quest rewards, tier, attackCooldown and grudge; dormant falls back to the template beast; classic unchanged.
-- `BattleOutcomePassives.spec`: a temple quest win logs, unseals, clears the grudge and revives; a held win logs pending, unseals and pays nothing; an escape adds a mark only when a quest is present; defeat leaves 0 HP.
+- `BattleOutcomePassives.spec`: a temple quest win logs, unseals and clears the grudge; a held win logs pending, unseals and pays nothing; an escape adds a mark only when a quest is present; a defeat admits (full HP and MP, bill charged, route `hospital-hub?admitted=1`); a parting strike to 0 admits.
 - `TempleSystemCleared.spec`: sync adds and removes keys; a restored beast reseals on entry; a blood moon leaves quest rooms to the schedule.
-- `BattleGuard.spec`: an overdue quest wins the encounter; 60-minute cooldown; invisibility; a down hero gets quest ambushes but no free ones; `pendingAmbush.questId`.
-- `AbilityService.spec` / `heroAbilityStatus.spec`: `down` refusal and its order. `Lodging` specs: Hotel and bench refuse a down hero.
-- `QuestCompletion.spec`: any logged completion revives a down hero to 25% and clears the grudge (all assignees when shared).
+- `BattleGuard.spec`: an overdue quest wins the encounter; 60-minute cooldown; invisibility; `pendingAmbush.questId`.
+- `hospitalAdmission.spec` (new): `chargeHospitalBill` takes wallet, then savings, then owes the rest; bills stack; flat at every level; `isGrounded`; admission heals HP and MP to full and notifies the hero and the GMs once.
+- `wallet.spec`: `payHospitalBill` from the wallet, capped by wallet and bill; the bank pays the bill before `debt`; plain `debt` never grounds.
+- `AbilityService.spec` / `heroAbilityStatus.spec`: the `grounded` refusal comes first, charges nothing and lifts when the bill reaches 0; battle casts are unaffected.
+- `RoomInteractions.spec`: a trap that empties HP admits instead of going to `game-over`.
+- `QuestCompletion.spec`: a logged completion clears the grudge (all assignees when shared) and does not touch HP.
 - `beastLibrary.spec`: every beast has one theme; counts per theme. `librarySuggest.spec`: theme filter; `adopt` copies the theme.
 - `ShippedTemplesAudit.spec`: all nine temples pass the audit; every combat room has a template whose beast is in the temple's theme; the tier matches the room type; size ≥ 21.
 - `importAllTemples.spec`: rebuilt layouts refresh unedited copies and keep edited ones. `templeAudit.spec`: the size check is optional.
@@ -325,6 +353,7 @@ Unit (jest, through `chemx test`):
 E2E (Cypress 8, 390x844, `cy.seedWorld()`):
 - `tests/e2e/specs/quest-rooms.spec.js`: wake the Shadow temple for the seeded hero; the Dish Goblin room lurks; win → the board shows the quest done and the room is cleared; `cy.clock` to the next day → the beast is back.
 - A second fight: run → HP drops by about one strike and one grudge mark shows on the next fight.
+- A lost fight with ₲40 in the wallet: carried to the Hospital, HP and MP full, GROUNDED chip with ₲60, a Power's Cast refused; earn GP from a quest, pay at the Gold Bank → the chip is gone and the Power casts.
 
 ## 14. Slice plan (board-sized; in order)
 
@@ -339,7 +368,7 @@ E2E (Cypress 8, 390x844, `cy.seedWorld()`):
 | 7 | Quest fights from rooms: encounter, win, hold, clock | opus | `encounterLoader.ts`, `useBattleOutcome.ts`, `battleRewards.ts`, `BattleField.ts`, `QuestCompletionService.ts`, specs |
 | 8 | Run always works: parting strike, Thief/Ninja/agility | sonnet | `BattleService.ts`, `battleService/strikeMath.ts`, `dialogLines.ts`, `useBattleOutcome.ts`, `ClassPassives.ts`, `StatEffects.ts`, contract docs, specs |
 | 9 | Grudge marks | sonnet | new `services/battle/questGrudge.ts`, `strikeMath.ts`, `BattleService.ts`, `stores/user.ts`, `QuestCompletionService.ts`, `useBattleOutcome.ts`, enemy card under `BattleField/components/`, specs |
-| 10 | Down and revive | sonnet | `useBattleOutcome.ts`, `QuestCompletionService.ts`, `AbilityService.ts`, `heroAbilityStatus.ts`, `MyAbilities.ts`, `hometown/Lodging.ts`, game-over copy, specs |
+| 10 | Hospital admission, bill and grounding | sonnet | new `services/hometown/hospitalAdmission.ts`, `gp/wallet.ts`, `gp/GPService.ts`, `stores/user/resources.ts`, `utils/User/stats.ts`, `useBattleOutcome.ts`, `roomInteractions/hero.ts`, `useRoomOutcomes.ts`, `HospitalHub.ts/.vue`, `GoldBank.ts` + `ATMModal.vue`, `MyGoldPoints`, `AbilityService.ts`, `heroAbilityStatus.ts`, `MyAbilities.ts`, `XpMainHud.vue`, `XpVitalsBar.vue`, `XpImpersonateProfile.vue`, `notifications/Notifications.ts`, specs |
 | 11 | Quest ambushes | sonnet | new `services/battle/questAmbush.ts`, `router/_Guards/battle.guard.ts`, `stores/battle.ts`, `BattleGuard.spec` |
 | 12 | Editor: quest room flow and picker | sonnet | `useTempleRoomEditor.ts`, `roomTypeGuide.ts`, `RoomTypeModal.vue`, `XpRoomEditorPage.vue`, new `RoomQuestPicker.vue`, new `RoomQuestConfig.vue`, `grid/roomSymbols.ts`, specs |
 | 13 | Temple Quests tab, Wake quests, audit size check | sonnet | `tabs/XpTempleBeasts.vue`, new `services/temples/wakeTempleQuests.ts`, `templeAudit.ts`, `XpBloodMoonModal.vue`, specs |
@@ -364,6 +393,6 @@ Each slice ends with `chemx verify`.
 3. **Parting strike size (tunable):** one full strike. Thief and Ninja halve it through the brace factor; agility dodges it, capped at 50%. *Recommend as written.*
 4. **Grudge cap (tunable):** 3 marks × 25%, so 1.75× at most. *Recommend as written.*
 5. **Strike clock defaults:** 1→3, 2→5, 3→8, 5→12, 8→20, 13→30, 21→45, 34→60, 55+→90 minutes. Should parents set minutes directly? *Recommend yes: prefilled from the difficulty and editable on the "Why" tab.*
-6. **Down:** revive at 25% on any quest. Should the Hotel and the free bench refuse a down hero, leaving the Hospital as the only paid way back? *Recommend yes.*
+6. **Hospital bill:** a flat ₲100 (`REVIVE_COST`, *tunable*) that stacks per admission and does not scale with level. Keep? Also, can a Game Master forgive a bill from the hero's card (logged in chat)? *Recommend flat, stacking, and yes to forgiving.*
 7. **Tier attack factor:** 1 / 1.2 / 1.5 for monster, miniboss and boss (*tunable*). This keeps bosses scarier now that every run succeeds. Keep it?
 8. **Draft themes** (Fire, Ice, Light, Moon, Storm) and the library gaps in §11: confirm the themes, and approve a batch of about 6 new beasts.
