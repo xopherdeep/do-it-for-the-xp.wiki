@@ -61,16 +61,22 @@ When a hero beats one beast and another of their chores in the room is open, the
 is there the next time they walk in (after a win the hero is not thrown into a second fight on the spot; the
 plan verifies how the return from battle behaves and keeps it that way).
 
-**Other readers:**
+**A sealed room holds one quest.** A `lockOnEnter` room that turns lurking again under a hero who just won is
+sealed again on the way back from the battle (`heroRuns` reseals an uncleared fight room), which would throw them
+into a second fight. So the guard and the van each hold a single quest; lists live only in open rooms.
+
+**Other readers** read a list room by its **headline quest**: its biggest live quest, ties to list order
+(`headlineQuest` in questRooms.ts).
 
 - `isQuestRoom` (questRooms.ts and templeQuestRows.ts): true for a non-empty `questIds` too.
-- `gmResolution` (templeQuestRows.ts, the Game Master's temple quest list): a list room lists each of its live
-  quests as a row of that room.
-- `roomSizeShare` (questRoomPicker.ts, the editor's size meter): a list room counts at its biggest live quest (one
-  fight at a time). `sizedRoomOf` already works from the resolved quest.
-- Temple editor (`roomQuest.ts`): `describeRoomQuest` gains `{ kind: "list"; quests }` and the quest card reads
-  "N quests: name, name..."; `applyQuestPick` replaces the list with the single pick (deletes `questIds`);
-  `releaseQuest` deletes `questIds` too. No list editing UI in this round.
+- `gmResolution` (templeQuestRows.ts, the Game Master's temple quest list): the headline quest. The row's existing
+  `moreQuests` count is the list's other live quests, and the tier mismatch flag is not raised for a room written
+  with `questIds` (a pack types its rooms by layout, not by quest).
+- `roomSizeShare` (questRoomPicker.ts, the editor's size meter) and the tab's size: a list room counts at its
+  headline quest (one fight at a time). `sizedRoomOf` already works from the resolved quest.
+- Temple editor (`roomQuest.ts`): `describeRoomQuest` shows a list room as `picked` with its headline quest;
+  `applyQuestPick` replaces the list with the single pick (deletes `questIds`); `releaseQuest` deletes `questIds`
+  too. No list editing UI in this round.
 
 **A room name.** `RoomContent` gains `name?: string` ("Kitchen", "Twelve's bedroom"). The temple screen shows it
 as a small cream plate in the header (StatusPlz), so a hero knows where in the house they stand. A room without a
@@ -88,7 +94,8 @@ has it and at least one of its quests exists; a room whose quests all went missi
 | Front hall | always | `open-first`, `donation-run`, `light-boxes`*, `pillow-parade`*; `paperwork` when there is no office; the packing station's quests when there is no dining room |
 | Dining room = packing station | dining ticked | `supplies`, `box-labels`, `frames` |
 | Living room | living ticked | `living-dining`, `game-shelf`, daily `tidy` |
-| Kitchen (miniboss) | kitchen ticked | `dishes`, `pantry-fridge`, `mugs`, daily `dishes` |
+| Kitchen (miniboss, sealed) | kitchen ticked | its first quest that exists: `dishes`, else `pantry-fridge`, else `mugs`, else daily `dishes` |
+| Pantry (open, beside the kitchen) | the kitchen has quests left | the kitchen's other quests, in that order |
 | Laundry room | laundry ticked | `laundry` |
 | Bathroom | bathroom >= 1 | `bathrooms`, daily `teeth` |
 | Garage | garage ticked | `garage`, `garage-gear` |
@@ -105,17 +112,19 @@ has it and at least one of its quests exists; a room whose quests all went missi
 
 \* per-hero quests: every hero of the band has one, and all of them go in the list.
 
-- Bedrooms: the grown-ups share the main bedroom; the kids and little ones get `max(1, bedrooms - 1)` rooms when a
-  grown-up plays (`bedrooms` when none does). With fewer rooms than kids, the kids share: they are dealt round robin
-  (in the dialog's hero order) into the rooms there are, and a shared room is named "Kids' room". No bedroom
-  ticked: the bedroom quests go to the front hall.
+- Bedrooms: the grown-ups share the main bedroom ("Dad's bedroom" for one grown-up, "Main bedroom" for more); the
+  kids and little ones get `max(1, bedrooms - 1)` rooms when a grown-up plays (`bedrooms` when none does). With
+  fewer rooms than kids, the kids share: they are dealt round robin (in the dialog's hero order) into the rooms
+  there are, and a shared room is named for its kids ("Max and Pip's room"). No bedroom ticked: the bedroom quests
+  go to the front hall.
 - One bathroom room holds the bathroom quests whatever the count; a second bathroom is the upstairs heal room
   (section 3), never a quest room.
 - A family with no grown-up has no main bedroom; quests a family does not have are skipped (the pack decides who
   gets which quest; the temple only places them).
 - The room's layout type: `miniboss` (sealed) for the key guard, `boss` for the van, `monster` (open) for every
   other quest room. The fight follows each resolved quest's own tier, as today.
-- **The key guard:** the kitchen, else the garage, else the front hall (the rule today).
+- **The key guard** is a sealed room of one quest: the kitchen; else the garage (its first quest, with a "Workbench"
+  open room beside it for the rest); else a "Packing pile" off the front hall holding `open-first`.
 
 ## 3. The house plan
 
@@ -125,7 +134,7 @@ has it and at least one of its quests exists; a room whose quests all went missi
 |---|---|---|---|
 | 1 floor | every room | none | none |
 | 2 floors | porch, hall, living, dining, kitchen, laundry, garage, yard, pets, the bathroom, stairs up | landing (stairs down, save point), upstairs hall, the bedrooms, guest, office, one heal room ("Medicine cabinet" when the home has 2+ bathrooms, else "Linen closet") | none |
-| + basement (storage ticked) | stairs down | as above | landing (stairs up), storage, the small-key door's far side |
+| + basement (storage ticked) | stairs down (the small-key door) | as above | landing (stairs up), storage, a "Forgotten box" chest |
 
 The floor list is `B1, 1F, 2F` (only the ones built), so the entrance is `[index of 1F, row, col]`. Stairs come in
 twins on the same cell of both floors (R8) and carry `targetLevel` and `targetCoords` so the screen never guesses.
@@ -148,7 +157,8 @@ bounding box and must fit 9x9 (R10); the largest home the setup allows must fit,
 Rooms that touch are open to each other (the engine has no inner walls), so a compact plan gets real loops, as a
 house has. Three cells must touch only what they are meant to, and the planner reserves walls around them:
 
-- **The junk drawer** (a chest with the Boss Key) touches only the kitchen (R4).
+- **The junk drawer** (a chest with the Boss Key) touches only the key guard (R4).
+- **The small-key room** (section 3, below) touches only the room whose door it is locked from.
 - **The van** touches only the porch (its one door, locked with the master key, R6) and Last look.
 - **Last look** touches only the van and the Master Room; **the Master Room** touches only Last look (R7).
 
@@ -163,8 +173,8 @@ loads it, takes the last look, and hands over the keys.
 - **One small-key door** on the way into the quiet wing: the basement stairs, else the garage, else the yard.
   Its key is in a chest "Under the couch cushions" next to the living room (else next to the hall). With no quiet
   wing there is no small-key door.
-- **Camp** "Sleeping bags" next to the porch, before the van. **Heal** rooms upstairs as listed. **Save point** on
-  the 2F landing. At most one save room per floor (R10).
+- **Camp** "Sleeping bags" next to the porch, before the van. **Heal** room upstairs as listed. **Save point**: the
+  upstairs hall. At most one save room per floor (R10).
 
 ### The record
 
@@ -191,9 +201,9 @@ summary already asks for a reload, which drops any run still in memory.
 ## 6. Error handling
 
 - Nobody plays, or `load-van` is missing: no temple (null), as today; the pack still loads.
-- A floor that would hold too few rooms (a basement with only storage) is padded with non-fight cells (boxes,
-  a chest) to the 6 rooms R10 asks for; a 2-floor house with nothing upstairs (no bedroom, guest or office) is
-  built as 1 floor.
+- A 2-floor house with nothing upstairs (no bedroom, guest or office) is built as 1 floor. Small floors are not
+  padded: R10's six rooms a floor is not checked by the solver or the audit, and empty filler rooms make a dull
+  house.
 - The planner never throws on a shipped setup; a plan that fails the solver is a bug the test matrix catches.
 
 ## 7. Testing
@@ -208,8 +218,8 @@ summary already asks for a reload, which drops any run still in memory.
   and the van
   seal, the van leads to Last look and then the Master Room, each floor fits 9x9, same answers give the same
   record and the move date does not change it.
-- `tests/e2e/specs/moving-temple.spec.js` updated: build with 2 floors, walk the porch to the hall, see a named
-  room, climb the stairs, find a kid's bedroom with that kid's beast.
+- `tests/e2e/specs/moving-temple.spec.js` updated: build with 2 floors, enter on the porch ("Front porch" in the
+  header), step north into "Front hall". The floor plan itself is proved by the unit matrix, not by a walk.
 - Gate: `chemx verify` (with `--build` for the .vue changes).
 
 ## 8. Files
