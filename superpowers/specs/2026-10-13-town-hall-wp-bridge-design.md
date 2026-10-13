@@ -158,10 +158,16 @@ A new class in `xophz-compass-xp` makes a parent who links from the game a Contr
 - It never changes the role of an existing member, so it cannot demote the owner or anyone else.
 - It does nothing on other sites of the network, even when the plugin is network-active.
 
-**To verify in the local rehearsal (first task of step 2):** whether a signed-in network user who is not yet a member
-of the site can open that site's `authorize-application.php`. If WordPress turns them away, the fallback is already in
-the design: approve on a site they can reach, and the `application_password_did_authenticate` listener adds them to
-doit.forthexp.com on the app's first call (`GET /wp/v2/users/me`).
+**Rehearsal answer (2026-10-13):** on the rehearsal network (WordPress 7.1.3, subdirectory multisite) a signed-in network user
+who is a member of no site (`famparent`) can open `/doit/wp-admin/authorize-application.php`, and the main site's copy of
+the page, and sees the normal Approve screen. Pressing Approve fails on `/doit/` with "Invalid user ID.": the page's script
+posts to `/wp/v2/users/me/application-passwords`, and in a network that controller answers 404 `rest_user_invalid_id` for a
+user who is not a member of the current site (`is_user_member_of_blog`). No application password is created, so
+`wp_create_application_password` never fires and no membership arrives (no password, no Contributor). The earlier fallback
+(approve on a site the parent can reach, then let `application_password_did_authenticate` add them on the first call) does not
+fix this by itself: Approve on the main site was not exercised, but the same check applies there and `famparent` belongs
+to no site, so it is expected to fail the same way. A ruling is needed on how a parent who is not yet a member gets
+their first application password before the linking flow can be rehearsed to the end. The Unlink step was not reached.
 
 ## 5. When things go wrong
 
