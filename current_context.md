@@ -1,7 +1,23 @@
 # Current Context
 
 > **Last Updated**: 2026-10-13  
-> **Focus Area**: Basic Items in Shops (Potions, Ethers, Elixirs)
+> **Focus Area**: ATM Screen Artwork & Retro Terminal Interface
+
+## Session 2026-10-13: ATM Screen Artwork & Retro Terminal Interface
+
+**What was done:**
+- Redesigned ATM screen and modal artwork in [ATMModal.vue](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/MyPortal/HomeTown/GoldBank/components/ATMModal.vue):
+  - Replaced generic white card and floating FontAwesome icon with a retro CRT ATM kiosk enclosure.
+  - Added marquee header banner with glowing green LEDs, status indicator pulse, and Hometown National Bank branding.
+  - Implemented phosphor CRT display with deep green scanlines, curved surface glare, and terminal header ("TERMINAL #402", "ACCOUNT STATEMENT").
+  - Formatted cash and savings readouts in glowing monospace phosphor typography (`"StatusPlz"`) with color-coded status glow (gold wallet, green savings, red hospital debt).
+  - Added lower machine bay featuring tactile screen-side function keys, card reader with green insertion slot, cash dispenser slit, and metallic 12-key numeric pad.
+- Created dedicated retro ATM pixel sprite in [revealSprites.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/components/organisms/RevealPrompt/revealSprites.ts):
+  - Defined `atm` sprite (44x40) with chassis body, glowing green CRT monitor, function keys, card slot, and key bay.
+  - Added `'atm'` to `RevealSpriteName` in [revealPrompt.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/components/organisms/RevealPrompt/revealPrompt.ts).
+  - Updated `atmMenuPrompt` in [bankPrompts.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/lib/services/gp/bankPrompts.ts) to display `sprite: 'atm'` instead of generic coins.
+- Verification & Quality:
+  - Unit tests passed: [XpRevealPrompt.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/tests/unit/XpRevealPrompt.spec.ts) (27 passed), [StarterWorld.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/tests/unit/StarterWorld.spec.ts) (16 passed), [PurchaseService.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/tests/unit/PurchaseService.spec.ts) (42 passed).
 
 ## Session 2026-10-13: Basic Items in Shops (Potions, Ethers, Elixirs)
 
