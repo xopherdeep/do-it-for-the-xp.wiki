@@ -137,7 +137,8 @@ All under `src/components/organisms/HeroModel/` unless noted. New components use
   into a render target, reads pixels, returns `pixelsToDataUrl`. Cache: `Map` keyed by `framing|size|JSON(look)`,
   LRU-trimmed at 200 entries.
 - The tray asks for its tiles in batches (3 per animation frame) so a tab opens at once; a tile without its picture
-  yet shows the option name in StatusPlz. When colours change, the current tab's tiles re-request (debounced 150ms).
+  yet shows the option name in StatusPlz. When colours change, the current tab's tiles re-request; the queue draws the
+  newest requests first, so the tiles you are looking at land before stale ones.
 - No WebGL (`supported` false, or a throw): tiles show the option names (today's behaviour, restyled as tiles), the
   lineup shows nine labelled cards ("Hero 1"…) that still work. Nothing blocks building or saving.
 - Tile looks: `{ ...draft, [key]: option }`, plus `hat: "none"` on the Hair tab. Outfit tiles use `full` framing,
