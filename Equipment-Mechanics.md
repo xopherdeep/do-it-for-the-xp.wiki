@@ -14,8 +14,8 @@ MP is the list price. The hero's class discount (Mage 25%, Sage 50%) and trained
 |------|------|----|--------|-------------|------------|
 | **Lantern** | `flashlight` | 5 | From the start | Shows this temple's map and compass | — |
 | **Bottles** | `flask-potion` | 0 | From the start | **Bottles a spring**: at an unused health or mana spring, keeps it as Spring Water (+10 HP) or Silver Water (+10 MP) in the pack | Opens the potions sheet |
-| **Bombs** | `bomb` | a Bomb | From the start; the Bombs it spends are found in temples and sold in temple shops (20 GP) | Blows open a locked door (never a fight's seal) | `stun`: the beast misses its next strike |
-| **Gaia's Quake** | `wave-sine` | 10 | Earth Temple chest (Gaia's Hammer) | Hidden rooms on this floor appear on the map | — |
+| **Bombs** | `bomb` | a Bomb | From the start; the Bombs it spends are sold only in temple shops (20 GP; crafting comes later) | Blows open a locked door (never a fight's seal, never the boss door) | `stun`: the beast misses its next strike |
+| **Gaia's Quake** | `wave-sine` | 10 | Earth Temple chest (Gaia's Hammer) | Hidden rooms on this floor appear on the map (the temple's map comes first) | — |
 | **Hook Shot** | `expand-alt` | 5 | Water Temple chest (Trident of Tides) | Swings over a pit or void to the room beyond | — |
 | **X's Invisibility** | `hat-wizard` | 15 | Shadow Temple chest (Void Dagger) | Slips out of a free-fight monster room without its fight; a quest room cannot be skipped | `vanish`: run away with no parting strike |
 | **Fire Wand** | `wand-magic fire` | 10 | Fire Temple chest (Flame Shield) | — | `kindle`: chores earn 1.5x the minutes |

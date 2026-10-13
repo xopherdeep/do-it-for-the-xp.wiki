@@ -58,11 +58,13 @@ are in `docs/superpowers/specs/2026-10-13-equipment-rules-design.md` (5) and
 
 The eleventh effect, `heal` (25% of max HP), belongs to Powers only. No item gives a chore back to the board: the
 old Silver Arrow and the Rewind Power's `recall` are retired (a stored `recall` reads as `gust`), and the chore
-checklist has no postpone mode.
+checklist has no postpone mode. A family's Rewind saved before this keeps its old description text until the Game
+Master edits it; its effect is `gust` either way.
 
 **MP comes back.** A chore finished in a fight that holds a quest gives back 10% of max MP (at least 1; `charge`
-doubles it) and, under `moonlight`, heals 5% of max HP. A free fight (a random ambush, Test Fight) gives nothing
-back, because its moves are not real chores. The rule is `src/lib/services/battle/choreGains.ts` (pure); the page
+doubles it) and, under `moonlight`, heals 5% of max HP. That includes a quest ambush (an overdue quest's beast
+springing at a random encounter): it carries its quest. A free fight (a random ambush with no quest behind it, Test
+Fight) gives nothing back, because its moves are not real chores. The rule is `src/lib/services/battle/choreGains.ts` (pure); the page
 applies it as each chore completes.
 
 `useBattleItem(item, ctx)` is pure apart from the store and the service: it returns `{ ok, line, sound }` like
