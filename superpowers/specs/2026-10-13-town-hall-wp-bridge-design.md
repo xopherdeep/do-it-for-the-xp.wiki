@@ -168,8 +168,14 @@ user who is not a member of the current site (`is_user_member_of_blog`). No appl
 `wp_create_application_password` never fires and no membership arrives (no password, no Contributor). The earlier fallback
 (approve on a site the parent can reach, then let `application_password_did_authenticate` add them on the first call) does not
 fix this by itself: Approve on the main site was not exercised, but the same check applies there and `famparent` belongs
-to no site, so it is expected to fail the same way. A ruling is needed on how a parent who is not yet a member gets
-their first application password before the linking flow can be rehearsed to the end. The Unlink step was not reached.
+to no site, so it is expected to fail the same way.
+Second run, with the plugin's `admin_init` listener (xophz-compass-xp d06ad40, which adds the parent as a Contributor when they
+open `authorize-application.php` with the game's app id): `famparent` was a Contributor on `/doit/` as soon as the Approve screen
+was open, before pressing Approve; Approve then succeeded, WordPress sent the browser back to the Town Hall with a clean address
+bar (no `password`), and the clerk said "Welcome, famparent! Your family is registered at the Town Hall." The site then held one
+application password for the game's app id, named "Do It For The XP – Chrome on Linux". Unlink this device made the clerk say
+"This device no longer posts for your family." (no "remove it from your profile" line) and left `famparent` with 0 application
+passwords: the site forgot the connection. The Contributor seat stays after Unlink.
 
 ## 5. When things go wrong
 
