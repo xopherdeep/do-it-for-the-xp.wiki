@@ -39,6 +39,12 @@ Previously postponed or snoozed tasks that reappear:
 - Snoozed notifications
 - Follow-ups from previous tasks
 
+### Thief Encounters (The Thief Beast)
+A surprise encounter with the Thief Beast (`beast-thief`). For players that do not want to do chores or fight, this beast ambushes the hero, steals resources, and escapes on its own:
+- **GP Theft**: Steals between 10% and 25% of the hero's wallet (minimum 5 GP, capped at 50 GP). When the hero has 0 GP, no money is stolen.
+- **Item Theft**: 40% chance to swipe an available Potion, Ether, or Elixir from the backpack.
+- **Automatic Flee**: Delivers hit feedback, announces the loss in dialogue, and fades away into the shadows without requiring chore completion.
+
 ## Battle Flow for Random Encounters
 
 ```mermaid

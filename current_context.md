@@ -1,7 +1,105 @@
 # Current Context
 
 > **Last Updated**: 2026-10-13  
-> **Focus Area**: Battle Timer Bar Pulsation & Dynamic Acceleration
+> **Focus Area**: Random Thief Encounter (The Thief Beast)
+
+## Session 2026-10-13: Random Thief Encounter (The Thief Beast)
+
+**What was done:**
+- Created dedicated thief encounter domain logic in [thiefEncounter.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/lib/services/battle/thiefEncounter.ts):
+  - Constants: `THIEF_BEAST_ID = "beast-thief"`, `THIEF_ENCOUNTER_RATE = 0.20`, `THIEF_POTION_STEAL_RATE = 0.40`.
+  - Thief enemy factory `createThiefEnemy()` configured with no tasks, standard beast stats, avatar 189, raccoon emoji.
+  - Identification helper `isPotionOrEther()` recognizing potion, ether, elixir, and registered potion catalog items.
+  - Safe theft calculation `calculateStolenGp()` stealing 10% to 25% of wallet GP (min 5, max 50 GP), safely bounded by available wallet.
+  - Orchestrator `stealFromHero()` deducting GP and optionally consuming one potion or ether from inventory.
+- Integrated Thief encounter into battle routing and guard systems:
+  - Extended `BattleContext` and `PendingAmbush` with `encounter?: string` in [battleContext.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/BattleField/battle/battleContext.ts) and [battle.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/lib/store/stores/battle.ts).
+  - Updated [battle.guard.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/router/_Guards/battle.guard.ts) with `isThiefRoll()` triggering random thief encounters (query `?encounter=thief`), preserving parameters across background alerts and return callbacks.
+- Integrated Thief encounter into battle pipeline and stage presentation:
+  - Updated [encounterLoader.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/BattleField/battle/encounterLoader.ts) to detect `encounter === "thief"` or `beastIds.includes("beast-thief")` and return a thief encounter (`thief: true`).
+  - Updated [BattleEnemyStage.vue](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/BattleField/components/BattleEnemyStage.vue) to hide the chores panel for thief enemies (`v-if="enemy && !enemy.isThief"`), preventing "0 tasks left" displays.
+  - Implemented `startThiefEncounter()` in [BattleField.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/BattleField/BattleField.ts) displaying surprise leap dialogue, applying hit feedback and sound on stolen loot, reporting GP and potion losses or empty pockets, and executing fadeout escape automatically.
+- Documentation:
+  - Updated [Random Encounters.md](file:///home/xopher/www/x/do-it-for-the-xp/docs/App/My-Portal/The-Dungeon/Battle-Types/Random%20Encounters.md) with details on the Thief Beast encounter and theft rates.
+- Verification & Quality:
+  - Added unit test suite [ThiefEncounter.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/tests/unit/ThiefEncounter.spec.ts) covering theft calculation, item detection, userStore integration, and edge cases (12/12 passing).
+  - Updated [encounterLoader.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/tests/unit/encounterLoader.spec.ts) (34/34 passing).
+
+## Session 2026-10-13: Dungeon Room 3D Voxel Models & Chest FAB Retirement
+
+**What was done:**
+- Retired the placeholder center room FAB (`ion-fab id="room-action"`) in [TempleGrounds.vue](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/TempleGrounds/TempleGrounds.vue).
+- Implemented modular 3D voxel room model organism [XpDungeonRoomModel.vue](file:///home/xopher/www/x/do-it-for-the-xp/src/components/organisms/DungeonRoomModel/XpDungeonRoomModel.vue):
+  - Interactive 3D WebGL landmark canvas with Three.js renderer integration via [useDungeonRoomScene.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/components/organisms/DungeonRoomModel/useDungeonRoomScene.ts).
+  - Drag-to-rotate interactivity for 3D exploration.
+  - Chest lure animation (`@keyframes chest-bob`), golden treasure aura (`drop-shadow`), and hover elevation.
+  - Earthbound-style title badges with action cues via `<xp-landmark-badge>` (e.g. "Treasure Chest", "Tap to open!").
+  - Accessible keyboard control (`role="button"`, `tabindex="0"`, Enter/Space) and SFX triggers.
+- Built comprehensive 3D voxel geometries in [dungeonRoomShapes.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/components/organisms/DungeonRoomModel/voxel/dungeonRoomShapes.ts):
+  - Unopened treasure chest with iron brackets, curved lid, golden ribs, lock plate, and scattered coins.
+  - Open empty chest with tilted lid and hollow interior.
+  - Boss/Master chest variant with crimson body, gilded dragon trim, and inset ruby.
+  - Custom voxel models for all dungeon room types: Key, Healing Spring, Mana Spring, Campfire, Puzzle Stela, Teleport Circle, Merchant Stall, Save Monument, Pegasus Egg Altar, Secret Alcove, Stairs Up/Down, Temple Entrance, Exit Gate, Spike Trap, Dark Chasm, Dusty Chamber, and Cleared Victory Trophy.
+- Updated [TempleGrounds.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/TempleGrounds/TempleGrounds.ts) and [_TempleGrounds.scss](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/TempleGrounds/_TempleGrounds.scss) to center the room voxel model and support cleared room markers.
+- Verification & Quality:
+  - Unit tests added: [dungeonRoomVoxel.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/components/organisms/DungeonRoomModel/__tests__/dungeonRoomVoxel.spec.ts) (25 passed, 25 total).
+  - TypeScript type check clean (0 errors).
+  - Chemical X lint/check clean (0 violations).
+
+## Session 2026-10-13: Battle Tackle Menu Font and Icon Scaling
+
+**What was done:**
+- Scaled up attack typography and icons in [XpBattleTaskMenu.vue](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/BattleField/components/XpBattleTaskMenu.vue):
+  - Chore attack item text (`.battle-task-item`): raised font size from `1.25rem` to `1.5rem` with `line-height: 1.25` for improved mobile readability.
+  - Claw attack icons (`.task-icon`): enlarged from `1.3rem` / `width: 1.6rem` to `1.5rem` / `width: 1.8rem`.
+  - Sheet title and subtitle: raised title from `1.4rem` to `1.55rem` (icon `1.35rem`) and subtitle from `0.95rem` to `1.05rem`.
+  - Confirmation question and action buttons: increased `.confirm-question` to `1.15rem` and `.rpg-button` to `1.35rem`.
+- Verification & Quality:
+  - Unit tests: [XpBattleTaskMenu.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/BattleField/__tests__/XpBattleTaskMenu.spec.ts) (18 passed, 18 total).
+
+## Session 2026-10-13: Combat Escape Bribe System & Wealth/Grudge Scaling
+
+**What was done:**
+- Implemented GP bribery mechanic for fleeing combat:
+  - Added pure calculation helpers in [bribeMath.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/lib/services/battle/battleService/bribeMath.ts):
+    - Base bribe: `Math.max(5, Math.round(attack * 1.5))` scaled by beast attack.
+    - Wealth surcharge: 5% of total wealth (`wallet + savings`).
+    - Grudge scaling: 50% increase per grudge mark (`1 + marks * 0.5`).
+    - Low bribe tier: 50% discount (`Math.floor(fullCost * 0.5)`).
+  - Extended escape types in [types.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/lib/services/battle/battleService/types.ts):
+    - Added `bribed`, `bribeTier`, and `bribeCost` to `EscapeReport`.
+    - Added `"bribe-full"` and `"bribe-low"` to `BattleAction`.
+  - Added Earthbound-style flavor dialog lines in [dialogLines.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/lib/services/battle/battleService/dialogLines.ts).
+  - Updated engine in [BattleService.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/lib/services/battle/BattleService.ts):
+    - Added `getBribeQuotes` and `handleBribe`.
+    - Handled wallet GP deduction via `userStore.updateUserGP`.
+  - Updated battle outcome logic in [useBattleOutcome.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/BattleField/composables/useBattleOutcome.ts):
+    - Skipped grudge mark penalties when hero escapes with a full bribe.
+  - Updated UI radial menu and action triggers:
+    - [BattleField.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/BattleField/BattleField.ts): Added bribe menu actions to run confirmation cluster, wired reactive GP tracking.
+    - [XpBattleRadialMenu.vue](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/BattleField/components/XpBattleRadialMenu.vue): Added gold full bribe and secondary low bribe buttons.
+- Verification & Quality:
+  - Unit tests added: [BattleBribe.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/tests/unit/BattleBribe.spec.ts) (10 passed).
+  - Test suites updated: [BattleOutcomeDefeat.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/tests/unit/BattleOutcomeDefeat.spec.ts), [XpBattleRadialMenu.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/BattleField/__tests__/XpBattleRadialMenu.spec.ts), [BattleField.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/BattleField/__tests__/BattleField.spec.ts).
+
+## Session 2026-10-13: Lego Monster Task, Portrait Asset, and Starter World Seeding
+
+**What was done:**
+- Added Lego Monster beast portrait asset:
+  - Generated and keyed out 480x480 RGBA WebP sprite saved at [294.webp](file:///home/xopher/www/x/do-it-for-the-xp/src/assets/images/beasts/294.webp).
+  - Bumped `TOTAL_BEAST_AVATARS` to 294 in [BestiaryService.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/lib/services/battle/BestiaryService.ts).
+  - Bumped `nAvatars` to 294 in [AvatarSelect.vue](file:///home/xopher/www/x/do-it-for-the-xp/src/components/molecules/AvatarSelect/AvatarSelect.vue).
+  - Added `lego-monster: 294` mapping in [beast_numbers.json](file:///home/xopher/www/x/do-it-for-the-xp/tools/art/beast_numbers.json).
+- Seeded Lego Monster beast and quest in [StarterWorld.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/lib/services/core/StarterWorld.ts):
+  - Defined `STARTER_LEGO_BEAST` with id `beast-lego-monster`, 4-step chore checklist, earth element, avatar 294, and battle backgrounds.
+  - Included `STARTER_LEGO_BEAST` in `STARTER_BEASTS`.
+  - Added quest seed `quest-lego` ("Dismantle the Lego Monster") under `cat-chamber` ("The Hero's Chamber") scheduled daily in the evening.
+- Added vocabulary support:
+  - Added `lego` and `legos` synonyms to [librarySuggest.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/lib/services/bestiary/librarySuggest.ts).
+- Verification & Quality:
+  - Unit tests updated and passing: [StarterWorld.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/tests/unit/StarterWorld.spec.ts), [beastLibrary.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/tests/unit/beastLibrary.spec.ts), [BestiaryService.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/tests/unit/BestiaryService.spec.ts), [librarySuggest.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/tests/unit/librarySuggest.spec.ts).
+  - TypeScript type check clean (`npm run typecheck`, 0 errors).
+
 
 ## Session 2026-10-13: Battle Timer Bar Pulsation & Dynamic Acceleration
 

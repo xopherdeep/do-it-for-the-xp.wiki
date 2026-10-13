@@ -63,7 +63,7 @@ These items are critical for long-term stability and developer experience.
     - [ ] **Game Master Pages**: Convert to `XpRpgPage` pattern (via `XpPage`).
     - [ ] **Tab Pages**: Standardize `XpTabPage` usage in dashboards.
     - [x] **Portal**: Refactor My Portal to proper `XpPortalPage` shell. ✅
-    - [ ] **Dungeon/Temple Grounds**: Formalize `XpDungeonCrawlerPage or XpTempleGroundsPage`.
+    - [x] **Dungeon/Temple Grounds**: Retired placeholder room action FAB in favor of interactive 3D voxel models (treasure chest, keys, springs, camps, gates, portals). ✅
 - [x] **Profile Persistence**: Current user profile now persists to localStorage across page reloads
 - [ ] **Unit Testing**: Increase coverage for core logic (Battle System, GP calculations).
 - [ ] **E2E Testing**: Expand Cypress tests for critical flows (Login → Task Completion → Reward).

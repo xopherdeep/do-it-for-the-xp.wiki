@@ -108,10 +108,17 @@ During the player's turn, they can choose from:
   - Time extensions
   - Special abilities
 
-#### 3. Run Away
-- Player can choose to flee the battle
-- Running comes with a penalty (HP loss)
-- Task remains incomplete and beast will be encountered again later
+#### 3. Run Away and Bribe System
+- When running away, players can choose between standard fleeing and GP bribery:
+  - **Standard Run (0 GP)**: Takes full parting strike damage (HP loss) and incurs a Grudge Mark on the quest beast.
+  - **Full Bribe**: Hero pays the full formula price:
+    - Base cost: Scaled by beast attack power `Math.max(5, Math.round(attack * 1.5))`.
+    - Wealth surcharge: 5% of total wealth (`wallet + savings`).
+    - Grudge surcharge: Increases by 50% per grudge mark on the beast (`1 + marks * 0.5`).
+    - Trade-off: Safely escapes with zero parting strike damage and incurs NO grudge mark.
+  - **Cheap / Low Bribe**: Hero pays a 50% discounted price:
+    - Trade-off: Safely avoids parting strike damage, but incurs a Grudge Mark for shortchanging the beast.
+- Escaping leaves tasks incomplete to face another day.
 
 ### Rewards System
 - Defeating beasts (completing task lists) gives rewards:
