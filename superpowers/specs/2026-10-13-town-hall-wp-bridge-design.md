@@ -80,9 +80,10 @@ The Town Hall always talks to doit.forthexp.com. The site is a build setting, `V
 `https://doit.forthexp.com`). Development builds also read an override from `localStorage` key `xp:townHallSite`, so
 the local rehearsal can point the shared dev server at it without restarting it.
 
-**When WordPress itself serves the app** and its `wpApiSettings.root` is the Town Hall site's REST root, the app uses
-that visitor's login (cookie and `X-WP-Nonce`, as `api.class.ts` does today). There is no link step and no stored
-password; "Family registration" shows "Signed in through the website".
+**When WordPress itself serves the app** and its `wpApiSettings.root` is the Town Hall site's REST root, the app reads
+and posts with that visitor's login (cookie and `X-WP-Nonce`, as `api.class.ts` does today) whenever the device has
+no link. Family registration stays available there, with a line saying they are signed in through the website: the
+website login alone does not make a parent a Contributor, and linking does. A device with a link always uses the link.
 
 **Everywhere else** (app.forthexp.com, `ionic serve`, the phone apps), the Game Master links once per device:
 
