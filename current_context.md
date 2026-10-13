@@ -1,7 +1,119 @@
 # Current Context
 
 > **Last Updated**: 2026-10-13  
-> **Focus Area**: ATM Screen Artwork & Retro Terminal Interface
+> **Focus Area**: Battle Timer Bar Pulsation & Dynamic Acceleration
+
+## Session 2026-10-13: Battle Timer Bar Pulsation & Dynamic Acceleration
+
+**What was done:**
+- Implemented accelerating pulsation animation for the battle attack timer bar in [BattleEnemyStage.vue](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/BattleField/components/BattleEnemyStage.vue):
+  - Added dynamic `--pulse-duration` calculation scaling smoothly from a steady 1.6s rhythm at full clock (100%) down to an urgent 0.3s heartbeat at zero or critical state.
+  - Bound `--pulse-duration` CSS variable to `.attack-timer` container for seamless child inheritance.
+  - Added continuous pulsating glow to `.attack-timer-fill` and synchronized outer border glow to `.attack-timer-bar`.
+  - Updated `@keyframes timer-pulse` and added `@keyframes timer-bar-pulse` with rhythmic brightness and glow intensity.
+  - Ensured reduced motion preferences cleanly disable animations across the timer bar, fill, and labels.
+- Verification & Quality:
+  - Unit tests updated and passing: [BattleEnemyStage.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/BattleField/__tests__/BattleEnemyStage.spec.ts) (58 passed).
+  - Existing suite passing: [BattleField.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/BattleField/__tests__/BattleField.spec.ts) (17 passed).
+
+## Session 2026-10-13: ATM Interface Visibility & Sprite Animation Removal
+
+**What was done:**
+- Removed sprite animation from ATM prompts in [bankPrompts.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/lib/services/gp/bankPrompts.ts):
+  - Removed `sprite: 'atm'` from `atmMenuPrompt` to prevent the sunburst rays and pixel sprite from covering the retro CRT ATM display.
+  - Updated `amountAsk` to omit sprite animations and apply `'atm'` accent when invoked with `'ATM'` as the speaker.
+- Updated ATM errand caller in [ATMModal.vue](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/MyPortal/HomeTown/GoldBank/components/ATMModal.vue):
+  - Set speaker explicitly to `'ATM'` in `amountAsk` calls so amount stepper dialogs do not show spinning coin rays over the kiosk.
+- Styled subtle backdrop for ATM prompts in [XpRevealPrompt.vue](file:///home/xopher/www/x/do-it-for-the-xp/src/components/organisms/RevealPrompt/XpRevealPrompt.vue):
+  - Bound `accent-${options.accent}` to prompt root.
+  - Added `.rp.accent-atm .rp__backdrop` with `rgba(10, 2, 10, 0.25)` to keep the CRT scanlines and account statements fully readable.
+- Verification & Quality:
+  - Unit tests updated and passing: [BankPrompts.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/tests/unit/BankPrompts.spec.ts) (16 passed).
+  - Existing suite passing: [XpRevealPrompt.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/tests/unit/XpRevealPrompt.spec.ts) (27 passed).
+  - TypeScript type check clean (`npm run typecheck`, 0 errors).
+
+## Session 2026-10-13: Hotels in Every World (Thematic Lodging, World Routing, Draggable Landmarks)
+
+**What was done:**
+- Implemented `hotelRegistry.ts` ([hotelRegistry.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/lib/engine/core/hotelRegistry.ts)):
+  - Defined `HotelMetadata` interface and registered thematic lodgings across all 10 worlds:
+    - Hometown: Grand Hotel (Hotel Concierge)
+    - Plains: Windward Inn (Innkeeper Zephyr)
+    - Islands: Coral Cove Resort (Concierge Marina)
+    - Forest: Canopy Lodge (Lodge Keeper Bramble)
+    - Mountains: Highland Peak Inn (Host Boulder)
+    - Desert: Mirage Oasis Hotel (Hostess Dunestar)
+    - Swamps: Foggy Bayou Inn (Night Porter Moss)
+    - Ice: Frostpeak Lodge (Lodge Host Ymir)
+    - Clouds: Stratus Palace Hotel (Steward Nimbus)
+    - Moon: Lunar Orbital Suites (Steward Astra)
+  - Exported `getHotelByWorld`, `getHotelMetadata`, and `getAllHotels`.
+  - Added `hotelId` to `WorldMetadata` and all entries in [worldRegistry.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/lib/engine/core/worldRegistry.ts).
+- Parameterized hotel routing and parent resolution:
+  - Updated hotel route in [hometown.routes.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/router/Console/hometown.routes.ts) to `/hotel/:userId?/:world?`.
+  - Updated `parentOf.ts` ([parentOf.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/router/parentOf.ts)): regional hotel routes now resolve their parent back to the origin regional world, ensuring Back and "Leave Hotel" return players directly to where they entered.
+- Updated [XpBuildingModel.vue](file:///home/xopher/www/x/do-it-for-the-xp/src/components/organisms/BuildingModel/XpBuildingModel.vue):
+  - Added `isHotel` detection supporting both `hotel` and `*-hotel` identifiers.
+  - Automatically builds 3D hotel voxel model for all hotels.
+  - Resolves badge title from `getHotelByWorld(activeWorld)` and badge sublabel to `"Pay to rest"`.
+  - Routes to `/hotel/:userId/:world` passing the active world parameter.
+- Refactored [HotelHub.vue](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/MyPortal/HomeTown/HotelHub/HotelHub.vue) and [HotelHub.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/MyPortal/HomeTown/HotelHub/HotelHub.ts):
+  - Dynamic hotel title bound to `hotelTitle`.
+  - Cleaned up obsolete WordPress item grid and legacy test alert configuration.
+  - Dynamic clerk speaker name and hotel greeting with `{hotel}` support in [npc.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/lib/services/copy/catalog/npc.ts) and [hometownPrompts.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/lib/services/hometown/hometownPrompts.ts).
+  - Preserved full night rest cycle: GP deduction, full HP and MP restoration, `restoreAll` audio, and receipt notice.
+- Mounted draggable hotel landmarks across all 9 regional world views:
+  - [WorldPlains.vue](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/WorldMap/WorldPlains/WorldPlains.vue) (x: 48, y: 26)
+  - [WorldForest.vue](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/WorldMap/WorldForest/WorldForest.vue) (x: 46, y: 28)
+  - [WorldIslands.vue](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/WorldMap/WorldIslands/WorldIslands.vue) (x: 68, y: 38)
+  - [WorldSwamps.vue](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/WorldMap/WorldSwamps/WorldSwamps.vue) (x: 68, y: 36)
+  - [WorldMountains.vue](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/WorldMap/WorldMountains/WorldMountains.vue) (x: 28, y: 38)
+  - [WorldDesert.vue](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/WorldMap/WorldDesert/WorldDesert.vue) (x: 28, y: 38)
+  - [WorldClouds.vue](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/WorldMap/WorldClouds/WorldClouds.vue) (x: 68, y: 32)
+  - [WorldIce.vue](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/WorldMap/WorldIce/WorldIce.vue) (x: 24, y: 38)
+  - [WorldMoon.vue](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/WorldMap/WorldMoon/WorldMoon.vue) (x: 28, y: 34)
+- Verification & Quality:
+  - Unit tests: [HotelRegistry.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/tests/unit/HotelRegistry.spec.ts) (8 passed), [Lodging.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/tests/unit/Lodging.spec.ts) (21 passed), [HometownPrompts.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/tests/unit/HometownPrompts.spec.ts) (27 passed), [parentOf.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/tests/unit/parentOf.spec.ts) (31 passed), [DraggableSpot.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/tests/unit/DraggableSpot.spec.ts) (16 passed), [PegasusWorldModel.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/tests/unit/PegasusWorldModel.spec.ts) (9 passed).
+  - TypeScript type check passed cleanly (`npm run typecheck`, 0 errors).
+
+## Session 2026-10-13: Procedural Floor Tiles for The Old House and Custom Temples
+
+**What was done:**
+- Created [TempleFloor.vue](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/TempleGrounds/TempleFloor.vue) providing procedural CSS floor tiles for rooms without pre-rendered WebP background art:
+  - House theme varieties for The Old House:
+    - Hardwood timber planks (`temple-floor--wood`) for living room, front hall, bedrooms, dining room, and office.
+    - Checkered ceramic tile floor (`temple-floor--tile`) with grout for kitchen, pantry, and bathrooms.
+    - Weathered outdoor wood decking (`temple-floor--deck`) for front porch, back deck, and yard.
+    - Concrete/slate stone slabs (`temple-floor--slab`) for garage, basement, and storage.
+  - Elemental dungeon flagstone pavers (`temple-floor--dungeon`) for custom and generated temples colored by element (fire, ice, water, earth, light, shadow, moon, storm, wind).
+  - Perimeter vignette and radial torch lighting (`temple-floor__shade`) creating depth where walls meet floors.
+  - Thematic room emblems: boss mystic circle, entrance welcome mat, and sanctuary glowing circles.
+- Wired [TempleGrounds.vue](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/TempleGrounds/TempleGrounds.vue) and [TempleGrounds.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/TempleGrounds/TempleGrounds.ts):
+  - Renders `<temple-floor>` on walkable rooms when no pre-rendered image asset exists.
+  - Updated walls for The Old House to use warm cedar/brass styling (`&--home` in [TempleWalls.vue](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/TempleGrounds/TempleWalls.vue)).
+- Enhanced custom and moving temple element/metadata resolution:
+  - Updated `metadataForAsync` in [templeRegistry.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/lib/engine/temples/templeRegistry.ts) to query TempleDb for non-shipped temples.
+  - Updated `templeElementFor` in [RoomBeast.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/lib/services/temples/RoomBeast.ts) to respect record elements for custom temples and The Old House.
+  - Guarded `getBgImage` in [useTempleLayout.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/TempleGrounds/templeGrounds/useTempleLayout.ts) against missing temple asset folders.
+- Verification & Quality:
+  - Unit tests created: [TempleFloor.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/tests/unit/TempleFloor.spec.ts) (8 passed).
+  - Existing suite passed: [RoomBeast.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/tests/unit/RoomBeast.spec.ts) (29 passed), [movingTempleReset.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/tests/unit/movingTempleReset.spec.ts), [templeAudit.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/tests/unit/templeAudit.spec.ts) (57 passed).
+
+## Session 2026-10-13: Switch Profile Empty Notice Redesign & Responsive Menu Alignment
+
+**What was done:**
+- Redesigned empty profile notice in [SwitchProfile.vue](file:///home/xopher/www/x/do-it-for-the-xp/src/app/SideMenu/SwitchProfile/SwitchProfile.vue):
+  - Replaced naked low-contrast floating text (`empty-state`) with authentic Earthbound CRT window (`eb-window empty-window`).
+  - Added signature multi-layer retro pixel borders, solid `#280828` backdrop blocking the animated checkerboard background, and dual-layer header ("CHOOSE A PROFILE", "FILE SELECT").
+  - Added framed duotone hero icon (`fad fa-users-slash`), bold retro title ("No Adventurers Yet!"), and crisp high-contrast description in `"StatusPlz"` monospace.
+  - Mounted interactive "Start New Game" file slot CTA directly inside the window body (`eb-file-slot eb-new-slot`), providing an immediate creation pathway on both desktop and mobile.
+  - Wrapped populated profile views in `<template v-else>`: eliminates layout duplication on desktop where the empty text previously sat above the separate desktop card.
+  - Conditioned view-toggle left FAB on `users.length > 0` to keep mobile chrome clean when no profiles exist.
+- Menu Architecture Clarification:
+  - Documented dual-menu responsive divergence: navigation sidebar (`SideMenu.vue`) auto-collapses off-canvas via `ion-split-pane` behind top-left hamburger on mobile, while profile list card (`SwitchProfile.vue`) was previously isolated behind Tailwind `hidden md:block`.
+- Verification & Quality:
+  - TypeScript typecheck passed cleanly (`npm run typecheck`, 0 errors).
+  - Unit tests passed: [familyPrompts.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/tests/unit/familyPrompts.spec.ts) (29 passed).
 
 ## Session 2026-10-13: ATM Screen Artwork & Retro Terminal Interface
 

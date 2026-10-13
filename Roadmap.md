@@ -195,6 +195,7 @@ ComponentName/
     - ✅ **Temple Navigation**: Implemented state-based smooth scrolling, formalized `/splash` default routing, and tiered background strategy (parent-hosted vs child-transparent).
     - ✅ **Setup Slideshow Polish**: Transformed the onboarding flow with premium glassmorphic UI, dynamic `bg-slide` color variations per system, and `vue3-autocounter` stat reveal animations.
     - ✅ **Quest Type Refactor**: Replaced standard radio groups in `XpConfigAchievement` with iconic, dialpad-grid selection modals. Implemented generic `XpTypeSelectorModal` for streamlined Quest and Party type definition.
+    - [x] **Battle Timer Bar Pulsation**: Accelerating heartbeat pulsation and border glow across the attack timer bar that speeds up as time counts down. ✅
     - [ ] Add "Boss Battles" for major milestones (pending)
     - [ ] Visual polish for battle animations (ongoing)
 
@@ -206,6 +207,7 @@ ComponentName/
 
 - [/] **Hometown Expansion**:
     - [x] **Shops Basic Consumable Stock**: Stock basic items (Health Potion, Mana Potion, Ether, Elixir) across shops with immediate backpack delivery. ✅
+    - [x] **Hotels in Every World**: Mounted 3D voxel hotel landmarks across all 9 regional worlds backed by `hotelRegistry`, world-parameterized routing, and origin-world parent resolution. ✅
     - **Bank**: Implement interest/investment mechanics for GP.
     - **Hospital**: Add "Wellness" checks and HP recovery mechanics.
 - [/] **Temple Creator**: Finish the `XpTempleCreator` to allow GMs to build custom training regimens.
