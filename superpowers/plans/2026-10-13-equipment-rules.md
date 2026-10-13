@@ -470,7 +470,7 @@ commit_paths "feat(temples): Ice Wand freezes traps, Gaia shows hidden rooms, mo
   - `powerBoardEffectBlocked(effect, ctx): Promise<string | null>`; `applyPowerBoardEffect(effect, ctx): Promise<{ ok: boolean; line: string; sound: string }>` (it re-checks and changes nothing on a refusal; it never touches MP)
   - `EXTRA_TIME_MS = 24h`, `QUIET_DAY_MS = 24h`, `TRUSTED_HOUR_MS = 1h`
   - `lanternOverdue(userId: string, now?: Date): Promise<{ ok: true; line: string; sound: string; quests: QuestBoardItem[] }>` (ItemEffects.ts; today's Lantern lines)
-  - `useQuestPicker(userId: string): { openQuests(): Promise<QuestBoardItem[]>; pickQuest(choices: QuestBoardItem[], header: string): Promise<string | null> }` (the action sheet moved from MyPortal.ts unchanged)
+  - `useQuestPicker(userId: string): { openQuests(): Promise<QuestBoardItem[]>; selectQuest(choices: QuestBoardItem[], header: string): Promise<string | null> }` (the action sheet moved from MyPortal.ts unchanged)
   - Kept in `ItemEffects.ts`: `hasNoEncounters` and the lock helpers. Removed: `EFFECTS`, `BoardEffect*`, `applyBoardEffect`, `boardEffectOf`, `CHRONOS_PAUSE_MS`, `INVISIBILITY_MS`, `ICE_WAND_MS`, plus `cooldownLeft` / `cooldownLabel` unless `chemx q refs` finds a caller
 
 Lines: snooze `"{title}: snoozed to tomorrow."`; extra-time `"{title}: now due {h:mma or EEE h:mma}."`; quiet-day `"Unseen by beasts until {when}."`; trusted-hour `"For 1 hour your claims need no approval."`. Refusals: `"Pick a quest first."`, `"That quest is not on your board."`, `"{title} is not open today."`, `"{title} is already snoozed."`, `"{title} already has extra time."` (an `extendedUntil` that has not passed), `"The Game Master has not allowed a trusted hour."`.
