@@ -163,15 +163,16 @@ The quest-completion revive and the Hotel and bench refusals from the earlier dr
 
 ### 5.9 Quest ambushes at the due interval (`src/lib/services/battle/questAmbush.ts`)
 - When a random encounter springs, `pickQuestAmbush(board, effects, grudges, now)` looks for a quest that is all of these:
-  - open and overdue (`isQuestOverdue`; Chronos' pause and Gale's Wind already count);
+  - open and either overdue (`isQuestOverdue`; Chronos' pause and Gale's Wind already count) or **anytime** (no due time);
   - not pending;
   - assigned to or visible to the hero;
   - not ambushed by this hero in the last 60 minutes (`lastAmbushAt`, *tunable*).
-- The quest with the oldest deadline goes first.
+- The quest with the oldest deadline goes first. An anytime quest counts as due now, so it goes after every overdue one.
 - If there is one, the encounter becomes `questBattleRoute(hero, quest.id)` instead of a free fight. If the hero is away, `pendingAmbush` gains `questId`, and the OS alert names the beast. If there is none, the free encounter goes ahead as today.
+- Winning the fight completes the chore; Run Away means "not right now". Free fights (no waiting chore) pay 0 XP and 0 GP.
 - X's Invisibility still blocks every encounter.
 - **Window deadline fix:** a quest whose window spans several days is due at `dueByTime` on the window's **last** day. Today a weekly quest with a due time reads overdue every evening of its week. The board, questWatch and ambushes all share this one rule.
-- A quest with no due time never ambushes. The quest form says so.
+- A quest with no due time ambushes at any random encounter while it is open. The quest form says so.
 
 ## 6. Data model changes
 

@@ -1,7 +1,313 @@
 # Current Context
 
-> **Last Updated**: 2026-10-12  
-> **Focus Area**: Onboarding flow design and prologue alignment
+> **Last Updated**: 2026-10-13  
+> **Focus Area**: Red Flashy Hotel Voxel Model
+
+## Session 2026-10-13: Red Flashy Hotel Voxel Model
+
+**What was done:**
+- Redesigned 3D hotel voxel model in [buildingShapes.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/components/organisms/BuildingModel/voxel/buildingShapes.ts):
+  - Upgraded from muted brown/green inn styling to a vibrant, multi-tiered grand red hotel.
+  - Added charcoal/red carpet entryway foundation.
+  - Multi-tier crimson, ruby, and scarlet facade blocks (`#b71c1c`, `#c62828`, `#d32f2f`, `#e53935`).
+  - Flashy marquee canopy with neon yellow/gold borders (`#ffd700`, `#ffea00`, `#ff1744`).
+  - Gold balconies and railings with glowing suite windows (`#ffff8d`).
+  - Rooftop neon "HOTEL" marquee sign board with white glowing letter styling.
+  - Crowned rooftop beacon spire with gold orb and crimson beacon light.
+- Verification & Quality:
+  - Unit tests: [buildingVoxel.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/components/organisms/BuildingModel/__tests__/buildingVoxel.spec.ts) (38 passed, 38 total).
+
+
+## Session 2026-10-13: Beast Log Quest Wizard Fanfare & Enhanced Confetti
+
+**What was done:**
+- Brought full-screen fanfare reveal to Beast Log Quest Wizard on quest summoning:
+  - In `XpQuestWizardModal.vue`: embedded `<xp-hero-fanfare>` overlay triggered on quest creation.
+  - Dynamically populates fanfare props (`name`, `subtitle`, `portrait`, `title="A new quest joins the log!"`, `actionText="Accept quest"`).
+  - Added adventure BGM (`nowLetsGo`) playing alongside the level-up stinger burst.
+  - Dismisses cleanly on backdrop click or "Accept quest" button press, emitting `saved` and `close`.
+- Enhanced `XpHeroFanfare.vue` and confetti engine for bigger, richer visual impact:
+  - Generalized `XpHeroFanfare.vue` props (`name`, `subtitle`, `title`, `actionText`, `sound`) with defaults preserving existing hero creation flow.
+  - Expanded sparkle particle count from 14 to 24 with increased reach (up to 205px) and varied sizes.
+  - Enlarged rotating ray wheel from 640px to 800px and burst flash from 110px to 160px (`_XpHeroFanfare.scss`).
+  - Added 3-wave confetti burst cascade (80 first wave, 45 second wave, 30 third wave per edge) and raised total chip cap to 480 in `confetti.ts` and `XpConfettiBurst.vue`.
+- Verification & Quality:
+  - Unit tests: `QuestFanfare.spec.ts` (2 passed), `HeroFanfareConfetti.spec.ts` (10 passed).
+
+## Session 2026-10-13: NPC Clerk & RPG Dialog Space & Marker Refinement
+
+**What was done:**
+- Fixed bloated vertical height and duplicate continue markers across RPG dialogs:
+  - In `XpTypingText.vue`: replaced right-floated `fad fa-caret-down fa-2x float-right mt-3` marker with inline `.typing-more-marker` (`&#9660;`, color `#ffd84a`, font-size `0.85em`, subtle bounce animation). Eliminates layout distortion and vertical clearance blowup.
+  - In `XpNpcDialog.vue`: refined styling with compact padding (`10px 14px 12px`, `min-height: 48px`), max-width 520px, subtle backdrop blur (`rgba(10, 2, 10, 0.45)`, `backdrop-filter: blur(2px)`), safe-area bottom inset padding, and crisp header divider.
+  - In `GoldBank.vue`: hid clerk FAB button while conversation is active (`v-show="!isTalking"`).
+  - In `HospitalHub.vue`, `HotelHub.vue`, `XpAboutAp.vue`, `XpAboutGp.vue`, and `XpAboutXp.vue`: removed duplicate `.dialog-indicator` elements and hid trigger FABs while dialogs are open. Corrected `hasMoreText` prop binding in `HospitalHub.vue`.
+- Verification & Quality:
+  - Unit tests: [AccessoryShopComponents.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/tests/unit/AccessoryShopComponents.spec.ts) (12 passed, 12 total).
+
+## Session 2026-10-13: Anytime Quest Ambushes & Battle Rewards
+
+**What was done:**
+- Allowed open "anytime" chores (quests without an explicit clock due time) to trigger quest ambush encounters:
+  - Updated [questAmbush.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/lib/services/battle/questAmbush.ts) `pickQuestAmbush`: anytime quests qualify for encounters alongside overdue quests. Overdue quests retain priority and trigger first.
+  - Updated OS notification copy in `ambushAlertCopy` to state `${quest} is waiting. Come back and fight!` instead of asserting overdue.
+  - Updated [questRoomPicker.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/lib/services/temples/questRoomPicker.ts): renamed `neverAmbushes` property to `isAnytime`, updated `ANYTIME_AMBUSH_NOTE` note text to `"no due time: ambushes any time"` with backwards-compatible `NEVER_AMBUSHES_NOTE` alias.
+  - Updated documentation in [Quest-Rooms-Spec.md](file:///home/xopher/www/x/do-it-for-the-xp/docs/Quest-Rooms-Spec.md) (Section 5.9).
+- Verification & Quality:
+  - Unit tests: [questAmbush.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/tests/unit/questAmbush.spec.ts), [BattleGuard.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/tests/unit/BattleGuard.spec.ts), [QuestRoomPicker.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/tests/unit/QuestRoomPicker.spec.ts), and [BattleOutcomePassives.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/tests/unit/BattleOutcomePassives.spec.ts) all pass green.
+  - Verified approval-required quests properly hold pending claims and delay rewards during battle victories.
+
+## Session 2026-10-13: Battle Dialog Auto-Scroll and Layout Room
+
+**What was done:**
+- Battle dialog box padding and room ([_BattleField.scss](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/BattleField/_BattleField.scss)):
+  - Adjusted box padding to `14px 20px 16px` (was `5px 0 0`) with `min-height: 96px`.
+  - Added 22px right padding to `.dialog-content` and raised `max-height` to 260px to avoid text overlap with the `▼` more indicator.
+  - Set `.battle-zone--actions` from fixed `height: 176px` to `min-height: 176px` to accommodate multi-line growth.
+- Forced auto-scroll on dialog growth ([BattleDialogBox.vue](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/BattleField/components/BattleDialogBox.vue)):
+  - Added template ref on `.dialog-content`.
+  - Implemented `scrollToBottom` triggered via `MutationObserver` on child/text mutations and post-flush watchers on `text` and `accumulatedLines.length`.
+  - Level-up message lines and typing text stay automatically scrolled to the latest entry without manual scrollbar dragging.
+- Verification: 14 of 14 unit tests in `BattleField.spec.ts` passing green.
+
+## Session 2026-10-13: Battle Room Tasks Counter Label
+
+**What was done:**
+- Updated counter label in [BattleEnemyStage.vue](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/BattleField/components/BattleEnemyStage.vue) from `${left.value} ${left.value === 1 ? "chore" : "chores"} left` to `${left.value} ${left.value === 1 ? "task" : "tasks"} left`.
+- Updated test suites to reflect the "tasks left" terminology:
+  - [BattleEnemyStage.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/BattleField/__tests__/BattleEnemyStage.spec.ts)
+  - [BattleField.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/BattleField/__tests__/BattleField.spec.ts)
+  - [battle.spec.js](file:///home/xopher/www/x/do-it-for-the-xp/tests/e2e/specs/battle.spec.js)
+  - [moving-pack.spec.js](file:///home/xopher/www/x/do-it-for-the-xp/tests/e2e/specs/moving-pack.spec.js)
+  - [quest-grudge.spec.js](file:///home/xopher/www/x/do-it-for-the-xp/tests/e2e/specs/quest-grudge.spec.js)
+  - [quest-rooms.spec.js](file:///home/xopher/www/x/do-it-for-the-xp/tests/e2e/specs/quest-rooms.spec.js)
+- Verification: 71 of 71 unit tests passed green across `BattleEnemyStage.spec.ts` and `BattleField.spec.ts`.
+
+## Session 2026-10-13: In-Game App Bottom Navigation Standardization Across Sub-Apps
+
+**What was done:**
+- Migrated legacy top segment tabs to unified bottom navigation dock across all in-game sub-apps:
+  - Created reusable `XpAppBottomNav.vue` organism and `AppNavTab` interface (`appBottomNav.ts`):
+    - Replicates visual styling and haptics of `XpBottomNav` (`backdrop-filter: blur(16px)`, `rgba(16, 12, 28, 0.75)`, gold active highlight `#ffd700`, notification badges, `play$fx("select")` audio feedback).
+    - Globally registered `<xp-app-bottom-nav>` in `src/main.ts`.
+  - Migrated 7 in-game sub-apps:
+    - **Goods** (`XpInventorySheet.vue`, `MyInventory.vue`): Bottom dock with `All`, `Potions`, `Keys`, `Materials`, `Tools` tabs featuring reactive item count badges. Removed redundant legacy footer chevrons.
+    - **Spells** (`MyAbilities.vue`, `MyAbilities.ts`): Bottom dock with `All`, `Privileges`, `Spells`, `Unlocked`, `Locked` tabs (`POWER_TABS`). Moved searchbar to header.
+    - **Quests** (`MyQuests.vue`, `MyQuests.ts`): Bottom dock with `Board` and `List` tabs (including active `todoCount` badge). Moved searchbar to header.
+    - **Workbench** (`MyCrafts.vue`, `MyCrafts.ts`): Bottom dock with `All`, `Furniture`, `Accessories`, `Weapons`, `Key` tabs (`WORKBENCH_TABS`). Compact page switcher in footer above dock; searchbar in header.
+    - **Storage** (`MyStorage.vue`, `MyStorage.ts`): Bottom dock with `All`, `HP`, `MP`, `Misc`, `Key` tabs (`STORAGE_TABS`). Compact page switcher in footer above dock; searchbar in header.
+    - **Kitchen** (`MyFoods.vue`, `MyFoods.ts`): Bottom dock with `All`, `Favorites`, `Meals`, `Snacks`, `Desserts`, `Pantry` tabs (`FOOD_TABS`). Searchbar in header. Fixed template toolbar closure.
+    - **Calendar** (`MyCalendar.vue`, `_MyCalendar.scss`): Bottom dock with `All`, `Morn`, `Noon`, `Eve`, `Night` tabs (`calendarTabs`). Compact day navigation buttons in footer above dock; searchbar in header.
+- Verification and Quality:
+  - Unit tests: `XpAppBottomNav.spec.ts` (5/5), `QuestSchedule.spec.ts` (65/65), `XpInventoryModal.spec.ts` (5/5), `QuestList.spec.ts` (23/23).
+  - TypeScript typecheck passed with zero errors (`pnpm run typecheck`).
+
+## Session 2026-10-13: Battle Screen RPG Typography Harmonization
+
+**What was done:**
+- Standardized retro RPG font families and discrete font size scale across the battle screen:
+  - Battle dialogue: `"Apple Kid", "StatusPlz", monospace` at `1.55rem` (`_BattleField.scss`).
+  - Battle and radial prompts: Harmonized to `"StatusPlz", monospace` at `1.15rem` with 1px letter spacing (`_BattleField.scss`, `XpBattleRadialMenu.vue`).
+  - Action pills and menu buttons: Standardized to `"Apple Kid", "StatusPlz", sans-serif` at `1.15rem` - `1.25rem` (`XpBattleRadialMenu.vue`, `BattleSheet.vue`, `XpBattleTaskMenu.vue`).
+  - Enemy stage typography:
+    - Enemy nameplate: Updated to `"StatusPlz", monospace` at `1.2rem` with uppercase styling (`BattleEnemyStage.vue`).
+    - Chores remaining counter: Standardized to `"StatusPlz", monospace` at `1.15rem` (`BattleEnemyStage.vue`).
+    - Attack countdown timer: Unified caption to `"StatusPlz", monospace` at `0.85rem` and timer digits to `"StatusPlz", monospace` at `1.25rem` with tabular numbers (`BattleEnemyStage.vue`).
+  - Hero status card typography:
+    - Hero name: Standardized to `"StatusPlz", monospace` at `1.05rem` (`BattleHeroCard.vue`).
+    - Hero level: Raised from `0.72rem` to `0.85rem` in `"StatusPlz", monospace` (`BattleHeroCard.vue`).
+    - Hero initial: Unified to `0.85rem` (`BattleHeroCard.vue`).
+    - HP / MP stat captions: Standardized to `0.85rem` in `"Fourside", "StatusPlz", monospace` (`BattleHeroCard.vue`).
+    - Defending badge: Unified to `0.85rem` in `"StatusPlz", monospace` (`BattleHeroCard.vue`).
+  - Battle modal sheets and inventory:
+    - Sheet titles: Standardized to `"Apple Kid", "StatusPlz", sans-serif` at `1.4rem` (`BattleSheet.vue`, `XpBattleTaskMenu.vue`).
+    - Sheet subtitles: Unified to `"StatusPlz", monospace` at `0.95rem` (`BattleSheet.vue`, `BattlePotionSheet.vue`, `XpBattleTaskMenu.vue`).
+    - Item and power titles: Harmonized to `"Apple Kid", "StatusPlz", sans-serif` at `1.25rem` (`BattlePotionSheet.vue`, `BattlePowersSheet.vue`, `XpBattleTaskMenu.vue`).
+    - Descriptions and effects: Unified to `"StatusPlz", monospace` at `0.85rem` (`BattlePotionSheet.vue`, `BattlePowersSheet.vue`).
+    - Goods sheet and modal: Standardized segment tabs (`0.85rem`), tab badge counts (`0.7rem`), goods names (`1.05rem`), goods blurbs (`0.85rem`), MP costs (`0.85rem`), refusal reasons (`0.85rem`), quantities (`0.95rem`), and modal title (`1.15rem`) in `"StatusPlz", monospace` (`XpInventorySheet.vue`, `XpInventoryModal.vue`).
+  - Victory card: Harmonized subtitle (`1.15rem`), quest line (`1.15rem`), work line (`1.15rem`), held badge (`0.95rem`), and footer prompt (`1.15rem`) (`BattleVictoryCard.vue`).
+- Test suite verification:
+  - 146 of 146 battle unit tests passed (`BattleField.spec.ts`, `BattleEnemyStage.spec.ts`, `BattleHeroCard.spec.ts`, `BattleVictoryCard.spec.ts`, `XpBattleRadialMenu.spec.ts`, `XpInventoryModal.spec.ts`).
+  - 50 of 50 battle consumable unit tests passed (`BattleItems.spec.ts`, `BattlePotions.spec.ts`).
+  - Total 196 of 196 tests passing green.
+
+---
+
+## Session 2026-10-13: Universal Draggable Landmark System with iOS Organize Mode
+
+**What was done:**
+- Implemented iOS-style organize mode for landmark positioning and rotation decoupling:
+  - Long-press (500ms) on any landmark triggers Organize Mode across all spots.
+  - Active organize mode adds retro wobble animation (`ios-wobble-1`, `ios-wobble-2`, `ios-wobble-3`) to all landmarks.
+  - In Organize Mode: dragging translates landmark across screen smoothly; canvas pointer events are intercepted to suppress 3D voxel rotation.
+  - In Placed Mode: dragging directly rotates 3D voxel model in place without moving icon on screen; taps activate modals and navigation.
+  - Extracted domain state to `spotState.ts` (`isOrganizeMode`, `activeOrganizeSpotId`, `snapMode`, `snapCoordinate`, `enableOrganizeMode`, `disableOrganizeMode`, `cycleSnapMode`).
+  - Added floating retro Organize HUD with Done button and Snap toggle (`Drop`, `Live`, `Off`).
+  - Implemented configurable grid snapping defaulting to Snap on Drop (2% grid increments, ~6 to 8px).
+- Implemented `useDraggableSpot.ts` composable:
+  - Freeform dragging with pointer capture and coordinate clamping (5% to 95%).
+  - Multi-touch pinch-to-scale calculation (0.5x to 2.0x) via pointer distance ratio.
+  - Desktop mouse wheel zoom with transient floating percentage badge feedback.
+  - Double-click and double-tap shortcut to reset scale to 1.0x.
+  - User-scoped localStorage persistence schema (`xp:spot:${screen}:${userId}:${spotId}`).
+  - Global `xp:reset-spots` CustomEvent listener with lifecycle cleanup.
+- Created `XpDraggableSpot.vue` organism wrapper:
+  - Capture-phase click interceptor preventing route navigation or modal triggers during drags or pinches.
+  - Dynamic isometric depth sorting (`z-index: Math.round(y)`).
+  - Drag elevation (`z-index: 300`, lift scale 1.08, deep drop shadow).
+  - Registered globally in `main.ts` as `xp-draggable-spot`.
+- Integrated across all game plaza and world scenes:
+  - `WorldMap.vue` and `WorldMap.ts`: Replaced local drag divs with `<xp-draggable-spot>` and wired "Reset Map" action to `triggerSpotsReset`.
+  - `HomeTown.vue` and `_HomeTown.scss`: Converted plaza to relative container, wrapped all 7 landmarks and old house.
+  - `MyHome.vue` and `_MyHome.scss`: Converted plaza to relative container, wrapped all 6 home fixtures.
+  - 9 World Regional Scenes: Wrapped all landmarks in `WorldPlains`, `WorldForest`, `WorldIslands`, `WorldSwamps`, `WorldMountains`, `WorldDesert`, `WorldClouds`, `WorldIce`, and `WorldMoon`.
+- Testing and verification:
+  - Added unit test suite `tests/unit/DraggableSpot.spec.ts` (16 of 16 tests passing).
+  - Verified `tests/unit/WorldMapDraggable.spec.ts` (10 of 10 tests passing).
+  - Total 26 of 26 tests passing.
+  - Verified Chemical X compliance: 100% Crystalline, 0 hazards across all modified files.
+- Mobile Touch & Drag Responsiveness Fixes:
+  - Removed teleported `.xp-organize-backdrop` which blocked pointer hit-testing at `z-index: 9990`.
+  - Added window pointerdown listener in `spotState.ts` dismissing organize mode on taps outside spots and toolbar.
+  - Added `isOrganizeMode` check to `sharedLandmarkRenderer.ts` pointer events to prevent 3D rotation from capturing events during organize mode.
+  - Applied `touch-action: none !important;`, `-webkit-user-select: none;`, and `-webkit-touch-callout: none;` across all draggable spots and children.
+  - Bound pointer tracking to `window` during active touches in `useDraggableSpot.ts` with immediate drag engagement on touch down during organize mode.
+- Platform UI Sound Migration:
+  - Replaced RPG fallback sounds (`equip`) with native platform UI sounds from `uiSounds` (`nintendo` / `sony`):
+    - Enter organize mode: `openTask` (`nintendo.News` / `sony.NavigationEnter`).
+    - Exit organize mode / reset: `closeTask` (`nintendo.Home` / `sony.NavigationBack`).
+    - Landmark drop / placement: `click` (`nintendo.Klick` / `sony.Navigation`).
+    - Snap cycling & scale reset: `select` (`nintendo.Select` / `sony.Navigation`).
+
+
+## Session 2026-10-13: Direct Battle Potions and Ethers Consumables Audit
+
+**What was done:**
+- Fixed counterintuitive refusal where Potions and Ethers in the backpack displayed "Can't use that in a fight":
+  - Root Cause: In `BattleItems.ts`, only combat relics (`BATTLE_ITEMS`) and containers (`CONTAINERS`: Bottles, Book of Spells) were recognized. Individual potions like "Health Potion", "Mana Potion", "Ether", "Elixir" were unmapped, defaulting to `role: 'none'` and returning refusal reason `"Can't use that in a fight."`.
+  - Solutions implemented:
+    - `BattlePotions.ts`:
+      - Added `findPotionRule(name)` supporting case-insensitive and normalized name matching.
+      - Expanded `POTIONS` registry with `Hi-Potion`, `X-Potion`, and `Mega Potion`.
+      - Exported `potionReason(rule, userId)` to evaluate live eligibility based on current HP/MP and caps.
+      - Updated `drinkPotion(userId, entryId)` to match either by `id` or name, and spend item safely using `card.id`.
+    - `BattleItems.ts`:
+      - Added `'potion'` to `BattleBagRole`.
+      - Updated `battleBagRole(item)` to recognize items matching `findPotionRule(name)`.
+      - Updated `describeBattleItem(item, ctx)`: Potions display their healing effect (e.g. "Restores 50 HP", "Restores 50 MP"), 0 MP cost, and dynamic refusal reasons (e.g. "Your HP is full.", "Your MP is full.", "You are already at full strength.").
+      - Updated `useBattleItem(item, ctx)`: Potions execute directly via `drinkPotion(ctx.userId, item.id || name)`, restoring HP/MP, playing heal audio, spending 1 item from inventory, and preserving the hero's turn.
+- Test coverage & verification:
+  - Added unit test in `src/app/Console/MyPortal/UserHud/MyInventory/__tests__/XpInventoryModal.spec.ts` verifying Health Potion and Ether battle cards and direct consumption (5 of 5 tests passing).
+  - Verified `tests/unit/BattleItems.spec.ts` passes (26 of 26 tests passing).
+  - Verified `tests/unit/BattlePotions.spec.ts` passes (24 of 24 tests passing).
+  - Verified `src/app/Console/BattleField/__tests__/BattleField.spec.ts` passes (14 of 14 tests passing).
+
+---
+
+## Session 2026-10-13: Unified Goods & Inventory Organism (Battle Goods & My Goods App)
+
+**What was done:**
+- Unified the backpack Goods experience across the My Goods page and the battle arena:
+  - Created `XpInventorySheet.vue` (`src/app/Console/MyPortal/UserHud/MyInventory/XpInventorySheet.vue`) as an Organism:
+    - 5 category tabs: All, Potions, Keys, Materials, Tools.
+    - Category icons and tab counts directly from `groupInventory(entries)`.
+    - Merges items from `inventoryOf(user)` and `props.equipment` for seamless combat and general bag access.
+    - Displays item icon, name, description / battle effect, and quantity badge (`x{qty}`).
+    - In battle mode (`mode="battle"`): evaluates `battleCard(item)` to render MP costs, battle effect lines, disabled states, and "Use" triggers.
+    - Strictly compliant with atomic design hierarchy (no raw DOM HTML elements).
+  - Created `XpInventoryModal.vue` (`src/app/Console/MyPortal/UserHud/MyInventory/XpInventoryModal.vue`):
+    - Reusable `<ion-modal>` organism with `<xp-close-button>`, red toolbar, backpack icon, and "My Goods" title.
+  - Refactored `MyInventory.vue` and `MyInventory.ts`:
+    - Delegated segment tabs and list rendering directly to `<xp-inventory-sheet :user-id="userId" mode="view" />`, eliminating duplicated code.
+  - Replaced `<XpEquipmentModal>` with `<XpInventoryModal>` in `BattleField.vue` and `BattleField.ts`:
+    - Replaced the dumbbell equipment modal in combat with the authentic backpack Goods modal.
+- Test coverage & verification:
+  - Created unit test suite `src/app/Console/MyPortal/UserHud/MyInventory/__tests__/XpInventoryModal.spec.ts` (4 of 4 tests passing).
+  - Verified full `BattleField.spec.ts` suite passes (14 of 14 tests passing).
+  - Verified full `XpBattleRadialMenu.spec.ts` suite passes (7 of 7 tests passing).
+
+---
+
+## Session 2026-10-13: Animated 3D Voxel Hero in Radial Battle FAB
+
+**What was done:**
+- Mounted live 3D voxel hero (`XpHeroModel.vue`) inside center circular button of `XpBattleRadialMenu.vue`:
+  - Added props `heroLook?: HeroLook` and `animation?: HeroAnimation` (defaults to `"idle"`).
+  - Conditionally renders `<xp-hero-model>` when `heroLook` is provided, with fallback to avatar image or shield icon.
+  - Clipped inside 68px gold-bordered circular button with smooth overflow clipping.
+- Wired reactive combat animation states in `BattleField.ts` and `BattleField.vue`:
+  - Computed `heroLook = computed(() => hero.value?.look)`.
+  - Computed `heroAnimation` with reactive states:
+    - `"idle"`: Default stance while choosing battle actions.
+    - `"hurt"`: Triggers on enemy strike (`feedback.hitSignal`) for 600ms.
+    - `"walk"`: Triggers during attack execution (`finishCombatTask`).
+    - `"victory"`: Triggers upon winning the battle (`victoryCard`).
+- Test coverage & verification:
+  - Updated `src/app/Console/BattleField/__tests__/XpBattleRadialMenu.spec.ts` (7 of 7 tests passing).
+  - Verified full `BattleField.spec.ts` suite passes (14 of 14 tests passing).
+
+---
+
+## Session 2026-10-12: Modern Battle Radial FAB Menu Organism
+
+**What was done:**
+- Implemented `XpBattleRadialMenu.vue` (`src/app/Console/BattleField/components/XpBattleRadialMenu.vue`) as an Organism:
+  - 5-node tactile radial cluster:
+    - Top: Tackle / Attack (`ion-button color="success"`) with class weapon icon.
+    - Start (Left): Powers (`ion-button color="tertiary"`) and Defend (`ion-button color="warning"`).
+    - End (Right): Goods (`ion-button color="danger"`) and Run Away (`ion-button color="dark"`).
+    - Center: Circular Hero Avatar button with gold border, pulsing on active turn and acting as Attack shortcut on tap.
+  - Run confirmation mode: Dynamically switches to "Keep fighting" (cancel) and "Run" (confirm).
+  - Contextual combat prompt: Displays `menuPrompt` ("Do its chores to win!", "Run away?") above the radial cluster.
+- Integrated into `BattleField.vue` and `BattleField.ts`:
+  - Conditioned on `gameStore.fabStyle`:
+    - `fabStyle === 'modern'`: Displays `<XpBattleRadialMenu>` when `showMenu` is active.
+    - `fabStyle === 'retro'`: Preserves classic `XpRpgMenu` inside `BattleDialogBox`.
+  - Computed reactive properties `isModern`, `isRetro`, and `heroAvatar` via `appConfig.$getUserAvatar`.
+- Test coverage & verification:
+  - Created unit test suite in `src/app/Console/BattleField/__tests__/XpBattleRadialMenu.spec.ts` (6 of 6 tests passing).
+  - Verified full `BattleField.spec.ts` suite passes (14 of 14 tests passing).
+---
+
+## Session 2026-10-12: Unhandled Autoplay Promise Rejection Fix
+
+**What was done:**
+- Fixed uncaught runtime error overlay on `/xp-intro`:
+  - `src/views/XpIntro/XpIntro.vue`: Replaced raw `.options.play()` in `beforeMount()` with `play$fx("options")`, which checks user interaction permissions and catches rejections safely.
+  - `src/components/organisms/IntroSplash/XpIntroSplash.vue`: Routed `playSound()` through `play$fx(sound)` and guarded direct audio playback promises with `.catch(...)`.
+  - `src/app/App.ts`: Guarded `this.bgm.audio.play()` in `playAudio()` with a `.catch(...)` handler.
+  - `src/main.ts`: Added global `unhandledrejection` handler to suppress browser autoplay `NotAllowedError` rejections from popping webpack-dev-server overlays.
+  - `src/main.ts`: Expanded user interaction listeners to include `keydown` and `touchstart` alongside `click`.
+- Verification:
+  - Verified `tests/unit/AudioSilentStart.spec.ts` passes (5/5).
+
+---
+
+## Session 2026-10-12: Silent Start Audio Mute Enforcement
+
+**What was done:**
+- Fixed audio playback during silent start in `XpAudioPermissionModal`:
+  - `continueSilently` cancels pending route music delays via `cancelPendingRouteMusic()`.
+  - Immediately stops all active and loaded music tracks with `audioEngine.stopAllMusic(0)`.
+  - Disables BGM in `useAudioStore` (`audioStore.bgm.is_on = false`) and pauses store audio.
+  - Clears `pendingMusicId` and sets `audioPermissionGranted = true`.
+- Hardened `AudioEngine` against playing audio while muted:
+  - `playMusic` short-circuits and prevents track playback if `this.state.muted` is true.
+  - Added cancellation handle `_musicFadeAnimationId` to cancel running fade-in animations on mute, stop, and stop-all.
+  - Guarded `fadeIn` animation steps to stop immediately if engine is muted or track is paused.
+  - `stopAllMusic` with zero fade time forcefully pauses and zeroes volume for all registered tracks.
+  - `mute()` cancels pending fade animations and zeroes volume across all music tracks in cache.
+  - Guarded `initializeAudioContext` against missing `AudioContext` constructor in non-browser environments.
+- Hardened `routeMusic`:
+  - Exported `cancelPendingRouteMusic()` to abort stale delayed starts.
+  - `playRouteMusic` halts and stops music immediately when `engine.state.muted` is true.
+  - Delayed route start checks both `audioStore.bgm.is_on` and `!engine.state.muted`.
+- Updated `App.ts`:
+  - `clickSound` uses `play$fx('select')` instead of directly triggering raw audio elements.
+- Added test coverage:
+  - `tests/unit/AudioSilentStart.spec.ts` verifies silent start, muted play prevention, and store synchronization.
+
+---
 
 ## Session 2026-10-12: Onboarding Flow Architecture and Owner Decisions
 
