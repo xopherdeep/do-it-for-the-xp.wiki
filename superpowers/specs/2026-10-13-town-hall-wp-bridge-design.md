@@ -98,21 +98,45 @@ website login alone does not make a parent a Contributor, and linking does. A de
    - `app_id`: `7606ce60-29c7-43b6-9533-2063ee726df4` (`TOWN_HALL_APP_ID`, fixed, shared with the plugin);
    - `success_url` and `reject_url`: the Town Hall's own address for the hero on screen, shaped for the router's
      history mode the way `proReturnUrl` is (`{origin}{pathname}#/town-hall/{userId}` with hash history,
-     `{origin}/town-hall/{userId}` otherwise). A separate `/town-hall/linked` route is not possible: the Town Hall's
-     route is `/town-hall/:userId?/`, so "linked" would be read as a hero id.
+     `{origin}/town-hall/{userId}` otherwise), each carrying the one-shot state (below):
+     `success_url` = `{return}?th_state={state}`, `reject_url` = `{return}?th_state={state}&success=false`. The app
+     builds `reject_url` itself because WordPress adds `success=false` only to a reject address it makes; one it is
+     given is used as is. A separate `/town-hall/linked` route is not possible: the Town Hall's route is
+     `/town-hall/:userId?/`, so "linked" would be read as a hero id.
+
+   **The one-shot state (ruling 26).** Anyone can make valid credentials on the network, so a crafted link (or any
+   app opening `com.forthexp.doit://town-hall?...`) must not link the family to a stranger's account. Before leaving
+   for the authorize page (a Game Master's errand only) the device remembers `{ state: uuid v4, heroId, expiresAt:
+   now + 30 min }` (`townHallLinkState.ts`): in `sessionStorage` on the web (WordPress returns to the same tab), in
+   `@capacitor/preferences` in the phone apps (the app may be killed while the parent is in the system browser). A
+   return counts only when its `th_state` matches a fresh remembered state, which is then deleted (one shot). A
+   missing, wrong, expired or replayed state is ignored: nothing is asked of the site, nothing is stored, the address
+   is still cleaned, and the clerk says nothing.
 4. They sign in on doit.forthexp.com and press **Approve**. The plugin hook makes them a Contributor (section 4).
-5. WordPress redirects back to the Town Hall with `site_url`, `user_login` and `password` added to the query. With
-   hash history WordPress puts the query before the fragment, so the Town Hall reads `window.location.search` when it
-   loads, in both modes. On reject the query carries `success=false`.
-6. The app takes the three values, removes them from the address bar at once (`history.replaceState`), then checks
-   them with `GET /wp/v2/users/me?context=edit` using Basic auth, and reads the connection's id from
+5. WordPress sends the parent back to `success_url` with `site_url`, `user_login` and `password` added (ruling 25).
+   Its approve button (`wp-admin/js/auth-app.js`) appends them by plain concatenation to the END of `success_url`
+   (`?` or `&`, values through `encodeURIComponent`, so spaces are `%20`): with hash history they land inside the
+   route's own query, after the fragment (`#/town-hall/gm-1?th_state=…&site_url=…&password=…`), and
+   `window.location.search` is empty. Only the no-JavaScript fallback uses `add_query_arg`, which puts them before
+   the fragment (spaces as `+`). So a boot step in `src/main.ts`, run before the router is made, reads BOTH the page's
+   query and the hash route's query (`captureLinkReturn`), at once replaces the address with `history.replaceState`
+   (both queries removed, the hash route kept), and keeps the return in memory (`pendingReturn.ts`:
+   `stashLinkReturn`, `takeLinkReturn`) for the Town Hall page to take. Because vue-router has not read the address
+   yet, it never memorises the password in its route or in `history.state` (`current` or `back`). On reject the
+   address is `reject_url`, which carries the state and `success=false`.
+6. The Town Hall takes the return, checks the state, then checks the three values with
+   `GET /wp/v2/users/me?context=edit` using Basic auth, and reads the connection's id from
    `GET /wp/v2/users/me/application-passwords/introspect`. On success it stores the link (section 7) and the clerk
-   greets the parent by display name. If the check fails, nothing is stored and the clerk says so.
+   greets the parent by display name; a link that replaces an older one asks the site to delete the older connection
+   (with the older sign-in, best effort). If the check fails, nothing is stored and the clerk says so. A rejection
+   with the matching state gets "Maybe another time".
 7. **Unlink** (Game Master only) deletes the stored link on this device and tries
    `DELETE /wp/v2/users/me/application-passwords/{uuid}`. If the site refuses, the clerk tells the parent to remove
    "Do It For The XP – …" from their WordPress profile.
 
-The phone apps cannot receive a web redirect; they get a return link in step 4 of the build (section 9).
+The phone apps cannot receive a web redirect; they get a return link in step 4 of the build (section 9). Their
+return address is the app's own (`com.forthexp.doit://town-hall?th_state=…`), read by the `appUrlOpen` listener
+registered in `src/main.ts`, and checked against the state kept in Preferences.
 
 ## 3. Posting
 
@@ -123,7 +147,11 @@ The phone apps cannot receive a web redirect; they get a return link in step 4 o
 | Bug report | `POST /wp/v2/compass_bug` `{title, content, status: "pending", bug_status: "new", bug_priority: "medium", bug_type: "bug", bug_plugin: "do-it-for-the-xp", bug_url, bug_environment}` | Pending, never published | None |
 
 - **Signature.** Every topic and comment ends with a line naming the hero: `— {hero nickname}, from Do It For The XP`.
-  No real names, no family name.
+  No real names, no family name (ruling 29): the nickname starts out as the first name, so the app signs with the
+  nickname only when it differs (trimmed, any case) from the hero's first name (and from the family and full name);
+  otherwise the line is `— a hero, from Do It For The XP` (`signingName`). Nothing sent ever falls back to the first
+  name, a bug report's default title included. The Game Master's approval card shows the exact signature line that
+  will be published, and names the author as the family knows them.
 - **Bug details**, added by the app: app version, the route the hero was on, the platform and browser, and the time,
   in `bug_environment` (plain text) and `bug_url` (the route). The app version is exposed at build time from
   `package.json` (nothing exposes it today).
@@ -141,7 +169,18 @@ when the Town Hall opens, right after linking, right after a Game Master approve
 online while the app is open. An item leaves the outbox only when the site confirms it; the Send button is disabled
 while a send is in flight. If a response is lost after the site saved the post, a retry can make a duplicate; it
 lands in the owner's pending queue, where it is deleted. Not linked yet: items stay queued and the clerk tells a
-hero to ask their Game Master, and a Game Master to register.
+hero to ask their Game Master, and a Game Master to register. A Game Master who opens the Town Hall with queued
+posts and no link is offered Family Registration by the clerk, once per visit; the Approvals page's Town Hall
+segment says in plain words "This device isn't registered at the Town Hall, so approved posts wait here. Register
+from the Town Hall clerk." while posts are queued and the device is not linked, and says to register again when the
+send after an approval finds the registration refused (401) (ruling 30).
+
+**WordPress's comment refusals** are settled by their error code (`TownHallError.siteCode`), not their status
+(ruling 27): a non-moderator may comment once every 15 seconds, so `comment_flood` (400) keeps that comment queued
+and the flush sends no more comments this time (topics and bugs still go); `comment_duplicate` (409, a retry of a
+comment the site already has) counts as sent (`remoteId` 0); `rest_comment_closed` and `rest_comment_draft_post`
+(403) fail that comment with the site's message, so it can be cleared. None of these is a refused account: they
+never offer to redo the registration or forget the link.
 
 ## 4. The membership hook (xophz-compass-xp)
 
@@ -159,6 +198,13 @@ A new class in `xophz-compass-xp` makes a parent who links from the game a Contr
   `contributor`.
 - It never changes the role of an existing member, so it cannot demote the owner or anyone else.
 - It does nothing on other sites of the network, even when the plugin is network-active.
+- **It holds the game's comments for the owner (ruling 28).** WordPress approves a comment at once when its author
+  wrote the post ("the author and the admins get respect"), so once the owner publishes a family's topic the
+  family's replies would go public with no approval. A `pre_comment_approved` filter (priority 99, after core and
+  spam checks; 2 arguments) returns 0 on an allowlisted network site when the request signed in with an application
+  password whose `app_id` is `TOWN_HALL_APP_ID` (`rest_get_authenticated_app_password()` gives the uuid,
+  `WP_Application_Passwords::get_user_application_password()` its record). A `spam` or `trash` verdict (or an error)
+  is kept. The decision is the pure `comment_verdict()`, tested in the plugin's node harness.
 
 **Rehearsal answer (2026-10-13):** on the rehearsal network (WordPress 7.1.3, subdirectory multisite) a signed-in network user
 who is a member of no site (`famparent`) can open `/doit/wp-admin/authorize-application.php`, and the main site's copy of
@@ -185,7 +231,9 @@ passwords: the site forgot the connection. The Contributor seat stays after Unli
 | 401 on a linked device (link removed on the site) | Tells the Game Master the family must register again; deletes the stored link; keeps the outbox |
 | 403 on a post (the membership step did not happen) | Offers to redo Family registration; the item stays queued |
 | 400 (the site rejected the content) | Marks the item failed with the site's message; the Game Master can edit or delete it |
+| A comment refused by code (`comment_flood`, `comment_duplicate`, `rest_comment_closed`, `rest_comment_draft_post`) | As in section 3: queued (no more comments this flush), sent, or failed with the site's message; never "redo registration" |
 | Parent pressed Reject on the WordPress screen | "Maybe another time"; nothing stored |
+| A return without the device's fresh state (crafted, stale, replayed) | Nothing; nothing stored; the address is still cleaned |
 | Patch Notes category missing | Updates shows the stats card and "No patch notes yet" |
 | A board is missing | That board is left out of the Board tab |
 
@@ -205,7 +253,9 @@ New pure modules under `src/lib/services/townhall/`, each with a jest spec in `t
 | Module | Holds |
 |---|---|
 | `townHallSite.ts` | The site URL and REST root, `TOWN_HALL_APP_ID`, the board slugs, the Patch Notes slug, the device's connection name, and whether the host page's nonce applies |
-| `townHallLink.ts` | Building the authorize URL and the return URL; reading the return query into `linked`, `rejected` or `none`; the URL to restore after stripping it |
+| `townHallLink.ts` | Building the authorize URL and the return URL; reading the return query into `linked`, `rejected` or `none`; finding the return in both queries and the address without it |
+| `townHallLinkState.ts` | The one-shot state of a registration: remembering it (sessionStorage or Preferences) and claiming it once |
+| `pendingReturn.ts` | The boot step that takes the return out of the address before the router reads it, and keeps it for the Town Hall |
 | `townHallClient.ts` | `fetch` with the right auth (Basic, nonce or none), the 8-second timeout, and status → error code (`offline`, `unauthorized`, `forbidden`, `invalid`, `server`) |
 | `townHallOutbox.ts` | The post state machine: `awaiting-gm` → `queued` → `sending` → `sent`, plus `rejected` and `failed`; who may approve; what each error code does to an item |
 | `townHallPosts.ts` | Turning a draft into the request body: signature, limits, bug details |
