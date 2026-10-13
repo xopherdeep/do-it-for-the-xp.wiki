@@ -182,8 +182,9 @@ The navigation items (My Quests, Book Of Spells, Goods, Wallet, Portal Home) are
   one fades) every time it opens this visit.
 - X's Invisibility: in a free-fight monster room sealed by its fight (`lockOnEnter`, not `isQuestRoom`), the seal
   opens without the fight; the room stays uncleared. A quest room: "This beast holds a quest. It sees you."
-- Bottles: tapped in a room with an unused health or mana spring, it adds a Potion (the spring's HP) or an Ether
-  (its MP) to the pack and uses the spring up. The old "drink from the bottles: 25 % HP" use goes.
+- Bottles: tapped in a room with an unused health or mana spring, it adds one **Spring Water** (+10 HP) or one
+  **Silver Water** (+10 MP), new rows in `BattlePotions.POTIONS`, to the pack and uses the spring up (a 10 HP
+  spring must not become a 50 HP Potion). The old "drink from the bottles: 25 % HP" use goes.
 - Bombs: spend one `Bomb` from the pack instead of MP.
 - A fight-only tool in a temple: "{Item} is for fights." The Pegasus items keep their clicks.
 
