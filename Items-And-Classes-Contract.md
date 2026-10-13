@@ -1,7 +1,8 @@
 # Items and Classes Contract (2026-10-10, items rewritten 2026-10-13)
 
 What every equipped item does, where, and what each hero class changes. Rule zero, which keeps the family's
-trust in the app: **no item, no Power and no class ever completes a chore or changes its rewards.** Items are
+trust in the app: **no item and no Power ever completes a chore or changes its rewards, and no class ever
+completes a chore** (a class passive may add a bonus on top of the Game Master's reward: section C). Items are
 in-game tools: in a fight they change time, pressure and the hero's own body, in a temple they open the way. The
 chore is still done in the real world and still approved by the Game Master. Anything that bends a real chore or a
 house rule is a Power the Game Master prices (section B).
