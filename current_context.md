@@ -1,7 +1,16 @@
 # Current Context
 
 > **Last Updated**: 2026-10-13  
-> **Focus Area**: Red Flashy Hotel Voxel Model
+> **Focus Area**: Swamps Weather Rain FX
+
+## Session 2026-10-13: Swamps Weather Rain FX
+
+**What was done:**
+- Restored rain to swamp weather preset in [presets.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/components/organisms/WeatherFX/presets.ts):
+  - Updated `weatherPresets.swamp` layers to include `fx.rain` alongside `fx.fog` and `fx.fireflies`.
+  - Updated ambient audio loop to `"rain"`.
+- Verification:
+  - Unit tests: [WeatherFX.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/components/organisms/WeatherFX/__tests__/WeatherFX.spec.ts) and [WeatherCanvas.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/components/organisms/WeatherFX/__tests__/WeatherCanvas.spec.ts) (33 passed, 33 total).
 
 ## Session 2026-10-13: Red Flashy Hotel Voxel Model
 
