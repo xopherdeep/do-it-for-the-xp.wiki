@@ -147,9 +147,11 @@ hero to ask their Game Master, and a Game Master to register.
 
 A new class in `xophz-compass-xp` makes a parent who links from the game a Contributor on doit.forthexp.com.
 
-- It listens to `wp_create_application_password` (the Approve moment) and `application_password_did_authenticate`
-  (every request made with an application password), so membership also happens on the first API call if the
-  approval screen was reached some other way.
+- It listens to `admin_init` on the approval screen (`authorize-application.php`), because WordPress refuses to create an
+  application password for a network user who is not a member of the site (the rehearsal answer below explains why), so
+  the parent has to join before they press Approve. It also listens to `wp_create_application_password` (the Approve
+  moment) and `application_password_did_authenticate` (every request made with an application password), so membership
+  also happens on the first API call if the approval screen was reached some other way.
 - It acts only when all of these hold: WordPress is a network (`is_multisite()`); the application password's `app_id`
   is `TOWN_HALL_APP_ID`; the current site's address (`home_url()`, no trailing slash) is on an allowlist (filter
   `xp_town_hall_site_urls`, default `https://doit.forthexp.com`; the rehearsal adds its own); the user is not already
