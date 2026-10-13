@@ -204,7 +204,8 @@ ComponentName/
     - [ ] **UI Integration**: Connect `EquipmentItems.ts` actions to the new service.
 
 
-- [ ] **Hometown Expansion**:
+- [/] **Hometown Expansion**:
+    - [x] **Shops Basic Consumable Stock**: Stock basic items (Health Potion, Mana Potion, Ether, Elixir) across shops with immediate backpack delivery. ✅
     - **Bank**: Implement interest/investment mechanics for GP.
     - **Hospital**: Add "Wellness" checks and HP recovery mechanics.
 - [/] **Temple Creator**: Finish the `XpTempleCreator` to allow GMs to build custom training regimens.

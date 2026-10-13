@@ -1,9 +1,29 @@
 # Current Context
 
 > **Last Updated**: 2026-10-13  
-> **Focus Area**: Swamps Weather Rain FX
+> **Focus Area**: Basic Items in Shops (Potions, Ethers, Elixirs)
 
-## Session 2026-10-13: Swamps Weather Rain FX
+## Session 2026-10-13: Basic Items in Shops (Potions, Ethers, Elixirs)
+
+**What was done:**
+- Added basic in-game consumable items to catalogue presets in [rewardPresets.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/lib/services/shops/rewardPresets.ts):
+  - Defined `BASIC_CONSUMABLE_PRESETS`: Health Potion (50 GP), Mana Potion (75 GP), Ether (100 GP), and Elixir (200 GP).
+  - Added `consumableFromPreset` mapping them to `Accessory` with `AccessoryType.Virtual` and `tags: ["consumable", "preset"]`.
+  - Updated `ALL_REWARD_PRESETS` and `presetsNotIn` to include consumables in the Compendium catalogue.
+- Stocked shops across the starter world in [StarterWorld.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/lib/services/core/StarterWorld.ts):
+  - Hometown Market carries the complete catalogue (all basic consumables + real-life rewards).
+  - Regional shops stock Health Potion and Mana Potion alongside their rotating accessories.
+- Updated purchase service & flow in [PurchaseService.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/lib/services/shop/PurchaseService.ts):
+  - Implemented `isConsumableItem`: recognizes in-game consumables, potions, ethers, and elixirs.
+  - Added capacity validation: verifies `canCarry(hero, item)` before purchase; throws `PurchaseError("bag-full")` if inventory and storage are full without deducting GP.
+  - Added immediate fulfillment: purchases of in-game consumables add the item directly to `user.inventory` via `userStore.addInventoryItem(userId, consumableRawItem)` and log status as `"fulfilled"` (skipping physical GM handover queues).
+- Enhanced shop UI and dialogue copy:
+  - Added `shop.buy.consumableReceipt` and `shop.buy.bagFull` in [npc.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/lib/services/copy/catalog/npc.ts).
+  - Added `consumablePurchaseReceipt` and bag-full prompt handling in [shopPrompts.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/lib/services/shop/shopPrompts.ts).
+  - Wired consumable receipt and bag-full feedback in [AccessoryShop.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/MyPortal/HomeTown/AccessoryShop/AccessoryShop.ts).
+- Verification & Quality:
+  - Unit tests: [PurchaseService.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/tests/unit/PurchaseService.spec.ts) (42 passed), [StarterWorld.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/tests/unit/StarterWorld.spec.ts) (16 passed), [BattlePotions.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/tests/unit/BattlePotions.spec.ts) (24 passed), and [BattleItems.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/tests/unit/BattleItems.spec.ts) (23 passed).
+
 
 **What was done:**
 - Restored rain to swamp weather preset in [presets.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/components/organisms/WeatherFX/presets.ts):
