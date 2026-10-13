@@ -1,0 +1,283 @@
+# The Town Hall: the bridge to the community site — design
+
+Date: 2026-10-13. Status: design approved in chat by the owner, section by section; this spec awaits review.
+
+## Why
+
+The Town Hall is the building that faces the outside world. Its News tab already reads posts from doit.forthexp.com,
+but nothing goes the other way: the clerk's "Report Bug" and "Suggest Feature" only say "coming soon", and the
+Updates tab shows a made-up "Version 2.1.0" note. The owner wants the Town Hall to be the bridge between the
+community and the WordPress site, using what the site already does rather than building a new backend.
+
+Measured against S'moresUp's Campfire, which mixes three things in one feed:
+
+| Campfire part | Ours |
+|---|---|
+| Family wall | Family Chat (`src/app/Admin/XpChat/`, room `family-chat`), already built |
+| Community wall and support | The Town Hall, through doit.forthexp.com (this spec) |
+| Family connections | The multiplayer backlog (#1159), later |
+
+Success: anyone in the family can send a bug or an idea from inside the game and the owner sees it on the site; a
+Game Master can link the family's site account from the same place; nothing reaches the public without approval.
+
+## Decisions (owner, 2026-10-13)
+
+- **No new backend.** The site already has posts, comments, network accounts, WordPress's built-in app sign-in
+  (Application Passwords), the Bulletin Board plugin and Bug Net. The work is in the app, plus one small hook in
+  `xophz-compass-xp` (section 4).
+- **Two sites, one network.** doit.forthexp.com is the users' site; forthexp.com is the XP plugin's main page and the
+  network's main site. Accounts are created on forthexp.com (WordPress sends every network sign-up there) and work on
+  doit.forthexp.com because network accounts are shared. Network registration is on, for user accounts only
+  (changed by the owner 2026-10-13, verified).
+- **One account per family, held by the Game Master.** Heroes never get an account or an email (COPPA; this matches
+  #1161). Heroes post through the family's account, signed with their hero name.
+- **Two approvals for a hero's public post:** the family's Game Master in the game, then the owner on the site.
+  Bug reports are private and skip the Game Master.
+- **Sign-in: WordPress Application Passwords** (option 1). WP OAuth Server is installed but not used here.
+- **Membership: the XP plugin makes a linking parent a Contributor on doit.forthexp.com** (option 3), only for the
+  game's connection, never changing an existing member's role.
+- **The family wall is Family Chat.** The Town Hall gets a door to it.
+- **Ship in four steps**, each usable alone. The owner makes every site change, each in the step that needs it
+  (comment moderation now, because sign-ups are already open).
+- The Town Hall is free, not XP Pro.
+
+## 1. The screen
+
+Four tabs, moved from the header to a segment at the bottom of the page so they sit in thumb reach, stacked above
+the shared bottom nav (which is not touched):
+
+| Tab | Content | Source |
+|---|---|---|
+| News | Posts, newest first, with their approved comments under each | `GET /wp/v2/posts` excluding the Patch Notes category; `GET /wp/v2/comments?post=` |
+| Board | The four community boards, their published topics and replies; a hero's own waiting posts on top | Bulletin Board: `cafeteria_board`, `cafeteria_topic`, comments on topics |
+| Events | The hero's quests for the week ahead (unchanged) | The quest engine |
+| Updates | Patch notes, then the family stats card (unchanged) | Posts in the category with slug `patch-notes` |
+
+The boards shown are, in this order: `feature-requests`, `ideas-suggestions`, `comments-feedback`, `suggestion-box`.
+The `noo*` boards are not shown. Topics and News posts render through the existing `sanitizeHtml`.
+
+The header gains a **Family Chat** button (like the Hotel's ATM button) that opens the chat on a hero-reachable route
+(section 6). The clerk's FAB stays at the bottom centre.
+
+**The clerk's menu** (the existing `XpRevealPrompt`, Town Clerk voice, `townHall` accent):
+
+| Choice | Who sees it | Does |
+|---|---|---|
+| Post on the Board | Everyone | Pick a board, write a title and a message (section 3) |
+| Report a bug | Everyone | Write what happened; the app adds the details (section 3) |
+| Family registration | Game Master only | Link, show who is linked, unlink (section 2) |
+| Never mind | Everyone | Closes |
+
+"Submit Announcement" is removed; the Board covers it. A comment on a News post or a reply to a topic is written
+from that card ("Comment" / "Reply"), not from the clerk. "Game Master" uses the existing rule in `src/router/_Guards/gm.guard.ts`
+(`canAccessGameMaster`: an `isAdult` profile, or a Game Master masquerading).
+
+Every failure is a clerk line in the game's own dialog, never a bare error card (section 5).
+
+## 2. Linking the family
+
+The Town Hall always talks to doit.forthexp.com. The site is a build setting, `VUE_APP_TOWN_HALL_SITE` (default
+`https://doit.forthexp.com`), so the local rehearsal can point at the Docker WordPress.
+
+**When WordPress itself serves the app** and its `wpApiSettings.root` is the Town Hall site's REST root, the app uses
+that visitor's login (cookie and `X-WP-Nonce`, as `api.class.ts` does today). There is no link step and no stored
+password; "Family registration" shows "Signed in through the website".
+
+**Everywhere else** (app.forthexp.com, `ionic serve`, the phone apps), the Game Master links once per device:
+
+1. Clerk → Family registration → "I have an account" / "Create one" / "Never mind". The clerk reminds them that
+   their site display name is public and should not be their full name.
+2. "Create one" opens `https://www.forthexp.com/wp-signup.php` in a new tab. WordPress emails an activation link;
+   they activate, then come back and choose "I have an account".
+3. "I have an account" sends the browser to
+   `{site}/wp-admin/authorize-application.php` with:
+   - `app_name`: `Do It For The XP – {browser} on {platform}` (for example "Chrome on Android"), so each device shows
+     separately in the parent's WordPress profile and can be revoked alone;
+   - `app_id`: `7606ce60-29c7-43b6-9533-2063ee726df4` (`TOWN_HALL_APP_ID`, fixed, shared with the plugin);
+   - `success_url` and `reject_url`: the Town Hall's return route, shaped for the router's history mode the way
+     `proReturnUrl` is (`{origin}{pathname}#/town-hall/linked` with hash history, `{origin}/town-hall/linked`
+     otherwise).
+4. They sign in on doit.forthexp.com and press **Approve**. The plugin hook makes them a Contributor (section 4).
+5. WordPress redirects to the return route with `site_url`, `user_login` and `password` added to the query. With hash
+   history WordPress puts the query before the fragment, so the app reads `window.location.search` in both modes.
+   On reject the query carries `success=false`.
+6. The app takes the three values, removes them from the address bar at once (`history.replaceState`), then checks
+   them with `GET /wp/v2/users/me?context=edit` using Basic auth, and reads the connection's id from
+   `GET /wp/v2/users/me/application-passwords/introspect`. On success it stores the link (section 7) and the clerk
+   greets the parent by display name. If the check fails, nothing is stored and the clerk says so.
+7. **Unlink** (Game Master only) deletes the stored link on this device and tries
+   `DELETE /wp/v2/users/me/application-passwords/{uuid}`. If the site refuses, the clerk tells the parent to remove
+   "Do It For The XP – …" from their WordPress profile.
+
+The phone apps cannot receive a web redirect; they get a return link in step 4 of the build (section 9).
+
+## 3. Posting
+
+| What | Endpoint | Status on the site | Game Master step |
+|---|---|---|---|
+| Board topic | `POST /wp/v2/cafeteria_topic` `{title, content, status: "pending", cafeteria_board: [id]}` | Pending until the owner publishes | Heroes only |
+| Comment on a News post or a topic | `POST /wp/v2/comments` `{post, content}` | Held by the site's comment moderation | Heroes only |
+| Bug report | `POST /wp/v2/compass_bug` `{title, content, status: "pending", bug_status: "new", bug_priority: "medium", bug_type: "bug", bug_plugin: "do-it-for-the-xp", bug_url, bug_environment}` | Pending, never published | None |
+
+- **Signature.** Every topic and comment ends with a line naming the hero: `— {hero nickname}, from Do It For The XP`.
+  No real names, no family name.
+- **Bug details**, added by the app: app version, the route the hero was on, the platform and browser, and the time,
+  in `bug_environment` (plain text) and `bug_url` (the route). The app version is exposed at build time from
+  `package.json` (nothing exposes it today).
+- **Text only.** Contributors cannot upload images, and photos of children stay off a public site.
+- **Limits:** title up to 100 characters, message up to 2,000 (bugs up to 4,000), checked before the clerk accepts it.
+- **A hero's topic or comment** is saved as "waiting for your Game Master". It appears at the top of the hero's Board
+  tab and in a new **Town Hall** segment of the Game Master's Approvals page (`XpApprovals`), with Approve and
+  Reject. Approve moves it to the outbox; Reject marks it "not approved" and the hero can dismiss it. Like quest
+  approvals today, this works on the device the family shares; approving from a different phone waits for family
+  sync (#1161).
+- **A Game Master's own topic or comment** goes straight to the outbox.
+
+**The outbox.** Everything bound for the site waits in an outbox on the device ("I'll keep it on file"). It is sent
+when the Town Hall opens, right after linking, right after a Game Master approves, and when the device comes back
+online while the app is open. An item leaves the outbox only when the site confirms it; the Send button is disabled
+while a send is in flight. If a response is lost after the site saved the post, a retry can make a duplicate; it
+lands in the owner's pending queue, where it is deleted. Not linked yet: items stay queued and the clerk tells a
+hero to ask their Game Master, and a Game Master to register.
+
+## 4. The membership hook (xophz-compass-xp)
+
+A new class in `xophz-compass-xp` makes a parent who links from the game a Contributor on doit.forthexp.com.
+
+- It listens to `wp_create_application_password` (the Approve moment) and `application_password_did_authenticate`
+  (every request made with an application password), so membership also happens on the first API call if the
+  approval screen was reached some other way.
+- It acts only when all of these hold: the application password's `app_id` is `TOWN_HALL_APP_ID`; the current site's
+  host is on an allowlist (`doit.forthexp.com`, plus the local rehearsal host through a filter); the user is not
+  already a member of the current site (`is_user_member_of_blog`). Then it calls `add_user_to_blog` with the role
+  `contributor`.
+- It never changes the role of an existing member, so it cannot demote the owner or anyone else.
+- It does nothing on other sites of the network, even when the plugin is network-active.
+
+**To verify in the local rehearsal (first task of step 2):** whether a signed-in network user who is not yet a member
+of the site can open that site's `authorize-application.php`. If WordPress turns them away, the fallback is already in
+the design: approve on a site they can reach, and the `application_password_did_authenticate` listener adds them to
+doit.forthexp.com on the app's first call (`GET /wp/v2/users/me`).
+
+## 5. When things go wrong
+
+| Situation | What the clerk does |
+|---|---|
+| Site unreachable or offline (network error, timeout, 5xx) | "The courier hasn't arrived" with Try again; the tab keeps what it last showed; the outbox waits |
+| 401 on a linked device (link removed on the site) | Tells the Game Master the family must register again; deletes the stored link; keeps the outbox |
+| 403 on a post (the membership step did not happen) | Offers to redo Family registration; the item stays queued |
+| 400 (the site rejected the content) | Marks the item failed with the site's message; the Game Master can edit or delete it |
+| Parent pressed Reject on the WordPress screen | "Maybe another time"; nothing stored |
+| Patch Notes category missing | Updates shows the stats card and "No patch notes yet" |
+| A board is missing | That board is left out of the Board tab |
+
+Requests time out after 8 seconds (as `proClient` does).
+
+## 6. Family Chat for heroes
+
+The chat page lives at `/game-master/chat` (`xp-chat`), behind the Game Master guard, and nothing in the hero's
+portal links to it. A new route, `/town-hall/:userId/chat` (`town-hall-chat`), renders the same `XpChat.vue` for
+heroes; the Game Master route stays as it is. Before reusing it, check `XpChat` for Game-Master-only actions and hide
+them for heroes. `parentOf` gives the new route the Town Hall as its parent, so Back works from a fresh load.
+
+## 7. Modules and state
+
+New pure modules under `src/lib/services/townhall/`, each with a jest spec in `tests/unit/`:
+
+| Module | Holds |
+|---|---|
+| `townHallSite.ts` | The site URL and REST root, `TOWN_HALL_APP_ID`, the board slugs, the Patch Notes slug, the device's connection name, and whether the host page's nonce applies |
+| `townHallLink.ts` | Building the authorize URL and the return URL; reading the return query into `linked`, `rejected` or `none`; the URL to restore after stripping it |
+| `townHallClient.ts` | `fetch` with the right auth (Basic, nonce or none), the 8-second timeout, and status → error code (`offline`, `unauthorized`, `forbidden`, `invalid`, `server`) |
+| `townHallOutbox.ts` | The post state machine: `awaiting-gm` → `queued` → `sending` → `sent`, plus `rejected` and `failed`; who may approve; what each error code does to an item |
+| `townHallPosts.ts` | Turning a draft into the request body: signature, limits, bug details |
+
+The clerk's new lines join the Town Hall section of `src/lib/services/hometown/hometownPrompts.ts`.
+
+**State on the device**, in a new `TownHallDb` through `StorageService`:
+
+```ts
+interface TownHallLink {
+  siteUrl: string;
+  userLogin: string;
+  appPassword: string;
+  displayName: string;
+  linkedAt: number;
+  appPasswordUuid?: string;
+}
+
+interface TownHallPost {
+  id: string;                 // uuid, made on the device
+  kind: "topic" | "comment" | "bug";
+  heroId: string;
+  heroName: string;
+  createdAt: number;
+  status: "awaiting-gm" | "queued" | "sending" | "sent" | "rejected" | "failed";
+  board?: string;             // topic: board slug
+  postId?: number;            // comment: the post or topic it answers
+  title?: string;
+  body: string;
+  bug?: { route: string; environment: string };
+  remoteId?: number;          // the site's id once sent
+  error?: string;
+}
+```
+
+`TownHallDb` is not added to `BACKUP_STORES` (`src/lib/services/core/BackupService.ts`), so a backup file never
+carries the family's sign-in or unsent posts.
+
+**The page** follows the conventions: `TownHall.vue` becomes a `defineComponent` page with a sibling `TownHall.ts`
+and `_TownHall.scss`; each tab is a `<script setup>` component under `TownHall/components/`. The hardcoded
+`wpBaseUrl` goes; reads go through `townHallClient`. The Approvals segment is its own component
+(`XpTownHallApprovals.vue`) so `XpApprovals.vue` does not grow.
+
+## 8. Site setup
+
+The owner makes these changes; each can be undone, and each happens in the step that needs it.
+
+| Step | Change | Where |
+|---|---|---|
+| Done | Network registration: user accounts only | forthexp.com network settings |
+| Now | Settings → Discussion: "Comment must be manually approved" (sign-ups are open, so any network account can already comment through the website) | doit.forthexp.com |
+| 1 | Create the `Patch Notes` category (slug `patch-notes`) and post the first notes | doit.forthexp.com |
+| 2 | Install the updated `xophz-compass-xp` with the membership hook, after the local rehearsal passes | doit.forthexp.com |
+| 3 | Activate Bug Net. First check which GitHub repo it copies bugs to: if public, point it at a private repo or leave the GitHub copy off on this site. Keep bugs Pending; track them with Bug Net's own status | doit.forthexp.com |
+
+## 9. Slices
+
+1. **Read-only Town Hall.** Bottom tabs, News with comments, the Board (read), Updates with Patch Notes, the Family
+   Chat door and route, the new clerk menu (posting and registration still answer "coming soon"), the page split
+   into `.ts`/`.scss`/components, `townHallSite` and `townHallClient`. No site changes beyond the category.
+2. **Family registration.** Local rehearsal setup first (section 10), then the membership hook, `townHallLink`,
+   `TownHallDb`, link, check, unlink, the nonce path for the hosted app. Ends with the owner installing the plugin
+   update and linking our family on doit.forthexp.com.
+3. **Posting.** `townHallPosts`, `townHallOutbox`, Board topics, comments, bug reports, the Approvals segment, the
+   hero's waiting list, the error handling. Site change: Bug Net.
+4. **The phone apps.** A custom URL scheme (`com.forthexp.doit://town-hall/linked`) registered for iOS and Android,
+   an `appUrlOpen` listener (`@capacitor/app`, installed) feeding the same `townHallLink` parser, and the system
+   browser for the approve screen (`@capacitor/browser`, a new dependency).
+
+## 10. Testing
+
+- **Jest** for every module in section 7: authorize and return URLs in both history modes, parsing and stripping the
+  return query, auth headers per mode, error-code mapping, every outbox transition and who may make it, signatures,
+  limits and bug details.
+- **The local rehearsal** on the Docker WordPress (`Xophz-COMPASS`, "My Compass"). It serves plain http, so
+  Application Passwords need `WP_ENVIRONMENT_TYPE` set to `local` there. The membership hook can only be tested on a
+  network: first check whether the local install is one; if not, turn it into a small network with a stand-in for
+  doit.forthexp.com. Install Bulletin Board and Bug Net there, then run link → topic → Game Master approve → owner
+  approve, plus a bug report, with `VUE_APP_TOWN_HALL_SITE` pointing at it.
+- **Cypress** at 390×844 (`tests/e2e/specs/town-hall.spec.js`, run with `--browser chrome`): the bottom tabs, News,
+  Board and Updates from fixtures through `cy.intercept` (never the live site), the clerk menu for a hero and for a
+  Game Master, the Family Chat door.
+- **`chemx verify`** before every commit.
+- **The live check** at the end of step 2 and of step 3: the owner links our family on doit.forthexp.com, posts one
+  test topic and one bug, approves, then deletes them.
+
+## Out of scope
+
+- Family wall sync across devices and family connections (#1159–#1161).
+- Photos and attachments; editing or deleting a sent post from the app.
+- Notifications when someone replies.
+- WP OAuth Server; moving doit.forthexp.com into a network of its own; a sign-up page on doit.forthexp.com.
+- Accounts for heroes.
