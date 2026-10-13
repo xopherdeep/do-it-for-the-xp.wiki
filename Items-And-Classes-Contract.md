@@ -77,19 +77,26 @@ plus one nudge made only of existing `ClassPassive` fields, so no engine changed
 | --- | --- |
 | Warrior | Braces like a wall: Defend takes a quarter of the strike instead of half. |
 | Mage | Items and abilities cost 25 % less MP; wins restore 10 % MP. |
-| Thief | +25 % GP from quests and chests; Run Away succeeds 90 % against monsters. |
+| Thief | +25 % GP from quests and chests; slips away: the parting strike of a Run Away lands at half (the brace factor). |
 | Monk | Each chore earns +1 minute on the clock; +1 AP on every win. |
 | Knight (Warrior 10) | Warrior's wall (brace 0.25), and every win heals 5 % HP. |
 | Berserker (Warrior 10) | Brace 0.35 (Defend takes 35 % of the strike), and every win heals 15 % HP. |
 | White Mage (Mage 10) | Mage's 25 % MP discount; wins restore 20 % MP and heal 10 % HP. |
 | Black Mage (Mage 10) | 35 % off every MP cost; wins restore 10 % MP. |
-| Assassin (Thief 10) | Run Away succeeds 90 % against monsters; +30 % GP from quests and chests. |
+| Assassin (Thief 10) | Slips away like the Thief (the parting strike lands at half); +30 % GP from quests and chests. |
 | Ranger (Thief 10) | +25 % GP from quests and chests; each chore earns +1 minute on the clock. |
 | Martial Artist (Monk 10) | Each chore earns +2 minutes on the clock; +1 AP on every win. |
 | Mystic (Monk 10) | +2 AP on every win; wins restore 10 % MP. |
 | Paladin (Knight 10 + Mystic 10) | Warrior's brace, and wins heal 10 % HP. |
-| Ninja (Assassin 10 + Berserker 10) | Thief's run, and the beast's first strike of every fight is skipped. |
+| Ninja (Assassin 10 + Berserker 10) | Thief's slip-away, and the beast's first strike of every fight is skipped (so is the parting strike, if it is still owed). |
 | Sage (White Mage 10 + Mystic 10) | Mage's discount doubled (50 %), and Monk's minute. |
+
+Run Away (QR8, docs/Quest-Rooms-Spec.md 5.6): a run always works for every class. It costs one **parting strike**
+(a full beast strike) unless the fight is free. `runChance` stays on the table only as a flag: a class that has it
+set (Thief, Assassin, Ninja) slips away, so the parting strike is softened through the brace factor (half, or less
+with trained guts), once, even when the hero was also bracing. The number itself is no longer read, and
+`escapeChanceAgainst` and its 75/90/50/25 odds are gone. The Ninja's `skipFirstStrike` dodges the parting strike
+while it is still owed.
 
 Rules: `calculateLevelUp` adds the class level bonus (`getClassStatBonus`) to max HP/MP on a normal level-up
 too. The eight advanced classes and Paladin, Ninja and Sage become pickable in the Class Codex once

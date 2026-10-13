@@ -25,7 +25,7 @@ existing profile changes. Under each stat the sheet prints the live effect: "Tra
 | Perception | Mind | Increases Maximum MP capacity | nothing | **+2 % chance to find GP when searching a temple room**, up to +30 % (`hunt`) |
 | Intelligence | Mind | Decreases MP cost for active abilities | +MP × class `intelligenceMultiplier` | unchanged, **and 1 % off every MP cost**, up to 25 %, compounding with the Mage/Sage discount (`heroMpBill`: BattleItems, ItemUse) |
 | Wisdom | Mind | Boosts MP recovery and meditation rate | +MP × class `wisdomMultiplier` | unchanged; the copy now says so |
-| Agility | Spirit | Gain more AP when completing tasks | 8+ (special) leaps clear of temple traps; read as battle `speed`, unused | **+1 % Run Away odds** (up to +25 %, 95 % ceiling in all) **and +1 s per chore on the battle clock** (up to 120 s); traps as before |
+| Agility | Spirit | Gain more AP when completing tasks | 8+ (special) leaps clear of temple traps; read as battle `speed`, unused | **+1 % chance to dodge the parting strike when you run** (up to +25 %, and never past 50 % in all) **and +1 s per chore on the battle clock** (up to 120 s); traps as before |
 | Focus | Spirit | Influence chances of receiving bonus AP points | nothing | flavour for now (AP is paid by the chore, not rolled) |
 | Flow | Spirit | Reduces AP cost for active abilities | nothing (abilities have no AP cost) | flavour for now |
 | Awareness | Heart | Influences the amount of GP awarded | nothing | **+1 % GP from temple chests, searches and the gate**, up to +25 %, multiplied with the Thief/Ninja +25 % (`heroGold` in `earnGold`) |
@@ -45,8 +45,9 @@ mechanics that did not exist.
 
 - **Battle engine** (`BattleService`): `BattlePassive` gained `strikeFactor` and `runChanceBonus`; `BattleField.ts`
   hands the engine `heroPassive(hero)`. `strikeDamage(maxHp, attack, braced, roll, braceFactor, strikeFactor)`:
-  the strike share first, then the brace, each floored, never below 1. Run Away: beast odds (or the Thief's 90 %)
-  + agility, never past 95 %. Clock: the Monk's minute + agility's seconds per chore.
+  the strike share first, then the brace, each floored, never below 1. Run Away always works and costs one parting
+  strike (QR8): a Thief's or Ninja's slip softens it through the brace factor, and agility (`runChanceBonus`) is
+  the chance to dodge it outright, capped at 50 % (`PARTING_DODGE_CEILING`). Clock: the Monk's minute + agility's seconds per chore.
 - **MP bill**: `heroMpBill(cost, hero)` = floor(cost × (1 − class) × (1 − intelligence)); 0 stays 0.
 - **Temple gold** (`RoomInteractions`): `earnGold` → `heroGold`; `hunt` adds perception to the chance and luck to the
   top of the range; the secret chest rolls its gold up to `luckyTop`.

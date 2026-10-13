@@ -10,10 +10,10 @@
 1. A beast is a chore. Its checklist items are the hero's **attacks**.
 2. **Attack** slides the checklist up; confirming a chore ("Did you finish it?" → **Done!**) deals `ceil(maxHealth / chores)` damage, pops a "-50" over the beast, empties a chore pip and refills the clock.
 3. The **attack clock** runs: `attackCooldown` minutes (default 3) per remaining chore. When it empties the beast strikes for about 12% of the hero's max HP (bosses bite harder). The hit lands when the hero taps through "{Beast} attacks!": the screen shakes, flashes red, the phone buzzes and the HP odometer rolls down while the damage line types.
-4. **Defend** takes a glancing hit now (half a strike, one second later) and buys a fresh full clock. **Run Away** asks first ("Your finished chores won't count"), then rolls 75% / miniboss 50% / boss 25% (always escapes from a free fight).
+4. **Defend** takes a glancing hit now (half a strike, one second later) and buys a fresh full clock. **Run Away** asks first ("Your finished chores won't count"), then always gets away: one parting strike on the way out (softened for a Thief or Ninja or a bracing hero, dodged by Chronos' ice, Thor's Hammer, a Ninja's owed miss or trained agility), nothing at all in a free fight.
 5. Last chore = beast defeated. Rewards land **immediately** (or are **held** as a pending Quest Log entry when the Game Master requires approval), the outcome is recorded, HP is restored to full, and only then the celebration plays: strobe, arena collapse, fanfare, the **victory card** counting up XP / GP / AP ("2 chores in 4:12", LEVEL UP ribbon), level-up lines, walk home.
 6. Free fights (random encounters, the room editor's Test Fight) pay 1 AP per beast and no XP/GP.
-7. Every fight ends at full HP; defeat restores HP before the game-over splash (which sends the hero to the hospital).
+7. A win keeps the HP the beast left; a defeat admits the hero to the Hospital (full HP and MP, a flat bill, the hero grounded while it is owed). See Battle-Field-Contract-v2.md.
 8. Chores finished earlier today are remembered per hero and fight (`battleProgress.ts`); reopening the fight restores them ("{Beast} is still hurt from earlier!").
 9. Every exit (victory, escape, game over, hardware back → Run Away confirm) returns to where the fight started.
 
@@ -84,4 +84,4 @@ Outcomes written elsewhere: quest victories call `recordBattleCompletion` (or `c
 
 - **Goods / Abilities** stay off the battle menu until items have in-battle effects ([Equipment-Mechanics](./Equipment-Mechanics.md)).
 - Battle music tracks are remote (starmen.net) and silent offline; the fanfare and every effect are local.
-- The hospital's paid heal is still a stub; for now every fight ends at full HP.
+- The hospital's paid heal and the free bench are real (`Lodging.ts`); a hero at 0 HP is admitted automatically and billed (`hospitalAdmission.ts`).
