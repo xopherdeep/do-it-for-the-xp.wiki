@@ -64,8 +64,8 @@ the family. Out (B): syncing quests, claims and approvals; more than one home de
 **Needs first:** Town Hall Phase 2 (plan `2026-10-13-town-hall-wp-bridge.md`, Tasks 7 to 12): the site client
 (TH2), the rehearsal network (TH7), the membership hook (TH8) and the link on the device (TH10).
 
-**Ships hidden** behind the build flag `VUE_APP_MULTIPLAYER` (off in production, on in development and the
-rehearsal) until A's first piece is ready. With the flag off nothing is queued and nothing is sent.
+**Ships hidden** behind the build flag `VUE_APP_MULTIPLAYER` (off in production) until A's first piece is ready.
+Development builds also read `localStorage["xp:multiplayer"] = "on"`, so the shared dev server needs no restart. With the flag off nothing is queued and nothing is sent.
 
 ## 2. The server
 
@@ -94,7 +94,7 @@ A WP-Cron job deletes events older than 90 days, link codes past their expiry, a
 | `POST /family` `{family_id, device_id}` | parent | Ties the family to the account; answers `created`, `home`, `home-elsewhere` or `other-family` (section 4) |
 | `POST /family/move` `{family_id, device_id}` | parent | Makes this device the family's home device |
 | `GET /family` | parent, hero key | The family and its heroes' cards; age groups only for the parent |
-| `PUT /heroes/{hero_id}` `{nickname, age_group}` | parent | Registers or updates a hero |
+| `POST /heroes/{hero_id}` `{nickname, age_group}` | parent | Registers or updates a hero |
 | `DELETE /heroes/{hero_id}` | parent | Removes the hero: card gone, phones revoked |
 | `POST /heroes/{hero_id}/link-codes` | parent | A new link code (section 5) |
 | `POST /devices/claim` `{code, device_id, label}` | anyone | Trades a link code for a hero key |
@@ -117,7 +117,7 @@ A WP-Cron job deletes events older than 90 days, link codes past their expiry, a
 
 The app's `TownHallAuth` (TH2) gains a fourth kind, `{ kind: "hero"; key: string }`, which `authHeaders` turns into
 `X-XP-Hero-Key`. `TownHallError` gains `siteCode?: string`, the WordPress error code (`xp_family_moved` and so
-on), so the app can tell the cases apart. Both are small changes to the TH2 client, made after TH2 lands.
+on), so the app can tell the cases apart, and `retryAfterSec?: number` from a `Retry-After` header. Both are small changes to the TH2 client, made after TH2 lands.
 
 ## 4. The family and its heroes
 
@@ -129,29 +129,29 @@ calls `POST /family` with its family ID and device ID from `familyIdentity.ensur
 | has no family | `created`; this device is home | Registers the heroes, sends their cards |
 | has this family, this device is home | `home` | Carries on |
 | has this family, home is another device | `home-elsewhere` | Asks: "This family's home is another device. Make this one home?" Yes calls `POST /family/move`; the old home's next send gets 409 `xp_family_moved` |
+| has no family, but this family ID is another account's | 403 `xp_family_taken` | Says the family is registered to another account (a second parent joining is B's multi-GM) |
 | has a different family | `other-family` with that family's ID | Says the account already runs another family. Choices: link this phone as a hero's phone (with a code from the home device), or move the family over with a backup file. Family Sync (B) is what puts one family on several devices |
 
 On the free plan a family has **one home device**: the device that holds the family's quests, pays rewards and
 sends cards. Moving home is how a family changes phones. B lifts the limit.
 
-**Heroes.** The home device registers every hero on it, the Game Masters included, with `PUT /heroes/{id}`, and
-again when a hero's nickname or age group changes. Removing a profile on the device calls `DELETE /heroes/{id}`.
+**Heroes.** The home device registers every hero on it, the Game Masters included, with `POST /heroes/{id}`, again
+when a hero is added or their age group changes; a nickname change travels in the hero's next card. Removing a profile on the device calls `DELETE /heroes/{id}`.
 Only these go to the server: hero ID, nickname, age group, and the card (section 7). Never the full name, birthday,
 email, passcode, favourite thing or favourite food.
 
 The **nickname** is the profile's `name.nick`. A hero with no nickname is registered only after the Game Master
-gives one in the hero's Phones section (prefilled with the first name), where the clerk reminds them that friends
-will see it. Nicknames are 1 to 40 characters.
+gives one: the family card says so and opens the profile form, and the clerk reminds them that friends will see it. Nicknames are 1 to 40 characters.
 
 **Age groups:** `child` (under 13), `teen` (13 to 17), `adult`.
 
 - From the birthday when the profile has one; Game Master profiles (`isAdult`) are `adult`.
-- Otherwise the Game Master picks in the hero's Phones section. Until they do, the hero counts as `child`.
+- Otherwise the Game Master picks in the family card. Until they do, the hero counts as `child`.
 - Only a parent call can set it, and the base only stores it. A enforces the party rules that read it.
 
 ## 5. Kid phones
 
-**Link codes.** On the home device the Game Master opens a hero's Phones section and taps **Link a phone**.
+**Link codes.** On the home device the Game Master taps a hero's **Phones** in the family card, then **Link a phone**.
 `POST /heroes/{id}/link-codes` returns a code of 8 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (no 0, O, 1, I or
 L), shown as `ABCD-EFGH`, valid for 10 minutes and once. The server stores only its hash. A new code for the same
 hero replaces the old one. The screen shows the QR, the typed code and a countdown.
@@ -189,7 +189,7 @@ Nothing else: no approvals, no posting, no link codes, no other hero.
 - No hero picker, no backup or restore, no Game Master console.
 - The card refreshes when the app opens and when it comes back to the front.
 
-**Managing phones.** The hero's Phones section (Game Master only) lists that hero's phones from `GET /devices`: label,
+**Managing phones.** The same modal (Game Master only) lists that hero's phones from `GET /devices`: label,
 when linked, when last seen, **Remove**. Removing calls `DELETE /devices/{id}`. A removed phone's next call gets 401;
 it shows "This phone was unlinked. Ask your Game Master to link it again." with **Start fresh**, which clears kid mode
 and returns the phone to the normal first run.
@@ -280,7 +280,7 @@ interface HeroCard {
 }
 ```
 
-The server keeps the newest `hero.card` per hero (by `at`) in `xp_family_heroes.card`. The home device compares each
+The server keeps the newest `hero.card` per hero (by `at`) in `xp_family_heroes.card`, and the hero's nickname from it. The home device compares each
 hero's card with the last one it sent and queues a new one only when something changed. The age group is stored
 beside the card but is not part of it. Streaks and badges join the card when the app has them; it has neither today.
 
@@ -294,11 +294,14 @@ with `wp eval`.
 Rewards are XP and AP only, never gold. The home device, after each download:
 
 1. Takes each `reward.granted` whose ID is not on its paid list.
-2. Adds the XP and AP to the hero through the existing reward path, and writes a quest log line with a new source
-   `"party"` (`QuestLogSource`), so the hero sees "Party bonus".
-3. Adds the ID to the paid list in the same write.
+2. Looks for its receipt, the quest log entry with `questId` `party:{event id}` and the new source `"party"`
+   (`QuestLogSource`), so the hero sees "Party bonus". No receipt: it writes one, pays the XP and AP through
+   `applyQuestRewards`, then marks the receipt `rewardsApplied`. A receipt not yet marked is paid and marked; a
+   marked one is not paid again.
+3. Adds the ID to the paid list and saves the last-seen number.
 
-A reward is paid once even if the download repeats or the last-seen number is lost. Paid IDs older than 90 days are
+A reward is paid once even if the download repeats, the last-seen number is lost, or the app stops between paying
+and saving. Paid IDs older than 90 days are
 dropped, because the server no longer holds those events.
 
 ## 9. App modules and state
@@ -346,8 +349,9 @@ cards, the phones list and kid mode, and runs the send and download moments.
 
 **Screens:**
 
-- A **Phones** section on each hero's profile, Game Master only: nickname check, age group, Link a phone (QR, code,
-  countdown), the phone list with Remove. Its own `<script setup>` component, so the profile page does not grow.
+- A **family card** in Settings → Family, Game Master only: each hero's nickname check and age group, and a
+  **Phones** button that opens that hero's Link a phone modal (QR, code, countdown, the phone list with Remove).
+  Both are their own `<script setup>` components, so neither Family Settings nor the profile form grows.
 - The first-run screen gains **I'm a hero with a family code**.
 - `/link` (reads the code, claims, enters kid mode), `/hero-phone` (kid mode's home), and the unlinked screen.
 - Every message is a clerk line in the game's dialog (`XpRevealPrompt`, `hometownPrompts.ts`), never a toast or a
@@ -361,6 +365,7 @@ cards, the phones list and kid mode, and runs the send and download moments.
 | 401 on the parent's link | The Town Hall's rule: the link is removed, the Game Master registers again; the queue is kept |
 | 401 on a hero key | The unlinked screen with Start fresh |
 | 403 `xp_family_not_member` | Offers Family registration |
+| 403 `xp_family_taken` | Says the family is registered to another account |
 | `POST /family` answers `home-elsewhere` or `other-family`; 409 `xp_family_moved` on a send | The home question from section 4; sending stops until it is answered |
 | 404 `xp_family_code_invalid` | "That code didn't work. Ask your Game Master for a new one." |
 | 429 | Waits for `Retry-After`, then sends again |
@@ -372,7 +377,7 @@ cards, the phones list and kid mode, and runs the send and download moments.
    `grant_reward`. PHP tests through the plugin's runner. Runs on the rehearsal network from TH7.
 2. **The family on the server.** `TownHallAuth` and `TownHallError` additions, `familyServer`, `ageGroup`,
    `heroCard`, `familyEvents`, `eventOutbox`, the store, binding on link with the home question, registering heroes,
-   cards and public events, the Phones section without linking.
+   cards and public events, the family card without linking.
 3. **Kid phones.** `deviceLink`, Link a phone, the QR, `/link`, the scanner on the phone apps, kid mode and
    `/hero-phone`, the phone list and Remove, the unlinked screen.
 4. **Rewards.** `eventInbox`, paying once, the `"party"` quest log source, then the full rehearsal run.
@@ -391,7 +396,7 @@ cards, the phones list and kid mode, and runs the send and download moments.
 - **The rehearsal network** (TH7): link the family, register heroes, make a code, claim it in a second browser, see
   kid mode, send events, download them, call `grant_reward` with `wp eval`, check the reward is paid once on the home
   device, remove the phone and see the unlinked screen.
-- **Cypress** at 390×844 with `cy.intercept` (never the live site): the Phones section, the QR and countdown, `/link`
+- **Cypress** at 390×844 with `cy.intercept` (never the live site): the family card, the QR and countdown, `/link`
   with a good and a bad code, `/hero-phone`, the unlinked screen.
 - **`chemx verify`** before every commit.
 
