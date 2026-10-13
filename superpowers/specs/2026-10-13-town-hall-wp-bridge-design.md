@@ -77,7 +77,8 @@ Every failure is a clerk line in the game's own dialog, never a bare error card 
 ## 2. Linking the family
 
 The Town Hall always talks to doit.forthexp.com. The site is a build setting, `VUE_APP_TOWN_HALL_SITE` (default
-`https://doit.forthexp.com`), so the local rehearsal can point at the Docker WordPress.
+`https://doit.forthexp.com`). Development builds also read an override from `localStorage` key `xp:townHallSite`, so
+the local rehearsal can point the shared dev server at it without restarting it.
 
 **When WordPress itself serves the app** and its `wpApiSettings.root` is the Town Hall site's REST root, the app uses
 that visitor's login (cookie and `X-WP-Nonce`, as `api.class.ts` does today). There is no link step and no stored
@@ -94,13 +95,14 @@ password; "Family registration" shows "Signed in through the website".
    - `app_name`: `Do It For The XP – {browser} on {platform}` (for example "Chrome on Android"), so each device shows
      separately in the parent's WordPress profile and can be revoked alone;
    - `app_id`: `7606ce60-29c7-43b6-9533-2063ee726df4` (`TOWN_HALL_APP_ID`, fixed, shared with the plugin);
-   - `success_url` and `reject_url`: the Town Hall's return route, shaped for the router's history mode the way
-     `proReturnUrl` is (`{origin}{pathname}#/town-hall/linked` with hash history, `{origin}/town-hall/linked`
-     otherwise).
+   - `success_url` and `reject_url`: the Town Hall's own address for the hero on screen, shaped for the router's
+     history mode the way `proReturnUrl` is (`{origin}{pathname}#/town-hall/{userId}` with hash history,
+     `{origin}/town-hall/{userId}` otherwise). A separate `/town-hall/linked` route is not possible: the Town Hall's
+     route is `/town-hall/:userId?/`, so "linked" would be read as a hero id.
 4. They sign in on doit.forthexp.com and press **Approve**. The plugin hook makes them a Contributor (section 4).
-5. WordPress redirects to the return route with `site_url`, `user_login` and `password` added to the query. With hash
-   history WordPress puts the query before the fragment, so the app reads `window.location.search` in both modes.
-   On reject the query carries `success=false`.
+5. WordPress redirects back to the Town Hall with `site_url`, `user_login` and `password` added to the query. With
+   hash history WordPress puts the query before the fragment, so the Town Hall reads `window.location.search` when it
+   loads, in both modes. On reject the query carries `success=false`.
 6. The app takes the three values, removes them from the address bar at once (`history.replaceState`), then checks
    them with `GET /wp/v2/users/me?context=edit` using Basic auth, and reads the connection's id from
    `GET /wp/v2/users/me/application-passwords/introspect`. On success it stores the link (section 7) and the clerk
@@ -147,9 +149,10 @@ A new class in `xophz-compass-xp` makes a parent who links from the game a Contr
 - It listens to `wp_create_application_password` (the Approve moment) and `application_password_did_authenticate`
   (every request made with an application password), so membership also happens on the first API call if the
   approval screen was reached some other way.
-- It acts only when all of these hold: the application password's `app_id` is `TOWN_HALL_APP_ID`; the current site's
-  host is on an allowlist (`doit.forthexp.com`, plus the local rehearsal host through a filter); the user is not
-  already a member of the current site (`is_user_member_of_blog`). Then it calls `add_user_to_blog` with the role
+- It acts only when all of these hold: WordPress is a network (`is_multisite()`); the application password's `app_id`
+  is `TOWN_HALL_APP_ID`; the current site's address (`home_url()`, no trailing slash) is on an allowlist (filter
+  `xp_town_hall_site_urls`, default `https://doit.forthexp.com`; the rehearsal adds its own); the user is not already
+  a member of the current site (`is_user_member_of_blog`). Then it calls `add_user_to_blog` with the role
   `contributor`.
 - It never changes the role of an existing member, so it cannot demote the owner or anyone else.
 - It does nothing on other sites of the network, even when the plugin is network-active.
@@ -248,12 +251,12 @@ The owner makes these changes; each can be undone, and each happens in the step 
 1. **Read-only Town Hall.** Bottom tabs, News with comments, the Board (read), Updates with Patch Notes, the Family
    Chat door and route, the new clerk menu (posting and registration still answer "coming soon"), the page split
    into `.ts`/`.scss`/components, `townHallSite` and `townHallClient`. No site changes beyond the category.
-2. **Family registration.** Local rehearsal setup first (section 10), then the membership hook, `townHallLink`,
+2. **Family registration.** The rehearsal network first (section 10), then the membership hook, `townHallLink`,
    `TownHallDb`, link, check, unlink, the nonce path for the hosted app. Ends with the owner installing the plugin
    update and linking our family on doit.forthexp.com.
 3. **Posting.** `townHallPosts`, `townHallOutbox`, Board topics, comments, bug reports, the Approvals segment, the
    hero's waiting list, the error handling. Site change: Bug Net.
-4. **The phone apps.** A custom URL scheme (`com.forthexp.doit://town-hall/linked`) registered for iOS and Android,
+4. **The phone apps.** A custom URL scheme (`com.forthexp.doit://town-hall`) registered for iOS and Android,
    an `appUrlOpen` listener (`@capacitor/app`, installed) feeding the same `townHallLink` parser, and the system
    browser for the approve screen (`@capacitor/browser`, a new dependency).
 
@@ -262,11 +265,12 @@ The owner makes these changes; each can be undone, and each happens in the step 
 - **Jest** for every module in section 7: authorize and return URLs in both history modes, parsing and stripping the
   return query, auth headers per mode, error-code mapping, every outbox transition and who may make it, signatures,
   limits and bug details.
-- **The local rehearsal** on the Docker WordPress (`Xophz-COMPASS`, "My Compass"). It serves plain http, so
-  Application Passwords need `WP_ENVIRONMENT_TYPE` set to `local` there. The membership hook can only be tested on a
-  network: first check whether the local install is one; if not, turn it into a small network with a stand-in for
-  doit.forthexp.com. Install Bulletin Board and Bug Net there, then run link → topic → Game Master approve → owner
-  approve, plus a bug report, with `VUE_APP_TOWN_HALL_SITE` pointing at it.
+- **The local rehearsal** on a throwaway WordPress network in Docker (`tools/townhall-rehearsal/`, port 8090: a
+  subdirectory network whose `/doit` site stands in for doit.forthexp.com). The owner's "My Compass" Docker site is a
+  single site, so it is not used for this and is not changed; the plugin's PHP unit tests still run through its
+  existing harness. The rehearsal serves plain http, so it sets `WP_ENVIRONMENT_TYPE` to `local` for Application
+  Passwords. It mounts Bulletin Board, Bug Net and the XP plugin from `Xophz-COMPASS`, then runs link → topic → Game
+  Master approve → owner approve, plus a bug report, with the `xp:townHallSite` override pointing at it.
 - **Cypress** at 390×844 (`tests/e2e/specs/town-hall.spec.js`, run with `--browser chrome`): the bottom tabs, News,
   Board and Updates from fixtures through `cy.intercept` (never the live site), the clerk menu for a hero and for a
   Game Master, the Family Chat door.
