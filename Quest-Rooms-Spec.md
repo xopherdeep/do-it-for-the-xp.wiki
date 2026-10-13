@@ -87,6 +87,8 @@ A temple's combat rooms hold **quests** instead of loose beasts. Each quest alre
 
 A classic room (`content.beasts`, with no `questId` and no `quest`) is never resolved. A `questId` that no longer resolves and has no template leaves an **empty lair** (no fight), and the editor flags it.
 
+**List rooms.** A room may hold several quests in `content.questIds`; a single `questId` reads as a list of one. Each hero meets the one open for them (open before pending before done before away, ties to list order). When none of them is theirs, the first live one sleeps there (`notYours`); when none is live, the template fills the room, else it is an empty lair. The Game Master's readers (the quest tab, the size meter and the editor card) read a list room by its **headline quest**: the biggest live one, ties to list order. A sealed (`lockOnEnter`) room holds one quest, because a hero coming back from a won fight is resealed in an uncleared fight room. Code: `src/lib/services/temples/questRooms.ts` (`roomQuestIds`, `headlineQuest`, `resolveRoomQuest`).
+
 ### 5.3 A room's status for a hero
 The status reads the hero's board item: `getQuestBoardForUser(hero, now, _, questEffects)`.
 

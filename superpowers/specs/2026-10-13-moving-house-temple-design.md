@@ -1,7 +1,6 @@
 # The Old House, built like a house: a smarter Moving Day temple
 
-Date: 2026-10-13. Status: design approved in chat by the owner (room model, floors, the whole design); this spec
-awaits review.
+Date: 2026-10-13. Status: implemented 2026-10-13 (moving temple commits through the Old House name plate, 8618f25e); see the plan docs/superpowers/plans/2026-10-13-moving-house-temple.md.
 
 ## Why
 
