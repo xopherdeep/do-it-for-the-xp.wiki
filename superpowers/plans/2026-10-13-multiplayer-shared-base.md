@@ -498,7 +498,7 @@ it("never builds a server kind", () => expect(() => newEvent("reward.granted", "
 - Consumes: Tasks 13 to 17; `cy.seedWorld()`; the Town Hall link step of `tests/e2e/specs/town-hall.spec.js` (visit the Town Hall return address with the three query values, intercept `users/me` and `introspect`)
 - Produces: a spec that sets `localStorage["xp:multiplayer"] = "on"`, intercepts `**/wp-json/xp-family/v1/**` from fixtures (never the live site) and covers: Family Settings shows the card with the heroes and the age picker; Phones → Link a phone shows a QR image, `ABCD-EFGH` and the countdown; `/link?code=ABCDEFGH` (fresh storage) lands on `/hero-phone` with the nickname and level; a bad code shows the clerk's line; `GET /family` answering 401 `xp_family_key_revoked` shows the unlinked screen, and Start fresh returns to the profile chooser.
 
-- [ ] **Step 1: Write the spec.**
+- [x] **Step 1: Write the spec.**
 - [ ] **Step 2: Run** it. Expected: PASS (it exercises shipped code; a failure is a bug in Tasks 13 to 17, fixed there).
 - [ ] **Step 3: Commit:** `commit_paths "test(multiplayer): the family card, Link a phone and kid mode in Cypress (MP19)" <files>`
 

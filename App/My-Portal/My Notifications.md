@@ -11,3 +11,12 @@ Heroes receive notifications for quest approvals, rejections, blood moons, level
 ## Feed & Management
 * Tapping the Notifications item opens the `XpNotifications` modal.
 * The modal allows viewing notifications, following quest links, marking items as read, or clearing the history.
+
+## OS & Background Delivery
+* **Notification Channels (Android)**:
+  * `battle-alerts`: High importance (sound and heads-up) for ambush alerts and beast encounters while away.
+  * `chore-reminders`: Default importance for upcoming chore deadlines and due notices.
+* **Background & Away Encounters**:
+  * On leaving the application, the encounter clock calculates the exact timestamp for the next random encounter and pre-schedules an OS alert via Capacitor Local Notifications.
+  * On return, pending alerts are cleared from the tray and the ambush triggers immediately. Overdue chore ambushes name both the beast and the chore.
+
