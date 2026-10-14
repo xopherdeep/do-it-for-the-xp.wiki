@@ -315,9 +315,10 @@ ComponentName/
 - [x] **Server** (xophz-compass-xp, `xp-family/v1`): families, heroes, link codes, hero keys, the event stream, server rewards (MP1–MP6). Batch review open: #6087.
 - [x] **App foundations**: the flag, age groups, hero cards, event kinds, the family routes client, game signals, the send queue, family binding (MP7–MP11).
 - [x] **Family store sending** (MP12 #1305) and **the family card in Family Settings** (MP13 #1306).
-- [/] **Kid phones**: link codes and phone key (MP14 #1307, done), Link a phone, /link, kid mode (MP15-MP17).
-- [ ] **Rewards paid once** (MP18), review #1331, Cypress (MP19), the rehearsal run (MP20), final review #1332.
-- [ ] **Party tab**: replace the mock data (#1334), then family data from the event stream (#1335).
+- [x] **Kid phones**: link codes and phone key (MP14 #1307), Link a phone (MP15 #1308), /link claiming (MP16 #1309), kid mode (MP17 #1310).
+- [x] **Rewards paid once** (MP18 #1311), review #1331, Cypress screens (MP19 #1312).
+- [/] **Rehearsal & review**: the rehearsal run (MP20 #1313 queued), final review #1332.
+- [/] **Party tab**: replace the mock data with real data (done, #1334), family data from the event stream (#1335).
 - [ ] **Specs**: part 2, the party and body double (#1336); part 3, Family Sync (#1337).
 - [ ] **Owner**: the Founder's Lifetime decision (#1338); install the plugin update on doit.forthexp.com (#1339).
 

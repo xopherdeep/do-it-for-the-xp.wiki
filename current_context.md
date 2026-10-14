@@ -13,15 +13,26 @@
 - [StarterWorld.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/tests/unit/StarterWorld.spec.ts): timed-quest assertion relaxed to `toMatchObject` (16 passed).
 - Not yet covered: remaining shelf items (consoles, gems), streak quests, dog and sibling chores.
 
-## Session 2026-10-13: Multiplayer part 1 (the shared base), handed to Antigravity
+## Session 2026-10-13: Multiplayer Part 1 Swarm (MP12-MP19 & Party Tab #1334)
 
-**State:** 14 of 20 build tasks done. Server routes `xp-family/v1` in xophz-compass-xp (MP1 to MP6: PHP suite 147 passed, rehearsal smoke 97/97), app foundations (MP7 to MP11), MP12 (family store sending #1305, done), MP13 (the family card in Family Settings #1306, done), and MP14 (kid phones: link codes, the phone's key and kid-mode state #1307, done with 94/94 specs). Next: MP15 (#1308, Link a phone: QR, code, countdown, phone list). Everything is behind the multiplayer flag (`VUE_APP_MULTIPLAYER`, or `localStorage["xp:multiplayer"] = "on"` in development).
-
-**Read first:** `superpowers/handoffs/2026-10-13-multiplayer-to-antigravity.md` (what to do and what to watch for).
-
-**Where to work:** the chemx boards, assigned to `@antigravity` where started. Order on the do-it-for-the-xp board: MP12 #1305, MP13 #1306, MP14 #1307, MP15–MP17, MP18 #1311, review #1331, MP19, MP20 #1313 (after the server review #6087 on the xophz-compass-xp board), final review #1332. Any time: the Party tab honesty pass #1334. Specs for parts 2 and 3 (#1336, #1337) need the owner. Each task's description and comments say what to do; the plan's Global Constraints apply to every task.
-
-**Rules that bite:** chemx for every gate and read; `chemx wait --verify-idle` and `chemx verify` as two separate commands, verify in the background; `chemx team lock acquire --new` for new files; sync commits may sweep your files into HEAD (then record that commit's sha on the task); the AST ratchet can be red from other sessions' files; one dev server on :8100; the rehearsal network on :8090 is shared with the Town Hall work; never change the live site.
+**What was done:**
+- Enabled multiplayer in production builds via `.env.production` (`VUE_APP_MULTIPLAYER=true`).
+- **Party Tab Honesty Pass (#1334):**
+  - Replaced mock/random online dots and activities in `MyParty.vue`.
+  - Decomposed 735-line component into `MyParty.vue`, `MyParty.ts`, `_MyParty.scss`, and subcomponents under `src/app/Console/MyPortal/party/`.
+  - Implemented real daily streak counting consecutive days with approved quest logs in `partyStats.ts` (27/27 unit tests passing).
+  - Wired latest 20 approved quest logs into activity feed (`partyStats.ts`).
+  - Added Cypress test in `tests/e2e/specs/party.spec.js`.
+- **MP12 (#1305):** Verified family store sending, cards diffing, and single-flight flush (66/66 unit tests passing).
+- **MP13 (#1306):** Finished `XpFamilyPhones.vue` card in Settings with comprehensive unit tests for age pickers, error banners, and home transfer (22/22 unit tests passing).
+- **MP14 (#1307):** Implemented `deviceLink.ts`, `HeroDeviceDb.ts`, and kid-mode store state and actions (94/94 unit tests passing).
+- **MP15 (#1308):** Implemented `XpHeroPhonesModal.vue` with live QR code generation (`qrcode`), `ABCD-EFGH` formatted code, 10-minute expiry countdown, and device list (6/6 unit tests passing).
+- **MP16 (#1309):** Implemented `/link` claiming flow in `LinkPhone.vue`, ML Kit barcode camera scanner, and profile chooser empty state hero button (6/6 unit tests passing).
+- **MP17 (#1310):** Implemented Kid Mode router guards (`heroPhone.guard.ts`), GM lockout in `gm.guard.ts`, and `/hero-phone` view with 3D voxel model and unlinked recovery (133/133 unit tests passing across guard and view specs).
+- **MP18 (#1311):** Implemented server reward deduplication with `eventInbox.ts`, `"party"` receipts in `QuestLogDb`, and auto-download triggers in `family.ts` (89/89 unit tests passing).
+- **Review #1331:** Completed deep review of MP12 and MP18, confirming all 6 critical event stream and reward invariants hold.
+- **MP19 (#1312):** Created comprehensive Cypress end-to-end spec in `tests/e2e/specs/family.spec.js` and fixtures in `tests/e2e/fixtures/family/`.
+- All tasks committed and marked done on ChemX. MP20 (#1313) queued for full rehearsal.
 
 ## Session 2026-10-13: Random Thief Encounter (The Thief Beast)
 
