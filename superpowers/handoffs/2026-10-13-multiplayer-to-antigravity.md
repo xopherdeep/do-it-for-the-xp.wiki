@@ -81,7 +81,35 @@ Dependencies are enforced by chemx. Don't use `--ignore-deps`.
 - Never reset the network or delete anything else. `famparent` must end a run with no family.
 - While the smoke runs, its 429 check also throttles claims from the Docker address.
 
-**Never change the live site** (doit.forthexp.com, forthexp.com). Installing the plugin there is owner task #1339. No pushes unless the owner asks.
+**Never change the live site** (doit.forthexp.com, forthexp.com). Installing the plugin there is owner task #1339. Pushing is allowed: see Push below.
+
+## Push (the owner's instruction, 2026-10-13: finish the job, commit and push)
+
+"Finish the job" means every part 1 task through FINAL REVIEW #1332, plus Party tab #1334 and #1335. The specs (#1336, #1337) still need the owner.
+
+Push after each task's commit, once its gates pass. Never push your own red typecheck or failing specs. In every repo the routine is the same:
+
+1. `git fetch origin`.
+2. If you're behind, `git merge --no-edit origin/<branch>`. Never rebase, stash or force-push.
+3. Push.
+
+If a merge conflicts, or would touch files that hold someone else's uncommitted edits, stop. Block the task and ask the owner.
+
+**Order: the plugin and docs first, then the pointers that reference them.**
+
+1. **Plugin** (xophz-compass-xp, branch `main`): `git -C <plugin> push origin main`.
+2. **The plugin's pointer** in the COMPASS superproject (`/home/xopher/www/x/Xophz-COMPASS`, branch `main`):
+   - `git -C /home/xopher/www/x/Xophz-COMPASS commit -m "chore: bump xp (multiplayer: <task>)" -- wp-content/plugins/xophz-compass-xp`
+   - Then push `origin main`. This follows the earlier "chore: bump xp" commits.
+   - A path-only commit leaves other sessions' staged work alone.
+3. **Docs submodule** (branch `master`): `git -C docs push origin master`.
+4. **The docs pointer** in the app: `git commit -m "docs: bump the docs submodule (<what>)" -- docs`. This path-only commit is the one allowed exception to commit_paths, because commit_paths can't commit a submodule pointer.
+5. **App** (do-it-for-the-xp, branch `master`): `git push origin master`.
+
+**What a push does:**
+- **App:** a push to `master` runs CodeQL and `deploy-pages.yml`, which deploys to Cloudflare Pages (app.forthexp.com). Multiplayer stays hidden there because `VUE_APP_MULTIPLAYER` is unset in production. Anything outside the flag goes live, such as the Party tab fix #1334.
+- **Plugin:** a push to `main` only runs the auto-version pipeline. Nothing is deployed.
+- **After each push** CI commits an "auto-bump version [skip ci]", so the next push needs a fetch and merge first.
 
 ## Rules that must stay true (spec, plus decisions made since)
 
