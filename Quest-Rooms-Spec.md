@@ -308,16 +308,18 @@ Template schedule rules:
 
 ## 12. Migration
 
-1. **Unedited shipped temples** (`seedSignature` matches) refresh to the rebuilt layouts on the next start (`planSeedSync` → `refresh`). Their rooms become quest rooms and stay dormant (classic fights) until a live quest matches. Starter-world quests match at once by beast:
-   - Wind: Dust Bunny King
-   - Shadow: Dish Goblin, Crumb Gremlin
-   - Ice: Socktopus, Laundry Lurker
-   - Earth: Weed Wyrm
-   - Light: Homework Hydra
-   - Moon: Fang Fairy
-   - Storm: Bed Basilisk
+1. **Unedited shipped temples** (`seedSignature` matches) refresh to the rebuilt layouts on the next start (`planSeedSync` → `refresh`). Their rooms become quest rooms and stay dormant (classic fights) until a live quest matches. Starter-world quests match at once by beast, except two that have no beast and match through the library's suggestion (marked below). The audit spec `ShippedTemplesAudit.spec.ts` pins this list:
+   - Wind: Dust Bunny King, Fluffalo
+   - Earth: Weed Wyrm, Droop Dryad, Plop Golem, Zoomie Zephyr, Kibble Kobold (suggested for "Feed the Loyal Familiar")
+   - Water: none
+   - Shadow: Dish Goblin, Crumb Gremlin, Plate Pixie, Gravy Ghoul, Stickyfoot Slime
+   - Fire: Hangry Hob, Simmer Salamander
+   - Ice: Socktopus, Leftover Lich, Laundry Lurker
+   - Light: Backpack Boggart, Homework Hydra, Pop Quiz Poltergeist (suggested for "Study the Ancient Tomes")
+   - Moon: Fang Fairy, Pajama Pooka, Grubgoblin, Hairball Harpy, Scroll Troll, Snooze Sloth, Night Owlbear
+   - Storm: Bed Basilisk, Shoe Shrew, Toybox Troll
 
-   These starter quests keep their ids, difficulties and pay. The Quests tab shows the real size and flags tier mismatches (the starter Laundry Lurker is a 3 in Ice's boss room).
+   These starter quests keep their ids, difficulties and pay. The Quests tab shows the real size and flags tier mismatches (the starter Laundry Lurker is a 3 in Ice's boss room, Wrangle the Fluffalo a 2 in Wind's, Pacify the Night Owlbear a 1 in Moon's, Study the Ancient Tomes a 1 in Light's).
 2. **Edited temples** are kept as they are, with classic rooms. The editor converts them room by room.
 3. **Generated temples** (`gen-*`) stay classic (non-goal).
 4. **Hero progress.** Saved `clearedRooms` keys of rooms that turned into quest rooms are re-derived on the first sync. A beast the hero beat in a dormant room stays beaten until a blood moon, as today.
