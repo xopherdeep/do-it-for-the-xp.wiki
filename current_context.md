@@ -3,6 +3,14 @@
 > **Last Updated**: 2026-10-13  
 > **Focus Area**: Random Thief Encounter (The Thief Beast)
 
+## Session 2026-10-13: Multiplayer part 1 (the shared base), handed to Antigravity
+
+**State:** 11 of 20 build tasks done. Server routes `xp-family/v1` in xophz-compass-xp (MP1–MP6: PHP suite 147 passed, rehearsal smoke 97/97), app foundations (MP7–MP11). MP12 (family store sending) and MP13 (family card) were swept into HEAD by sync commit eb36e484 and need finishing (85 specs pass as committed). Everything is behind the multiplayer flag (`VUE_APP_MULTIPLAYER`, or `localStorage["xp:multiplayer"] = "on"` in development).
+
+**Where to work:** the chemx boards, assigned to `@antigravity` where started. Order on the do-it-for-the-xp board: MP12 #1305, MP13 #1306, MP14 #1307, MP15–MP17, MP18 #1311, review #1331, MP19, MP20 #1313 (after the server review #6087 on the xophz-compass-xp board), final review #1332. Any time: the Party tab honesty pass #1334. Specs for parts 2 and 3 (#1336, #1337) need the owner. Each task's description and comments say what to do; the plan's Global Constraints apply to every task.
+
+**Rules that bite:** chemx for every gate and read; `chemx wait --verify-idle` and `chemx verify` as two separate commands, verify in the background; `chemx team lock acquire --new` for new files; sync commits may sweep your files into HEAD (then record that commit's sha on the task); the AST ratchet can be red from other sessions' files; one dev server on :8100; the rehearsal network on :8090 is shared with the Town Hall work; never change the live site.
+
 ## Session 2026-10-13: Random Thief Encounter (The Thief Beast)
 
 **What was done:**

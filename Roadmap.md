@@ -305,3 +305,19 @@ ComponentName/
 - [x] **World map 3D voxel models**: 9 custom voxel stages inspired by map icons wired to XpStageModel organism with performance throttling and center FAB clearance. ✅
 - [ ] **Remove the dead WordPress API** path and the pages still reading it (board #21).
 - [ ] **Browser walk-through / e2e suite** (board #13): first rendered verification of the whole loop.
+
+---
+
+## 🌐 Multiplayer (in progress, added 2026-10-13)
+
+> The app as a gamified virtual body double: Families and Parties, joined by QR, heroes on their own phones. Part 1 of 3, the shared base, is being built; part 2 (A, the party and body double) and part 3 (B, Family Sync, XP Pro) need specs. **The work is tracked on the chemx boards, not here:** app epics #1299 (part 1) and #1333 (what comes next) on the do-it-for-the-xp board (`chemx team task list --sprint=mp-base --all`, `--sprint=mp-next`), server epic #6080 on the xophz-compass-xp board. Spec: `superpowers/specs/2026-10-13-multiplayer-shared-base-design.md`; plan: `superpowers/plans/2026-10-13-multiplayer-shared-base.md`; idea backlog: #1159.
+
+- [x] **Server** (xophz-compass-xp, `xp-family/v1`): families, heroes, link codes, hero keys, the event stream, server rewards (MP1–MP6). Batch review open: #6087.
+- [x] **App foundations**: the flag, age groups, hero cards, event kinds, the family routes client, game signals, the send queue, family binding (MP7–MP11).
+- [/] **Family store sending** (MP12 #1305) and **the family card in Family Settings** (MP13 #1306): committed, finishing.
+- [ ] **Kid phones**: link codes, Link a phone, `/link`, kid mode (MP14–MP17).
+- [ ] **Rewards paid once** (MP18), review #1331, Cypress (MP19), the rehearsal run (MP20), final review #1332.
+- [ ] **Party tab**: replace the mock data (#1334), then family data from the event stream (#1335).
+- [ ] **Specs**: part 2, the party and body double (#1336); part 3, Family Sync (#1337).
+- [ ] **Owner**: the Founder's Lifetime decision (#1338); install the plugin update on doit.forthexp.com (#1339).
+
