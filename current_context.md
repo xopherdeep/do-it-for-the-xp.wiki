@@ -1,9 +1,28 @@
 # Current Context
 
 > **Last Updated**: 2026-10-13  
-> **Focus Area**: Random Thief Encounter (The Thief Beast)
+> **Focus Area**: Family Invites, Hero Phone Linking & Party Tab Wireup
 
-## Session 2026-10-13: S'moresUp coverage in starter seeds
+## Session 2026-10-13: Family Invites & Party Hub Wireup
+
+**What was done:**
+- **Party Invites Hub (`XpShareApp.vue` at `/tell-a-friend`):**
+  - Replaced legacy mock referral placeholder with active Family & Party Invites Hub.
+  - Added "Invite Your Family" section with "Add Hero on this Device" (opens `AddProfile.vue` modal) and "Link a Hero's Phone (QR Code)" (opens `XpHeroPhonesModal.vue`).
+  - Added direct link to Town Hall if unlinked, plus link to Family Settings.
+  - Added "Invite Friends & Allies" section with real share sheet (`@capacitor/share`) and "Copy Invite Link" action.
+- **Party Tab Action Wiring (`PartyRosterTab.vue` + `MyParty.ts` / `MyParty.vue`):**
+  - Added prominent "+ Add Hero / Invite Family" action button to the Party Roster.
+  - Added per-hero phone linking quick action button (`<i class="fad fa-mobile-alt"></i>`) in the roster.
+  - Wired Action Sheet dialog to create new profiles or generate pairing QR codes / codes for heroes on demand.
+- **Family Settings Onboarding (`XpFamilyPhones.vue`):**
+  - Added graceful unlinked card when multiplayer flag is on but Town Hall is not yet connected (`data-cy="family-phones-connect"`).
+  - Added direct button to navigate to Town Hall to complete multiplayer setup.
+  - Updated unit tests in `XpFamilyPhones.spec.ts` (22/22 passing).
+- **Verification:**
+  - `chemx test tests/unit/XpFamilyPhones.spec.ts tests/unit/partyStats.spec.ts` (49/49 passing).
+  - `chemx typecheck` clean.
+  - `chemx check` clean (0 hazards across all modified components).
 
 **What was done:**
 - Source: screenshots in `tools/For the xp/` (S'moresUp chores, boss fights, reward shelf).
