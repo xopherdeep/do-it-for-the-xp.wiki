@@ -3,9 +3,19 @@
 > **Last Updated**: 2026-10-13  
 > **Focus Area**: Random Thief Encounter (The Thief Beast)
 
+## Session 2026-10-13: S'moresUp coverage in starter seeds
+
+**What was done:**
+- Source: screenshots in `tools/For the xp/` (S'moresUp chores, boss fights, reward shelf).
+- [StarterWorld.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/lib/services/core/StarterWorld.ts): 3 new categories (`cat-family`, `cat-health`, `cat-bosses`) and new quests mapped to library beasts where one fits.
+- [rewardPresets.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/lib/services/shops/rewardPresets.ts): 12 new GP shop rewards (boba, pizza night, game nights, spa, Lego, bike and more).
+- [AbilityPresets.ts](file:///home/xopher/www/x/do-it-for-the-xp/src/lib/services/abilities/AbilityPresets.ts): 3 new real-life AP powers (Car DJ, App Extension Time, YES Day).
+- [StarterWorld.spec.ts](file:///home/xopher/www/x/do-it-for-the-xp/tests/unit/StarterWorld.spec.ts): timed-quest assertion relaxed to `toMatchObject` (16 passed).
+- Not yet covered: remaining shelf items (consoles, gems), streak quests, dog and sibling chores.
+
 ## Session 2026-10-13: Multiplayer part 1 (the shared base), handed to Antigravity
 
-**State:** 11 of 20 build tasks done. Server routes `xp-family/v1` in xophz-compass-xp (MP1–MP6: PHP suite 147 passed, rehearsal smoke 97/97), app foundations (MP7–MP11). MP12 (family store sending) and MP13 (family card) were swept into HEAD by sync commit eb36e484 and need finishing (85 specs pass as committed). Everything is behind the multiplayer flag (`VUE_APP_MULTIPLAYER`, or `localStorage["xp:multiplayer"] = "on"` in development).
+**State:** 14 of 20 build tasks done. Server routes `xp-family/v1` in xophz-compass-xp (MP1 to MP6: PHP suite 147 passed, rehearsal smoke 97/97), app foundations (MP7 to MP11), MP12 (family store sending #1305, done), MP13 (the family card in Family Settings #1306, done), and MP14 (kid phones: link codes, the phone's key and kid-mode state #1307, done with 94/94 specs). Next: MP15 (#1308, Link a phone: QR, code, countdown, phone list). Everything is behind the multiplayer flag (`VUE_APP_MULTIPLAYER`, or `localStorage["xp:multiplayer"] = "on"` in development).
 
 **Read first:** `superpowers/handoffs/2026-10-13-multiplayer-to-antigravity.md` (what to do and what to watch for).
 

@@ -372,11 +372,11 @@ it("never builds a server kind", () => expect(() => newEvent("reward.granted", "
   - failures: `unlinked` calls the Town Hall store's `forgetLink()` and keeps the queue; `not-member` and `taken` set `problem`; rejected ids are logged with `debug`
   - `onQuestPaid` → `quest.done` with the quest's `difficulty` (0 when the quest is gone)
 
-- [ ] **Step 1: Write the failing tests:** after `bind`, one `hero.card` per hero; an unchanged profile queues nothing; a hero added after `bind` is saved with `saveHero`, then its card queued; an `unlinked` failure calls `forgetLink` and keeps the events; level 3 → 4 queues `hero.card` and `hero.leveled`; `emitQuestPaid` queues `quest.done` with the stored difficulty; `flush` sends one batch and settles it; two `flush()` calls at once send once; an `offline` failure leaves the events queued with a `nextTryAt`; a `rate-limited` failure waits `retryAfterMs`; `home: "home-elsewhere"` queues nothing; a `moved` failure sets `home` to `"home-elsewhere"` and stops sending.
-- [ ] **Step 2: Run.** Expected: FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run.** Expected: PASS.
-- [ ] **Step 5: Commit** after `chemx verify`: `commit_paths "feat(multiplayer): hero cards, quest events and the send moments (MP12)" src/lib/store/stores/family.ts tests/unit/familyStore.spec.ts`
+- [x] **Step 1: Write the failing tests:** after `bind`, one `hero.card` per hero; an unchanged profile queues nothing; a hero added after `bind` is saved with `saveHero`, then its card queued; an `unlinked` failure calls `forgetLink` and keeps the events; level 3 → 4 queues `hero.card` and `hero.leveled`; `emitQuestPaid` queues `quest.done` with the stored difficulty; `flush` sends one batch and settles it; two `flush()` calls at once send once; an `offline` failure leaves the events queued with a `nextTryAt`; a `rate-limited` failure waits `retryAfterMs`; `home: "home-elsewhere"` queues nothing; a `moved` failure sets `home` to `"home-elsewhere"` and stops sending.
+- [x] **Step 2: Run.** Expected: FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run.** Expected: PASS.
+- [x] **Step 5: Commit** after `chemx verify`: `commit_paths "feat(multiplayer): hero cards, quest events and the send moments (MP12)" src/lib/store/stores/family.ts tests/unit/familyStore.spec.ts`
 
 ### Task 13: The family card in Family Settings
 
@@ -389,11 +389,11 @@ it("never builds a server kind", () => expect(() => newEvent("reward.granted", "
 - Consumes: Task 11 (`useFamilyStore`), `needsAgePick`, `cardOf`, `familyNotice`, `homeQuestionPrompt`
 - Produces: `<xp-family-phones />`, rendered only when `enabled` and the family is linked; emits nothing. Each hero row: nickname (or the `family.needsNickname` line with an Edit button that opens the existing profile form), an age-group picker when `needsAgePick`, and a **Phones** button (opens Task 15's modal; disabled until Task 15 exists, and while the hero has no nickname). A `home-elsewhere` banner with **Make this home** (`homeQuestionPrompt`, then `makeHome`); `other-family`, `taken` and `not-member` banners with their lines (`not-member` links to the Town Hall's Family registration).
 
-- [ ] **Step 1: Write the failing tests:** rows for two heroes; one without a nickname shows the nickname line and no Phones button; the age picker shows for a kid with no birthday, not for a GM; picking `teen` calls `setAgeGroup("h-2", "teen")`; `home: "home-elsewhere"` shows the banner and Yes calls `makeHome`.
-- [ ] **Step 2: Run.** Expected: FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run.** Expected: PASS.
-- [ ] **Step 5: Commit** after `chemx verify`: `commit_paths "feat(multiplayer): the family card in Family Settings (MP13)" <files>`
+- [x] **Step 1: Write the failing tests:** rows for two heroes; one without a nickname shows the nickname line and no Phones button; the age picker shows for a kid with no birthday, not for a GM; picking `teen` calls `setAgeGroup("h-2", "teen")`; `home: "home-elsewhere"` shows the banner and Yes calls `makeHome`.
+- [x] **Step 2: Run.** Expected: FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run.** Expected: PASS.
+- [x] **Step 5: Commit** after `chemx verify`: `commit_paths "feat(multiplayer): the family card in Family Settings (MP13)" <files>`
 
 ## Phase 3: Kid phones (app repo)
 
@@ -411,11 +411,11 @@ it("never builds a server kind", () => expect(() => newEvent("reward.granted", "
   - `HeroDeviceDb` (`__xp_hero_device`, key `device`): `interface HeroDevice { siteUrl: string; familyId: string; heroId: string; deviceId: string; key: string; label: string; linkedAt: number; card: HeroCard | null; unlinked?: boolean }`; `getDevice()`, `saveDevice(d)`, `clearDevice()`; `getHeroDeviceDb()`
   - store: state `device: HeroDevice | null`, `phones: HeroPhone[]`; computed `isKidMode` (`device !== null`); actions `claim(code: string): Promise<"linked" | FamilyProblem>`, `refreshCard(): Promise<void>` (hero auth; `key-revoked` marks `unlinked`), `forgetDevice(): Promise<void>`, `linkCode(heroId): Promise<LinkCode>`, `loadPhones(): Promise<void>`, `removePhone(id: number): Promise<void>`. In kid mode `init` loads the device, calls `refreshCard`, and binds nothing.
 
-- [ ] **Step 1: Write the failing tests:** `normalizeCode("abcd efgh")` and `("ABCD-EFGH")` → `ABCDEFGH`, `("ABCDEFG0")` → null (Review Focus 5); `formatCode("ABCDEFGH")` → `ABCD-EFGH`; `linkUrl("ABCDEFGH", { origin: "https://app.forthexp.com", pathname: "/" }, true)` → `https://app.forthexp.com/#/link?code=ABCDEFGH`, path mode → `https://app.forthexp.com/link?code=ABCDEFGH`; `readLink` of both, and `site` read in development and dropped in production; `phoneLabel("Mia", "", "ios")` → `Mia's iPhone`; store: `claim` saves the device, calls `adoptFamily(familyId)` and sets `isKidMode`; a `code-invalid` rejection saves nothing; `refreshCard` updates the card; a `key-revoked` sets `unlinked: true`; `forgetDevice` clears it; `BACKUP_STORES` has no `__xp_hero_device`.
-- [ ] **Step 2: Run.** Expected: FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run.** Expected: PASS.
-- [ ] **Step 5: Commit** after `chemx verify`: `commit_paths "feat(multiplayer): link codes, the phone's key and kid-mode state (MP14)" <files>`
+- [x] **Step 1: Write the failing tests:** `normalizeCode("abcd efgh")` and `("ABCD-EFGH")` → `ABCDEFGH`, `("ABCDEFG0")` → null (Review Focus 5); `formatCode("ABCDEFGH")` → `ABCD-EFGH`; `linkUrl("ABCDEFGH", { origin: "https://app.forthexp.com", pathname: "/" }, true)` → `https://app.forthexp.com/#/link?code=ABCDEFGH`, path mode → `https://app.forthexp.com/link?code=ABCDEFGH`; `readLink` of both, and `site` read in development and dropped in production; `phoneLabel("Mia", "", "ios")` → `Mia's iPhone`; store: `claim` saves the device, calls `adoptFamily(familyId)` and sets `isKidMode`; a `code-invalid` rejection saves nothing; `refreshCard` updates the card; a `key-revoked` sets `unlinked: true`; `forgetDevice` clears it; `BACKUP_STORES` has no `__xp_hero_device`.
+- [x] **Step 2: Run.** Expected: FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run.** Expected: PASS.
+- [x] **Step 5: Commit** after `chemx verify`: `commit_paths "feat(multiplayer): link codes, the phone's key and kid-mode state (MP14)" <files>`
 
 ### Task 15: Link a phone
 
