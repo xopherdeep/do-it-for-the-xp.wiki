@@ -322,3 +322,10 @@ ComponentName/
 - [ ] **Specs**: part 2, the party and body double (#1336); part 3, Family Sync (#1337).
 - [ ] **Owner**: the Founder's Lifetime decision (#1338); install the plugin update on doit.forthexp.com (#1339).
 
+### 👤 Account (added 2026-10-15)
+
+> The family's account is the Game Master's Town Hall link: one WordPress account on doit.forthexp.com, stored on the device as an Application Password. `Settings, Account` is parked as Coming soon (the develop branch's page is kept at `tools/reference/develop/AccountSettings.vue`).
+
+- [ ] **Account page from the Town Hall link**: the menu's way to link and unlink (the Town Hall page keeps its prompt); show the login, display name and email from `wp/v2/users/me`; the plan from the XP Pro store; email and password changes open the site's profile page.
+- [ ] **Google and Apple sign-in**: the site offers them on its sign-in and authorize pages (an owner-installed social login plugin on the network; Apple needs a developer account and Sign in with Apple set up), then the Account page lists them as linked accounts. No app-side OAuth.
+
