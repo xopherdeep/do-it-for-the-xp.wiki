@@ -33,6 +33,11 @@ rooms that block the way.
 - **One cell is one LTTP screen.** A 2x2 hall becomes a 2x2 block of open cells, like LTTP's own pause map.
 - **Small nudges are welcome.** The owner's 4 extra Eagle rooms stay; the shop, save point, camp and Master Room are
   ours. The maps are a homage, not a tracing exercise, and can change later.
+- **Chores wake floor by floor (owner, 2026-10-19).** Wake on arrival (#1435) turns a shipped temple's monster rooms
+  into real quests the first time a hero walks in. For the big LTTP temples that would wake 15 or more chores at once,
+  each with a schedule and ambushes. Instead, walking in wakes the entrance floor; every other floor wakes the first
+  time the hero reaches it. Side rooms reuse the beasts of the must-clear rooms on their own floor, so a floor wakes
+  only its must-clear chores.
 - **No "new layout shipped" notice.** The owner did not edit the shipped temples; unedited copies refresh on their own.
 - Level 3 of Zelda 1 (shaped like 卍) was discussed for Water and dropped with the move to LTTP.
 
@@ -134,9 +139,24 @@ wall on the only way forward gets a Bomb chest in a reachable cell before it. Th
 **Chores.** The quest plan per temple moves from `regenerate.ts` into `dress.ts` and grows to cover every must-clear
 room with a different beast of the theme. Difficulty: must-clear monsters 1-2, minibosses 3-5, the boss 8-13; the
 easiest go nearest the entrance (path distance, stable sort), as in `docs/Quest-Rooms-Spec.md` section 11. Side rooms
-cycle through the theme's beasts. Where a theme has fewer beasts than must-clear rooms, the room repeats one (marked in
-the plan) until the art lands. A room's chore stays a template: it becomes a real chore only when the family has a
-quest with that beast (section 5.2), so a big temple never floods anyone's quest list.
+cycle through the beasts of the must-clear monster rooms on their own floor (a floor with none borrows the nearest
+floor's), so they never add a chore of their own. Where a theme has fewer beasts than must-clear rooms, the room repeats
+one (marked in the plan) until the art lands.
+
+## Waking floor by floor
+
+`src/lib/services/temples/wakeOnEntry.ts` today wakes every monster room of a shipped temple, once per hero per temple,
+remembered in `questEffects.templesWokenAt[templeId]`. It changes to once per hero per floor:
+
+- **Walking in** wakes the monster rooms of the entrance floor. **Arriving on another floor** (stairs, a pit, a
+  teleport) wakes that floor's, the first time.
+- The memory key becomes `${templeId}@${floor}`. A legacy key `templeId` counts as the entrance floor woken.
+- Everything else stays as #1435 built it: one `tq-` quest per beast, a beast another hero woke takes this hero in as an
+  assignee, the family's own quests are never joined, a Game Master's profile wakes nothing, minibosses and bosses never
+  wake by themselves, and the Temple Quests tab can still wake any template by hand.
+- **A floor that wakes beasts says so** with an in-world reveal ("Three beasts stir on 2F"), never an Ionic alert, in
+  the temple's own accent (the in-world UI rules). A floor with nothing new to wake says nothing.
+- A one-floor temple (Wind) wakes everything on entry, exactly as today.
 
 ## Fight-room drops (engine)
 
@@ -176,6 +196,8 @@ painted. Original beasts 001-093 are family art and are never overwritten.
 4. **Wind's 1:1 pass**: the Eagle's contents and doors from `LoZ_1.dot`, the owner's 4 rooms kept. Needs 1 and the
    converter's Wind match.
 5. **Beast art list** from the converter's report.
+6. **Floor-by-floor waking**: `wakeOnEntry.ts`, the arrival hook in the temple screen, the reveal. Stands alone; it must
+   land before the first LTTP temple ships (step 3).
 
 ## Testing
 
@@ -187,6 +209,8 @@ painted. Original beasts 001-093 are family art and are never overwritten.
   model.
 - Converter: the JSON files are checked by a jest spec of their own shape (cells, floors, both-ends doors).
 - Locally: one spec at a time with `chemx test <spec>`; the full suite runs on the PR (CI).
+- Waking: jest specs for the entrance floor waking on entry, another floor waking on first arrival (stairs and pit),
+  no second wake on a floor, the legacy key read as the entrance floor, and a one-floor temple waking whole.
 - One Cypress run through Tower of Hera (the smallest), entrance to Master Room.
 
 ## Out of scope
