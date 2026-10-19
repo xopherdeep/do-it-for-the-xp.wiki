@@ -121,6 +121,7 @@
   export interface OutfitChange { piece: LookPiece; look: HeroLook }
   export const outfitOnClassProgress = (before: ClassProgress, after: ClassProgress, look: HeroLook): OutfitChange | null
   export const startingLookFor = (jobClass: string | undefined, base: HeroLook = DEFAULT_LOOK): HeroLook   // the class's level 1 outfit and colours
+  export const catchUpOutfit = (hero: LookHero | null | undefined): OutfitChange | null   // heroes who passed the levels before this shipped (spec section)
   ```
 
 - [ ] **Step 1: Write the failing tests**:
@@ -133,6 +134,8 @@
   - `the same progress twice answers null`
   - `never answers an outfit the hero does not own`
   - `startingLookFor("Warrior") wears outfit:warrior-1 and keeps hair, face and skin from the base`
+  - `catchUpOutfit dresses a Warrior 10 who wears a tunic and has seen no class piece in outfit:warrior-10`
+  - `catchUpOutfit answers null once a class piece is seen, or when a class outfit is already worn, or when nothing is owned`
 - [ ] **Step 2: Run** `chemx test tests/unit/classOutfits.spec.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement** `classOutfits.ts`. The rule: if `after.jobClass !== before.jobClass` the piece is `classOutfitFor(after.jobClass, after.classLevels[after.jobClass] ?? 1)`; else if the current class's level crossed 5 or 10 the piece is `classOutfitFor(after.jobClass, newLevel)`; a piece equal to `look.outfit` answers null.
 - [ ] **Step 4: Run** the spec. Expected: PASS.
@@ -148,7 +151,7 @@
 
 **Interfaces:**
 - Consumes: Task 3 (`classProgressOf`, `outfitOnClassProgress`, `startingLookFor`), Task 1 (`pieceById`).
-- Produces: `userStore.grantLook(userId: string, pieceId: string): boolean`, `userStore.markLookSeen(userId: string, pieceIds: readonly string[]): void`.
+- Produces: `userStore.grantLook(userId: string, pieceId: string): boolean`, `userStore.markLookSeen(userId: string, pieceIds: readonly string[]): void`, `userStore.dressHero(userId: string, look: HeroLook): void` (writes the look and persists; the catch-up and nothing else calls it).
 
 - [ ] **Step 1: Write the failing tests** in `tests/unit/HeroLook.spec.ts`:
   - `setJobClass dresses the hero in the new class's outfit and persists the look`
@@ -271,6 +274,7 @@
   ```ts
   // outfitFanfare.ts (pure)
   export const outfitFanfareFor = (hero: LookHero | null | undefined): LookPiece | null   // the worn, unseen class outfit, else null
+  export const wardrobeCountFor = (hero: LookHero | null | undefined, worn: LookPiece): number   // other owned class outfits, for "and N more in your wardrobe"
   // useOutfitFanfare.ts
   export function useOutfitFanfare(heroId: () => string): { fanfare: Ref<{ piece: LookPiece; look: HeroLook } | null>; dismissFanfare: () => void }
   ```
@@ -280,8 +284,9 @@
   - `answers null when the worn outfit is seen, starter, or not a class piece`
   - `answers null for an owned but unworn class outfit` (Review Focus 4)
   - `useOutfitFanfare opens once on enter and marks the piece seen on dismiss`
+  - `on enter, a hero catchUpOutfit answers for is dressed through the store first, then the fanfare opens with "and N more in your wardrobe"`
 - [ ] **Step 2: Run** `chemx test tests/unit/outfitFanfare.spec.ts`. Expected: FAIL.
-- [ ] **Step 3: Implement.** The composable reads the hero on `onIonViewDidEnter` (and on mount), sets `fanfare` from `outfitFanfareFor`, and `dismissFanfare` calls `markLookSeen(heroId(), [piece.id])`. `MyPortal.vue` renders `<xp-hero-fanfare :open="Boolean(fanfare)" :name="fanfare?.piece.name" :job-class="user.jobClass" title="New outfit earned" action-text="Wear it" :look="fanfare?.look" @close="dismissFanfare" />` (match the fanfare's real close event name; read the component).
+- [ ] **Step 3: Implement.** The composable reads the hero on `onIonViewDidEnter` (and on mount); if `catchUpOutfit(hero)` answers it calls a store action `dressHero(heroId, look)` (Task 4 adds it beside grantLook: writes the look and persists) and re-reads the hero; then it sets `fanfare` from `outfitFanfareFor`, and `dismissFanfare` calls `markLookSeen(heroId(), [piece.id])`. `MyPortal.vue` renders `<xp-hero-fanfare :open="Boolean(fanfare)" :name="fanfare?.piece.name" :job-class="user.jobClass" title="New outfit earned" action-text="Wear it" :look="fanfare?.look" @close="dismissFanfare" />` (match the fanfare's real close event name; read the component).
 - [ ] **Step 4: Run** the specs. Expected: PASS.
 - [ ] **Step 5: Report** on the board task.
 

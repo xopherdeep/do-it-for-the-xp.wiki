@@ -112,6 +112,17 @@ classOutfitFor(jobClass: string, classLevel: number): LookPiece | null   // the 
   A level-up a Game Master approved from the console is therefore celebrated the next time the hero's portal opens.
   Pieces earned that the hero is not wearing (a class outfit kept after a class change) only get the New badge.
 
+### Heroes who already passed the levels (owner, 2026-10-19)
+
+A hero whose class levels were earned before this shipped owns their outfits at once (ownership is computed), but
+`outfitOnClassProgress` only answers to a change, so nothing would dress them or say anything. One catch-up fixes
+that: `catchUpOutfit(hero)` (in `classOutfits.ts`) answers the hero's current class's highest earned outfit when the
+hero owns at least one class outfit, wears none of them, and `lookSeen` holds no class piece. The portal runs it once
+on enter (Task 9's composable, before the fanfare check), the store writes the look, and the fanfare reads
+"<name> earned" with a second line "and N more in your wardrobe" when N > 0. Marking the worn piece seen ends the
+catch-up for good; the other earned outfits keep their New badges in the builder. A hero who chose a starter outfit
+on purpose is dressed once and can change back in the builder.
+
 ## In the builder
 
 As in the Look Unlocks spec (`hero` prop, `owned`, `newPieces`, `seen` emit, dimmed padlocked tiles, the try-on banner
