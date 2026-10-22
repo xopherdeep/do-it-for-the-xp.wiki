@@ -90,7 +90,10 @@ Hard rules, each already asserted by `__tests__/voxel.spec.ts` or added to it:
   wizard hat does today; held items keep their extents so `raise` angles and the camera frames hold.
 - **The face stays on +Z**, painted features at most 0.25 off the face plane.
 - **Hair never pokes through a hat** that covers the crown (`HAT_COVERS_TOP`), and the hood still gives way to a hat.
-- **Half-unit is the floor** for new geometry: no new box thinner than 0.5 except flat paint (0.25 and under, as now).
+- **Half-unit is the floor.** In `head.ts`, `hair.ts` and `hats.ts`, which are re-authored whole, every box obeys it:
+  the two larger sides at least 0.5, the smallest at least 0.5 or flat paint of 0.25 and under (a test pins this; the
+  0.4 ears and the 0.3-tall slabs of today move onto the grid). In `gear.ts` and `held.ts` only new boxes must obey
+  it; existing thin boxes may stay.
 
 What changes:
 
@@ -112,10 +115,10 @@ A new `src/components/organisms/HeroModel/__tests__/voxelPerf.spec.ts`:
 - **Same output.** For the four VoxelLab looks, the quad count and a checksum of positions equal the values recorded
   before the culler changed (the first task records them; the culler task must not touch them). After the art lands,
   the recorded values are updated in the same commit as the art, so the test documents the change.
-- **Linear build.** A default hero subdivided 8x (about 24,000 boxes; the `subdivide` helper from the measurement
-  script, kept in the spec) builds in under 3 seconds. The first task measures both cullers on it: the old one must
-  miss the budget by a wide margin and the new one must have at least 5x headroom, or the subdivision is adjusted
-  until both hold. This is the one timed test, and its margins are what keep it from flaking.
+- **Linear build.** The one timed test compares the same machine against itself, so CI speed cannot flake it: a
+  default hero subdivided 8x must build in under twelve times what the 4x hero takes. Measured 2026-10-22 with the
+  quadratic culler: 4x 387 ms, 8x 9,041 ms, a ratio of 23 (culling alone 142 ms and 8,289 ms); the shading part
+  grows about 3x per doubling, so the linear culler lands the ratio near 4.
 - **Budgets** from section 4.
 
 The existing `voxel.spec.ts` keeps passing unchanged except where a bound it asserts is tightened.
@@ -127,9 +130,9 @@ The existing `voxel.spec.ts` keeps passing unchanged except where a bound it ass
 - **PR 1, `feat/voxel-mesher`**, wave one, one Sonnet builder: sections 1, 2, 3 and 5 (culler, bevel cap, helper,
   readout, perf spec with the recorded baselines). Opened with auto-merge (`gh pr merge <n> --auto --squash`); its
   Tests check is the gate.
-- **PR 2, `feat/voxel-half-unit`**, wave two, branched from PR 1's merge, two Sonnet builders in parallel: head +
-  hair + hats; gear + held items. Opened without auto-merge; the owner judges the look in VoxelLab on a phone, and
-  auto-merge is switched on after that nod.
+- **PR 2, `feat/voxel-half-unit`**, wave two, branched from PR 1's merge, two Sonnet builders one after the other
+  (they share the baseline file): head + hair + hats, then gear + held items. Opened without auto-merge; the owner
+  judges the look in VoxelLab on a phone, and auto-merge is switched on after that nod.
 - One `chemx verify --build` after each wave, never during.
 
 ## Follow-ups, not in this pass
