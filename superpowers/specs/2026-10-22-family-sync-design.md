@@ -276,6 +276,12 @@ so the spec keeps the claim alive this way: **a quest log entry refused with `xp
 is gone; the quest is open again on B, and the hero can claim it there). This case needs a hero on two devices in the
 same session with one of them offline, and the busy question makes it a choice.
 
+**A mirror yields.** A device that does not hold a hero's turn is a mirror of that hero. A local change it makes to
+that hero's records (a Game Master editing a profile while the kid plays elsewhere) is sent by borrowing the turn when the
+hero is free (take, send, rest) and otherwise waits; if the holder's record arrives first, the waiting change yields to it
+and is dropped. A family device's first push sends every hero's records the same way, borrowing each free turn in turn,
+so a kid phone that links afterwards pulls its hero.
+
 **Late penalties, deadlines, encounters.** A device charges late penalties, runs the chore deadline clock, wall-clock
 encounters and notifications only for heroes whose turn it holds, so a penalty is charged once and an ambush fires on
 the phone in the hero's hand.
