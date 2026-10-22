@@ -284,7 +284,10 @@ so a kid phone that links afterwards pulls its hero.
 
 **Late penalties, deadlines, encounters.** A device charges late penalties, runs the chore deadline clock, wall-clock
 encounters and notifications only for heroes whose turn it holds, so a penalty is charged once and an ambush fires on
-the phone in the hero's hand.
+the phone in the hero's hand. For the hero signed in on a device the rule reads "unless another device is known to
+hold it": a hero that is resting (the app in the background) or re-asking for its turn keeps its reminders and its
+ambush-on-return on this device; only a `busy` or took-over answer cancels them. Other heroes on a family device are
+watched only while held.
 
 **Copy**, adventure voice in `src/lib/services/copy/catalog/sync.ts` (the other voices fall back), spoken by the
 clerk through the reveal prompt, never a toast or native alert (the in-world UI rules):
