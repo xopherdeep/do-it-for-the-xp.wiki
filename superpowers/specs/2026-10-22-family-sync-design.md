@@ -109,8 +109,8 @@ All under `xp-family/v1`, registered only on the family sites (the Town Hall's l
 | Method and route | Caller | Does |
 |---|---|---|
 | `PUT /records` `{device_id, records: [...]}` | parent, hero key | Writes up to 50 records (at most 1 MB in all); answers per record |
-| `GET /records?since={seq}&limit={n}` | parent, hero key | Records after `seq` that the caller may read, oldest first; `limit` up to 200, default 100 |
-| `POST /heroes/{hero_id}/play` `{device_id, label, force}` | parent, the hero's own key | Takes the hero's turn (section 3) |
+| `GET /records?since={seq}&limit={n}` | parent, hero key | Records after `seq` that the caller may read, oldest first; `limit` up to 200, default 100, and a page stops at 1 MB of bodies (at least one row), so a few large records can never wedge a device |
+| `POST /heroes/{hero_id}/play` `{device_id, label, force}` | parent, the hero's own key | Takes the hero's turn (section 3); a hero key's label is its device row's, never the body's |
 | `POST /heroes/{hero_id}/rest` `{device_id}` | parent, the hero's own key | Gives the turn back if this device holds it; otherwise nothing |
 
 A record on the wire: `{ store, key, hero_id, deleted, body }`, where `body` is the record as a **JSON string** (the app
@@ -135,7 +135,8 @@ the later edit stands).
 family-scope records and the hero-scope records of its own hero. `GET /records` filters by that; `since` works the
 same for both because the numbering is per family.
 
-**Who may write.** Family-scope records: a parent. `__chat`: a parent or any hero key of the family. Hero-scope
+**Who may write.** Family-scope records: a parent. `__chat`: a parent, or a hero key for its own messages (a hero key's
+chat rows carry its hero id; it may add a message or rewrite its own, never another member's or a parent's). Hero-scope
 records: the device that holds that hero's turn, whether a parent device or the hero's own key; the server compares
 `device_id` with the hero's `turn_device_id` and refuses otherwise. The single-writer rule is thereby enforced by the
 site, not by trust in the app.
