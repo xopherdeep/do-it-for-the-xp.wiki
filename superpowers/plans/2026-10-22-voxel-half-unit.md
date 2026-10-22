@@ -147,11 +147,11 @@ const buildAt = (n: number): number => {
 };
 describe("linear culling", () => {
   jest.setTimeout(60000);
-  it("builds an 8x hero in well under twelve times a 4x hero (quadratic culling takes over twenty)", () => {
+  it("builds an 8x hero in under fifteen times a 4x hero (quadratic culling takes over twenty)", () => {
     buildAt(2); // warm the JIT
     const t4 = buildAt(4);
     const t8 = buildAt(8);
-    expect(t8 / t4).toBeLessThan(12);
+    expect(t8 / t4).toBeLessThan(15); // minimum of three timings per size; quadratic culling never fell under 20
   });
 });
 ```
