@@ -319,7 +319,11 @@ ComponentName/
 - [x] **Rewards paid once** (MP18 #1311), review #1331, Cypress screens (MP19 #1312).
 - [/] **Rehearsal & review**: the rehearsal run (MP20 #1313 queued), final review #1332.
 - [/] **Party tab**: replace the mock data with real data (done, #1334), family data from the event stream (#1335).
-- [ ] **Specs**: part 2, the party and body double (#1336); part 3, Family Sync (#1337).
+- [ ] **Specs**: part 2, the party and body double (#1336).
+- [/] **Part 3, Family Sync (the hero follows the player)**: spec `superpowers/specs/2026-10-22-family-sync-design.md`, plan
+  `superpowers/plans/2026-10-22-family-sync.md` (23 tasks). Server side merged and released (xophz-compass-xp PR #1, v26.10.22-634:
+  records, the hero's turn, the Pro gate). App side on branch `feat/family-sync` (board epic #1508, #1509-#1525): sync core done,
+  turn wiring, verdicts, the kid phone's full portal and the rehearsal still to land.
 - [ ] **Owner**: the Founder's Lifetime decision (#1338); install the plugin update on doit.forthexp.com (#1339).
 
 ### 👤 Account (added 2026-10-15)
