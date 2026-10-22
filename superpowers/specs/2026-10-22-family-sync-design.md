@@ -112,7 +112,11 @@ All under `xp-family/v1`, registered only on the family sites (the Town Hall's l
 | `POST /heroes/{hero_id}/play` `{device_id, label, force}` | parent, the hero's own key | Takes the hero's turn (section 3) |
 | `POST /heroes/{hero_id}/rest` `{device_id}` | parent, the hero's own key | Gives the turn back if this device holds it; otherwise nothing |
 
-A record on the wire: `{ store, key, hero_id, deleted, body }` (`body` omitted when `deleted`). The answer to a put:
+A record on the wire: `{ store, key, hero_id, deleted, body }`, where `body` is the record as a **JSON string** (the app
+`JSON.stringify`s it; the site checks that it decodes to an object, measures the 512 KB cap on the string, reads `userId`
+or `heroId` from it where the store's rule says so, and stores the string verbatim; a tombstone carries no body). The
+same string comes back from `GET /records` and the app parses it. This keeps PHP's array-or-object ambiguity out of the
+save. The answer to a put:
 
 ```json
 { "accepted": [ { "store": "__questLog", "key": "…", "seq": 1041 } ],
