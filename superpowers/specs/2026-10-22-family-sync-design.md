@@ -91,8 +91,8 @@ The sync covers the stores a backup file carries (`BACKUP_STORES` in `BackupServ
 
 | Scope | Stores | Hero id of a record |
 |---|---|---|
-| family | `__achievementCategories`, `__beasts`, `__achievements`, `__abilities`, `__accessories`, `__shops`, `__temples`, `__dosDonts`, `__family_settings`, `__packs` | none |
-| family, any writer | `__chat` | none for a parent's rows; a hero key's rows carry its own hero (it owns them) |
+| family | `__achievementCategories`, `__abilities`, `__accessories`, `__shops`, `__temples`, `__dosDonts`, `__family_settings`, `__packs` | none |
+| family, any writer | `__chat`, `__achievements`, `__beasts` | none for a parent's rows; a hero key's rows carry its own hero and it may only create or rewrite those (chat messages, the quests a temple run or a quick task makes, beasts it painted); parents may write any row |
 | hero | `__profiles` | the record key (the profile id) |
 | hero | `__questLog`, `__purchaseLog`, `__castLog` | the record's `userId` |
 | hero | `__latePenalties` | the record's `heroId` |
@@ -282,6 +282,16 @@ hero is free (take, send, rest) and otherwise waits; if the holder's record arri
 and is dropped. A family device's first push sends every hero's records the same way, borrowing each free turn in turn,
 so a kid phone that links afterwards pulls its hero.
 
+**Game Master actions on a hero played elsewhere.** A purchase fulfilled or refunded, a Dashboard bonus or penalty, or a
+profile edit in the Game Master console changes the hero's records, so it runs the same way a verdict does: when the hero
+is free the device takes the turn, applies it, uploads and rests; when another device holds the hero the clerk says
+"{nick} is playing on {device}. Try again when they rest." and nothing is written.
+
+**The holder's copy is the truth.** Nothing is merged record by record. Once a device holds a hero's turn after a grant
+(a plain grant, a confirmed offline hold, or Play here), its copy of that hero's records is the truth: the catch-up read
+never lands the site's copies of that hero over them, they are uploaded, and verdicts or rewards kept meanwhile re-apply
+on this copy (a verdict applies once, by the entry's status).
+
 **Late penalties, deadlines, encounters.** A device charges late penalties, runs the chore deadline clock, wall-clock
 encounters and notifications only for heroes whose turn it holds, so a penalty is charged once and an ambush fires on
 the phone in the hero's hand. Late penalties, deadline alerts and the recap run only while the hero is held (never
@@ -348,6 +358,10 @@ stays shut whatever the phone holds. The profile picker shows only this hero wit
 backup and restore, Family settings, the Town Hall link and the Phones panel are hidden in kid mode; Settings keeps
 **Unlink this phone** (Part 1's forget, now also resting the hero and clearing `__xp_sync`). Save & Quit uploads, rests
 and returns to the hero-phone screen with the card. Chat posts from the phone are `__chat` records (any writer).
+
+**The first pull is done only when the hero has arrived.** Until the hero's profile lands, the phone keeps pulling each
+round behind the progress line; after five minutes it shows the card with Play disabled and the line "Your quests are on
+the family device" as its footer, and keeps trying.
 
 **Without Pro** (never had it, or lapsed past `isPro`'s grace): today's board, unchanged, with `sync.proRequired` as
 its footer line when the family device has Pro turned off; the records already on the phone stay until it is relinked.
