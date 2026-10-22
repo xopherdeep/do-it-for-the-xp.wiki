@@ -54,7 +54,7 @@ Already in the contract and reused without change: `--gs-window`, `--gs-window-c
 | `--gs-frame` | `0 0 0 5px #383050, 0 0 0 10px #68d0b8, 0 0 0 12px #f7e8a8, 0 0 0 16px #3d3c55` |
 | `--gs-radius` | `1px` |
 | `--gs-bar`, `--gs-bar-frame`, `--gs-bar-frame-top` | the toolbar values `earthbound.scss` already applies to `ion-toolbar.rpg-box` |
-| `--gs-page` / `--gs-page-color` | the checkerboard `ion-content#container` already draws / `#280828` |
+| `--gs-page` / `--gs-page-color` | `#280828` for both. Earthbound never includes `game-style-surfaces`, so nothing reads them; the checkerboard stays where `ion-content#container` draws it today |
 | `--gs-divider` / `--gs-select` | `rgba(231, 230, 179, 0.15)` / `rgba(231, 230, 179, 0.08)` |
 | `--gs-cursor` / `-w` / `-h` | `gs-arrow-cursor("f7e8a8")` / `8px` / `12px` (the triangle `XpRpgMenu` draws in CSS today) |
 | `--gs-good` / `--gs-danger` | `#80d890` (mint) / `#ff4a4a` (the red ring the enemy stage already uses) |
