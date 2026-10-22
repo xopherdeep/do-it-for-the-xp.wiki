@@ -92,7 +92,7 @@ The sync covers the stores a backup file carries (`BACKUP_STORES` in `BackupServ
 | Scope | Stores | Hero id of a record |
 |---|---|---|
 | family | `__achievementCategories`, `__beasts`, `__achievements`, `__abilities`, `__accessories`, `__shops`, `__temples`, `__dosDonts`, `__family_settings`, `__packs` | none |
-| family, any writer | `__chat` | none |
+| family, any writer | `__chat` | none for a parent's rows; a hero key's rows carry its own hero (it owns them) |
 | hero | `__profiles` | the record key (the profile id) |
 | hero | `__questLog`, `__purchaseLog`, `__castLog` | the record's `userId` |
 | hero | `__latePenalties` | the record's `heroId` |
