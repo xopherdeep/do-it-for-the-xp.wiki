@@ -37,7 +37,7 @@
 - Create: `src/components/organisms/HeroModel/voxel/partMesh.ts`
 - Create: `src/components/organisms/HeroModel/voxel/measure.ts`
 - Create: `src/components/organisms/HeroModel/voxel/benchLooks.ts`
-- Create: `src/components/organisms/HeroModel/__tests__/voxelBaselines.ts`
+- Create: `src/components/organisms/HeroModel/__tests__/fixtures/voxelBaselines.ts`
 - Create: `src/components/organisms/HeroModel/__tests__/voxelPerf.spec.ts`
 - Modify: `src/components/organisms/HeroModel/voxel/build.ts` (the `CONTACTS` map and the occluder/centring logic inside `toGeometry` move to `partMesh.ts`)
 
@@ -119,7 +119,7 @@ Run: `chemx test src/components/organisms/HeroModel/__tests__/voxelPerf.spec.ts`
 - [ ] **Step 6: Commit**
 
 ```bash
-git commit -m "test(voxel): measureHero, bench looks and pinned signatures, bounds and head rules" -- src/components/organisms/HeroModel/voxel/partMesh.ts src/components/organisms/HeroModel/voxel/measure.ts src/components/organisms/HeroModel/voxel/benchLooks.ts src/components/organisms/HeroModel/voxel/build.ts src/components/organisms/HeroModel/__tests__/voxelBaselines.ts src/components/organisms/HeroModel/__tests__/voxelPerf.spec.ts src/app/Dev/VoxelLab.vue
+git commit -m "test(voxel): measureHero, bench looks and pinned signatures, bounds and head rules" -- src/components/organisms/HeroModel/voxel/partMesh.ts src/components/organisms/HeroModel/voxel/measure.ts src/components/organisms/HeroModel/voxel/benchLooks.ts src/components/organisms/HeroModel/voxel/build.ts src/components/organisms/HeroModel/__tests__/fixtures/voxelBaselines.ts src/components/organisms/HeroModel/__tests__/voxelPerf.spec.ts src/app/Dev/VoxelLab.vue
 ```
 
 ---
@@ -275,7 +275,7 @@ Run once, after Tasks 1-4, in the PR 1 worktree: `chemx typecheck` and `chemx li
 
 **Files:**
 - Modify: `src/components/organisms/HeroModel/voxel/head.ts`, `voxel/hair.ts`, `voxel/hats.ts`
-- Modify: `src/components/organisms/HeroModel/__tests__/voxelBaselines.ts` (`BENCH_SIGNATURES`, every look's `head` row; `HAT_BOUNDS` only if a hat shrank and the old bounds are no longer the tightest, never widened)
+- Modify: `src/components/organisms/HeroModel/__tests__/fixtures/voxelBaselines.ts` (`BENCH_SIGNATURES`, every look's `head` row; `HAT_BOUNDS` only if a hat shrank and the old bounds are no longer the tightest, never widened)
 - Test: `src/components/organisms/HeroModel/__tests__/voxelPerf.spec.ts`
 
 **Interfaces:**
@@ -323,7 +323,7 @@ Open `http://localhost:8100/#/dev/voxel-lab` in the built-in browser and screens
 - [ ] **Step 7: Commit**
 
 ```bash
-git commit -m "art(voxel): head, hair and hats at half-unit: cut corners, finer faces, tufts and trims" -- src/components/organisms/HeroModel/voxel/head.ts src/components/organisms/HeroModel/voxel/hair.ts src/components/organisms/HeroModel/voxel/hats.ts src/components/organisms/HeroModel/__tests__/voxelBaselines.ts src/components/organisms/HeroModel/__tests__/voxelPerf.spec.ts
+git commit -m "art(voxel): head, hair and hats at half-unit: cut corners, finer faces, tufts and trims" -- src/components/organisms/HeroModel/voxel/head.ts src/components/organisms/HeroModel/voxel/hair.ts src/components/organisms/HeroModel/voxel/hats.ts src/components/organisms/HeroModel/__tests__/fixtures/voxelBaselines.ts src/components/organisms/HeroModel/__tests__/voxelPerf.spec.ts
 ```
 
 ---
@@ -332,7 +332,7 @@ git commit -m "art(voxel): head, hair and hats at half-unit: cut corners, finer 
 
 **Files:**
 - Modify: `src/components/organisms/HeroModel/voxel/gear.ts`, `voxel/held.ts`
-- Modify: `src/components/organisms/HeroModel/__tests__/voxelBaselines.ts` (`BENCH_SIGNATURES` rows `handL`, `handR`, `armL`, `armR` for the looks that hold items; `HELD_BOUNDS` never widened)
+- Modify: `src/components/organisms/HeroModel/__tests__/fixtures/voxelBaselines.ts` (`BENCH_SIGNATURES` rows `handL`, `handR`, `armL`, `armR` for the looks that hold items; `HELD_BOUNDS` never widened)
 
 **Interfaces:**
 - Consumes: `held(icon): Held | null`, `GEAR_BY_ICON`, `RAISE` in `held.ts`; the `gear` builders in `gear.ts` (`disc`, `grip` helpers).
@@ -353,7 +353,7 @@ Run `chemx test src/components/organisms/HeroModel/__tests__/voxelPerf.spec.ts`;
 - [ ] **Step 4: Commit**
 
 ```bash
-git commit -m "art(voxel): held gear gets half-unit guards, straps, clasps and gems" -- src/components/organisms/HeroModel/voxel/gear.ts src/components/organisms/HeroModel/voxel/held.ts src/components/organisms/HeroModel/__tests__/voxelBaselines.ts
+git commit -m "art(voxel): held gear gets half-unit guards, straps, clasps and gems" -- src/components/organisms/HeroModel/voxel/gear.ts src/components/organisms/HeroModel/voxel/held.ts src/components/organisms/HeroModel/__tests__/fixtures/voxelBaselines.ts
 ```
 
 ---
