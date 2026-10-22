@@ -62,7 +62,7 @@ Part 1's tables:
 
 | Column | Type | Meaning |
 |---|---|---|
-| `seq` | bigint, primary key | The family's change number for this write (section 2, "numbering") |
+| `seq` | bigint | The family's change number for this write (section 2, "numbering"); per family, so the primary key is (`family_id`, `seq`) |
 | `family_id` | char(36) | |
 | `store` | varchar(40) | The store name as the app's backup uses it (`__profiles`, `__questLog`, ...) |
 | `record_key` | varchar(191) | The record's key in that store |
@@ -72,7 +72,8 @@ Part 1's tables:
 | `deleted` | tinyint | 1 for a tombstone (the record was removed); `body` is then empty |
 | `body` | mediumtext | The record as JSON, at most 512 KB |
 
-Unique key (`family_id`, `store`, `record_key`); index (`family_id`, `seq`); index (`family_id`, `hero_id`, `seq`).
+Primary key (`family_id`, `seq`); unique key (`family_id`, `store`, `record_key`) with `record_key` in a binary collation (keys that
+differ only by case never collide); index (`family_id`, `hero_id`, `seq`); index (`deleted`, `saved_at`) for the tombstone cleanup.
 
 **Numbering.** `xp_families` gains `records_seq bigint default 0`. A batch write runs under the family's named lock
 (`GET_LOCK("xp_family_{id}")`, as events do): read the counter, give each record the next number, upsert the rows (an
@@ -231,7 +232,7 @@ what the other lacks: records are keyed, so nothing doubles).
 
 ```ts
 interface SyncState {
-  outbox: Array<{ store: string; key: string; queuedAt: string }>;
+  outbox: Array<{ store: string; key: string; heroId: string | null; queuedAt: string }>;
   lastSeq: number;
   firstPushDone: boolean;
   firstPullDone: boolean;
@@ -239,6 +240,8 @@ interface SyncState {
   turns: Record<string, "held" | "resting">;
   /** Verdicts this Game Master device sent for entries it does not own, for the Approvals screen until the mirror arrives */
   verdictsSent: Record<string, { approved: boolean; at: string }>;
+  /** `claim.settled` events for entries that have not arrived yet, applied once they do */
+  pendingVerdicts: Record<string, ClaimSettled & { heroId: string; seq: number }>;
 }
 ```
 
