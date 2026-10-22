@@ -46,7 +46,7 @@
 - Produces:
   - `partMesh.ts`: `export const CONTACTS: Partial<Record<PartName, PartName[]>>` (moved verbatim from build.ts) and `export const partMeshInput = (part: Part, byName: Map<PartName, Part>): { boxes: Box[]; occluders: Box[] }` (boxes and occluders re-centred on `part.pivot`, occluders from `CONTACTS`).
   - `measure.ts`: `export interface PartMeasure { boxes: number; quads: number; signature: string }`, `export interface HeroMeasure { boxes: number; quads: number; ms: number; parts: Record<PartName, PartMeasure> }`, `export const meshSignature = (data: MeshData): string` (`${faceCount}:${sum.toFixed(3)}` with `sum = Σ positions[i] * ((i % 7) + 1)`), `export const measureHero = (look: HeroLook): HeroMeasure` (no cache, no three.js), `export const formatMeasure = (m: HeroMeasure): string` returning `"<boxes> boxes · <quads> quads · <ms> ms"` with ms to one decimal.
-  - `benchLooks.ts`: `export const BENCH_LOOKS: HeroLook[]`, the four looks now inlined in `src/app/Dev/VoxelLab.vue` (`looks`), in that order.
+  - `benchLooks.ts`: `export const BENCH_LOOKS: HeroLook[]`, the four looks now inlined in `src/app/Dev/VoxelLab.vue` (`looks`), in that order, plus a fifth, the heaviest: `{ ...DEFAULT_LOOK, outfit: "armor", hat: "wizard", hair: "long", leftHand: "shield", rightHand: "sword" }`. The lab shows all five.
   - `voxelBaselines.ts`: `export interface Bounds { min: [number, number, number]; max: [number, number, number] }`, `export const BENCH_SIGNATURES: Array<Record<PartName, string>>` (one record per bench look), `export const HAT_BOUNDS: Record<HatStyle, Bounds | null>` (null for "none"), `export const HELD_BOUNDS: Record<string, Bounds>` keyed by every `Object.keys(GEAR_BY_ICON)` icon plus `"sword", "shield", "wand", "book", "axe", "hammer", "bow", "potion", "torch"`.
 
 - [ ] **Step 1: Move `CONTACTS` and the centring into `partMesh.ts` and make `build.ts` use it**
@@ -106,7 +106,7 @@ describe("head rules", () => {
 });
 ```
 
-`boundsOf(boxes: Box[]): Bounds` and `within(actual: Bounds, recorded: Bounds, tolerance: number): boolean` are helpers in the spec file.
+`boundsOf(boxes: Box[]): Bounds` and `within(actual: Bounds, recorded: Bounds, tolerance = 0.05): boolean` are helpers in the spec file.
 
 - [ ] **Step 4: Record the baselines**
 
@@ -173,7 +173,7 @@ it("ignores empty boxes and keeps a face whose neighbour sits beside it, not beh
 - [ ] **Step 2: Run both specs to verify the new tests fail or pass as expected**
 
 Run: `chemx test src/components/organisms/HeroModel/__tests__/voxelPerf.spec.ts -t "linear culling"`. Expected: FAIL on the ratio (about 20x or more; the run takes around ten seconds).
-Run: `chemx test src/components/organisms/HeroModel/__tests__/voxel.spec.ts -t "ignores empty boxes"`. Expected: PASS already (it pins behaviour the rewrite must keep).
+Run: `chemx test src/components/organisms/HeroModel/__tests__/voxel.spec.ts -t "ignores empty boxes"`. Expected: FAIL with 13 faces, not 14: today's scan lets the zero-width `empty` box hide a's -x face (a sliver hiding a face would leave a hole); the grid, which already skips empty boxes, must not.
 
 - [ ] **Step 3: Implement `visibleFacesNear` and wire `buildMeshData` to it**
 
@@ -181,7 +181,7 @@ For a face on `axis`, `positive`, with plane `p`: query `near` over the face's u
 
 - [ ] **Step 4: Run all three specs**
 
-Run: `chemx test src/components/organisms/HeroModel/__tests__/voxelPerf.spec.ts` (ratio under 12, signatures unchanged, the run now takes about a second), `chemx test src/components/organisms/HeroModel/__tests__/voxel.spec.ts`. Expected: PASS. A signature mismatch means the candidate region is too small: widen it, never edit the baseline.
+Run: `chemx test src/components/organisms/HeroModel/__tests__/voxelPerf.spec.ts` (ratio under 12, signatures unchanged, the run now takes about a second), `chemx test src/components/organisms/HeroModel/__tests__/voxel.spec.ts`. Expected: PASS. A signature mismatch means either the candidate region is too small (widen it) or a real part carried an empty box that wrongly hid a face (then the face is right to appear: say which part and box in the commit message, and re-pin only that signature). Never re-pin for any other reason.
 
 - [ ] **Step 5: Commit**
 
