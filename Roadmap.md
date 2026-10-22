@@ -322,8 +322,10 @@ ComponentName/
 - [ ] **Specs**: part 2, the party and body double (#1336).
 - [/] **Part 3, Family Sync (the hero follows the player)**: spec `superpowers/specs/2026-10-22-family-sync-design.md`, plan
   `superpowers/plans/2026-10-22-family-sync.md` (23 tasks). Server side merged and released (xophz-compass-xp PR #1, v26.10.22-634:
-  records, the hero's turn, the Pro gate). App side on branch `feat/family-sync` (board epic #1508, #1509-#1525): sync core done,
-  turn wiring, verdicts, the kid phone's full portal and the rehearsal still to land.
+  records, the hero's turn, the Pro gate; PR #2, v26.10.22-987: any-writer quests and beasts). App side on branch `feat/family-sync`
+  (board epic #1508, #1509-#1525), PR #164: built (the sync core, the hero's turn, verdicts, kid phones as the full portal), rehearsed
+  on the rehearsal network and covered by Cypress; awaiting the final review and the merge. Owner: confirm the plugin releases reached
+  doit.forthexp.com, then the APK rebuild and upload.
 - [ ] **Owner**: the Founder's Lifetime decision (#1338); install the plugin update on doit.forthexp.com (#1339).
 
 ### 👤 Account (added 2026-10-15)
