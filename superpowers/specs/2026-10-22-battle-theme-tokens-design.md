@@ -165,7 +165,8 @@ Cost: the arrays are a handful of items; computing them on each turn is negligib
 - A bag with a held tool whose battle use is spent this fight: the tool's card has a reason, so it does not count; Goods may still be enabled by a potion.
 - The confirm layout has no notes.
 - `prefers-reduced-motion`: the critical blink of the monochrome themes and the Done! glow become static.
-- Notes never wrap. The helper produces short shapes only (`"999 chores"` is the longest); CSS clips anything longer with an ellipsis rather than growing the row.
+- Notes never wrap. The helper produces short shapes only: counts (`"999 chores"` is the longest) and a fixed map from the engine's reason sentences to one or two words (`"no MP"`, `"used"`, `"HP full"`, `"MP full"`, `"full"`, `"wait"`, `"not held"`, `"no bombs"`), any other reason cut to its first word; CSS clips anything longer with an ellipsis rather than growing the row. Goods reads `"empty"` only when the hero owns nothing at all; an unusable potion shows its reason instead.
+- Labels never lose words: under a wide theme font they wrap to a second line, and the retro list drops to one column when two cannot hold whole words (`columns="auto"`).
 
 ## 8. Testing
 
