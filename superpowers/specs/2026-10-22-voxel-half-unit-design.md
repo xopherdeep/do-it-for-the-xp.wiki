@@ -116,9 +116,9 @@ A new `src/components/organisms/HeroModel/__tests__/voxelPerf.spec.ts`:
   before the culler changed (the first task records them; the culler task must not touch them). After the art lands,
   the recorded values are updated in the same commit as the art, so the test documents the change.
 - **Linear build.** The one timed test compares the same machine against itself, so CI speed cannot flake it: a
-  default hero subdivided 8x must build in under fifteen times what the 4x hero takes (minimum of three timings per size). Measured 2026-10-22 with the
+  default hero subdivided 8x must build in under twenty times what the 4x hero takes (minimum of three timings per size, subdivision outside the timer). Measured 2026-10-22 with the
   quadratic culler: 4x 387 ms, 8x 9,041 ms, a ratio of 23 (culling alone 142 ms and 8,289 ms); the shading part
-  grows about 3x per doubling, so the linear culler lands the ratio between 5 and 7 (the unit grid holds many boxes per cell at 8x); fifteen leaves room on both sides.
+  grows about 3x per doubling, so the linear culler lands the ratio between 8 and 9 once allocation is kept out of the timer (the unit grid holds many boxes per cell at 8x), against 73 for the whole-part scan in jest; twenty leaves better than 2x on both sides.
 - **Budgets** from section 4.
 
 The existing `voxel.spec.ts` keeps passing unchanged except where a bound it asserts is tightened.
