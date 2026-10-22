@@ -17,7 +17,7 @@
 - Tools: `chemx read`, `chemx q`, `chemx patch`; tests only as `chemx test <spec path>` (add `--raw` to see console output); no `chemx typecheck`, `chemx verify`, `pnpm` or raw `jest` from a builder. The gate runs once per wave (Task 5 and Task 8).
 - `buildMeshData(boxes, occluders)` keeps its signature and, for the same input, its exact output (same quads, same order, same attributes).
 - Head block bounds stay `x ±3.5, y 8..15, z ±3.5`; ears may reach `x ±3.9`; nothing on the head part extends past `z = 4.0`.
-- Budgets: `measureHero(DEFAULT_LOOK).quads < 1000`; every `BENCH_LOOKS` entry `< 1400` quads.
+- Budgets: `measureHero(DEFAULT_LOOK).quads < 1200`; every `BENCH_LOOKS` entry `< 2000` quads (ruled up from 1,000/1,400 once the occluder-inclusive counts, 602 and 1,260, were known).
 - Half-unit floor in `head.ts`, `hair.ts`, `hats.ts` (whole files, Task 6): a box's two larger dimensions are `>= 0.5`; its smallest is `>= 0.5` or `<= 0.25` (paint). Gear and held items: no new box thinner than 0.5 except paint (`<= 0.25`); existing thin boxes may stay.
 - Commit messages end with `Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>`.
 
@@ -306,7 +306,7 @@ Run: `chemx test src/components/organisms/HeroModel/__tests__/voxelPerf.spec.ts 
 
 - [ ] **Step 3: Re-author `head.ts`**
 
-The head block becomes a cross of two boxes (`x ±3.5 × z ±3.0` and `x ±3.0 × z ±3.5`, y 8..15) so the eight vertical edges are cut by half a unit; ears become 0.5 wide with a 0.5 lobe step; eyes, brows and mouths of all six face styles move onto half-unit steps with paint `<= 0.25` deep. Keep the face on the `+Z` plane `HEAD.z` and nothing past `z = 4.0`.
+The head block becomes a cross of two boxes (`x ±3.5 × z ±3.0` and `x ±3.0 × z ±3.5`, y 8..15) so the eight vertical edges are cut by half a unit; ears become 0.5 wide, starting at x 3.4 inside the block and reaching 3.9 (the bound), with a 0.5 lobe step, at most three boxes per side within y 10..12.5 and |z| <= 1; eyes, brows and mouths of all six face styles move onto half-unit steps with paint `<= 0.25` deep. Keep the face on the `+Z` plane `HEAD.z` and nothing past `z = 4.0`. The perf spec's sanity assertion `expect(m.boxes).toBe(46)` on the default hero changes to the new box count in the same commit.
 
 - [ ] **Step 4: Re-author `hair.ts` and `hats.ts`**
 

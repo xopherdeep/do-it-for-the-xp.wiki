@@ -105,8 +105,10 @@ What changes:
 - Gear and held items: guards, straps, buckles and gems at half-unit, inside each item's present box.
 
 Budgets, pinned by the perf spec and deterministic (no wall clock, so CI cannot flake): the default hero stays
-**under 1,000 quads** and every VoxelLab look **under 1,400 quads** (today 489 and 714). Build time is read in the
-VoxelLab readout on the owner's phone, not asserted.
+**under 1,200 quads** and every VoxelLab look **under 2,000 quads**. Today, with the occluder contacts that cut faces
+into shade strips, the default hero is 602 and the heaviest bench look 1,260 (the 489 and 714 first quoted were
+measured without occluders), so these leave the art about 2x. Build time is read in the VoxelLab readout on the owner's
+phone, not asserted.
 
 ## 5. Tests
 
