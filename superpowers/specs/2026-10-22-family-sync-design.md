@@ -287,10 +287,13 @@ profile edit in the Game Master console changes the hero's records, so it runs t
 is free the device takes the turn, applies it, uploads and rests; when another device holds the hero the clerk says
 "{nick} is playing on {device}. Try again when they rest." and nothing is written.
 
-**The holder's copy is the truth.** Nothing is merged record by record. Once a device holds a hero's turn after a grant
-(a plain grant, a confirmed offline hold, or Play here), its copy of that hero's records is the truth: the catch-up read
-never lands the site's copies of that hero over them, they are uploaded, and verdicts or rewards kept meanwhile re-apply
-on this copy (a verdict applies once, by the entry's status).
+**The holder's copy is the truth.** Nothing is merged record by record. When the player's own offline play is confirmed,
+or the player answers Play here, that device's copy of the hero's records is the truth: the catch-up read never lands the
+site's copies of that hero over them, they are uploaded whole, and verdicts or rewards kept meanwhile re-apply on this copy
+(a verdict applies once, by the entry's status). A plain grant or a borrowed turn never pushes a whole copy, so a stray
+write on a mirror cannot overwrite the hero. After a takeover or a Not now, the device's next read fetches the family's
+records from the start once, to repair the keys it dropped; a paid honor-system claim the site never received is removed
+locally by that repair (the spec's loss case).
 
 **Late penalties, deadlines, encounters.** A device charges late penalties, runs the chore deadline clock, wall-clock
 encounters and notifications only for heroes whose turn it holds, so a penalty is charged once and an ambush fires on
@@ -310,6 +313,8 @@ clerk through the reveal prompt, never a toast or native alert (the in-world UI 
 | `sync.firstPull` | `Fetching your family's world…` (with the count of records so far) |
 | `sync.firstPush` | `Sending the family's save to the site…` |
 | `sync.proRequired` | `Playing the whole game on this phone needs XP Pro. Ask your Game Master.` |
+| `sync.heroBusyForGm` | `{nick} is playing on {device}. Try again when they rest.` (a Game Master change to a hero played elsewhere) |
+| `sync.heroUnreachableForGm` | the line when the turn cannot be had at all (offline, or the site refused), same place |
 | `sync.verdictSent` | `Approved · paying on {nick}'s device` (Approvals, until the mirror arrives; `Not this time · sent` for a rejection) |
 | `sync.offline` | `No signal. Play on; this device tells the others when it's back.` |
 
