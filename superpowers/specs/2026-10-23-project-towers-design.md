@@ -36,7 +36,7 @@ This spec covers Project Towers only. Moon Temple tuning is content work on the 
 A project type is one file under `src/lib/services/core/packs/projects/` (`movingOut.ts`, `springCleaning.ts`), typed by `projectTypes.ts`:
 
 - `id`, `name` ("Spring Cleaning"), `towerName` ("The Spring Spire"), the music slot and the theme.
-- `phases`: an ordered list, each with `id`, `name` and `share` (its fraction of the project's time; shares sum to 1). Spring Cleaning: Declutter 0.3, Deep Clean 0.4, Organize 0.2, Final Inspection 0.1. Moving Out: Pack 0.6, Load 0.15, Clean 0.25 (an assumption, to tune with the content).
+- `phases`: an ordered list, each with `id`, `name` and `share` (its fraction of the project's time; shares sum to 1). Spring Cleaning: Declutter 0.3, Deep Clean 0.4, Organize 0.2, Final Inspection 0.1. Moving Out: the Moving House pack's own phases, Declutter and Donate 0.3, Pack the Quiet Rooms 0.3, Bedrooms and Living Rooms 0.3, Kitchen and Bathrooms Last 0.1 (its Unpack and camp dailies stay out of the tower).
 - `chores`: suggested chores per phase and per room kind (the room kinds the Old House already knows: kitchen, bedroom, bathroom, garage, ...), each with a name, a default difficulty on the Fibonacci slider and an optional library beast.
 - `finale`: the final boss chore (Moving Out: "Hand Over the Keys"; Spring Cleaning: "The Final Inspection").
 - `defaultDays`: the suggested length (Spring Cleaning 14, Moving Out 28).
@@ -61,7 +61,7 @@ A second project cannot start while one is active. **Abandoning** a project keep
 - **Each floor is the family's house again.** The Old House floor planner (`movingTemple/housePlanner.ts`) lays out the rooms that have chores in that phase; each room holds that phase's chores for it (multi-quest rooms, `content.questIds`). A room with nothing to do in a phase is left off that floor.
 - **Floor boss and the way up.** The phase's biggest chore holds the floor's boss room; the stairs up sit beside it.
 - **New lock: floor cleared.** The stairs up carry `content.locked: 'floorCleared'`: they open when every chore on the floor is done, by anyone. The solver, the audit and the temple screen learn the new lock beside `'small'` and `'master'`.
-- **Floor-by-floor wake, shared.** A floor's chores become real one-off quests (assigned as the list set them, due on the phase's date) the first time any hero of the family reaches the floor. Floors nobody has reached put nothing on the quest board and ambush nobody. For a project tower the wake is the family's, not one hero's.
+- **Floor-by-floor wake, shared.** A floor's chores become real one-off quests (assigned as the list set them, due on the phase's date) when the floor below is cleared, or the first time any hero of the family reaches the floor, whichever comes first (plan refinement: waiting for someone to walk upstairs could leave a phase's chores off the board until its date had passed). 1F wakes at the build. Floors nobody has reached put nothing on the quest board and ambush nobody. For a project tower the wake is the family's, not one hero's.
 - **Shared state.** One tower state for the family: a room clears for everyone when its chores are done. The tower is a generated temple (`gen-project-<typeId>`) in Hometown, as the Old House is.
 
 ## 6. Pacing and payouts
@@ -107,7 +107,7 @@ After the final boss's victory:
 
 ## 9. Moving Out replaces the Old House
 
-Moving Out is the Old House's content reshaped into phases (Pack, Load, Clean, roof: Hand Over the Keys). The Old House (`gen-move-house`) keeps working until the family starts a Moving Out project; that project's step 3 is pre-filled from the family's Moving House answers and their open moving chores, and building it retires the Old House (its paid chores stay paid). After that, the Moving House pack's temple builder (`movingTemple.ts`) is removed in favour of `projectTower.ts`.
+Moving Out is the Old House's content reshaped into the pack's four phases (section 3), with the roof's Hand Over the Keys built from the van-loading boss chore. The Old House (`gen-move-house`) keeps working until the family starts a Moving Out project; that project's step 3 is pre-filled from the family's Moving House answers and their open moving chores, and building it retires the Old House (its paid chores stay paid). After that, the Moving House pack's temple builder (`movingTemple.ts`) is removed in favour of `projectTower.ts`.
 
 ## 10. Testing
 
