@@ -275,6 +275,8 @@ Each of the 100 beasts gets exactly one theme in the roster (checked):
 
 ## 11. Rebuild plan for the nine shipped temples
 
+> Superseded 2026-10-22: `tools/temples/regenerate.ts` is gone. The nine temples are now dressed from Zelda dungeons by `tools/temples/classic/dress.ts`, with each temple's quests in `CLASSIC_PLANS` (`tools/temples/classic/dressPlans.ts`); see `superpowers/specs/2026-10-18-classic-dungeon-temples-design.md`. The tables below are the plans the classic plans started from.
+
 The mazes stay as they are; only combat-room content changes. Each combat room gets a `quest` template. `monsterType` and `xp/gp/ap` are dropped from those rooms, because quest rewards apply.
 - Monster templates go to rooms in order of path distance from the entrance, easiest first.
 - The eight generated temples get a `quests` list in `PLANS` (`tools/temples/regenerate.ts`), and `dress()` writes the templates. `wind-temple.ts` is edited by hand, which also drops its `beast-trash-troll` boss.
