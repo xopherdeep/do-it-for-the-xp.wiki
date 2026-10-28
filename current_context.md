@@ -6,14 +6,16 @@
 ## Session 2026-10-28: Portrait (9:16) Splash Screens (Dark & Light)
 
 **What was done:**
-* **Generated 9:16 Portrait Splash Art:**
-  * Option A selected: RPG Currency Crest design.
-  * Matched 16-bit retro fantasy RPG title typography from `src/assets/images/about/splash.webp`.
-  * Included all three game progression currencies: Green XP Crystal, Gold GP Coin, and Electric Blue AP Gauntlet with floating `+50 XP`, `+25 GP`, and `+10 AP` reward badges.
-  * Created matched pairs for both Dark (midnight cosmos) and Light (daylight azure) themes.
-* **Asset Deployment & Archival:**
-  * Archived retired square 2732x2732 assets into `assets/archive/2026-10-28/` (`splash.png`, `splash-dark.png`, `README.md`).
-  * Deployed new high-fidelity portrait screens to `assets/splash-dark.png` and `assets/splash.png`.
+* **Pegasus Feather Crystal Splash Art:**
+  * Selected design: Hand holding the radiant Pegasus crystal shard in the center with golden celestial spiral aura.
+  * 16-bit retro fantasy RPG title typography ("Do it for the XP!") centered at the top.
+  * Gold pixel ribbon banner: "Family Owned & Operated / Made by family, for families".
+  * Full pairs created for both Dark (midnight cosmos) and Light (daylight azure) themes.
+* **Asset Deployment & Multi-Resolution Support:**
+  * Master source files deployed to `assets/splash-dark.png` and `assets/splash.png`.
+  * Generated 26 full-bleed Android drawable density/orientation sets across `ldpi`, `mdpi`, `hdpi`, `xhdpi`, `xxhdpi`, and `xxxhdpi` (day and night).
+  * Resolved aspect ratio pillarboxing via center-crop scaling for edge-to-edge rendering on all screen sizes (including custom 600x1024 tablets).
+  * Built and verified live on devices (`G8S1L905128401PM` and `b1929aa0`).
 
 
 ## Session 2026-10-27: Android Home Screen Widgets Suite (5 Gamified Widgets & In-App Customizer)
