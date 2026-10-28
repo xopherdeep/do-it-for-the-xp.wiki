@@ -335,3 +335,22 @@ ComponentName/
 - [ ] **Account page from the Town Hall link**: the menu's way to link and unlink (the Town Hall page keeps its prompt); show the login, display name and email from `wp/v2/users/me`; the plan from the XP Pro store; email and password changes open the site's profile page.
 - [ ] **Google and Apple sign-in**: the site offers them on its sign-in and authorize pages (an owner-installed social login plugin on the network; Apple needs a developer account and Sign in with Apple set up), then the Account page lists them as linked accounts. No app-side OAuth.
 
+---
+
+## Kid Creations (added 2026-10-27)
+
+> A Maker kid (a hero a Game Master checked under Settings > Party) draws a beast, names it, lists the chores that beat it and suggests quests for the family; nothing is live until a Game Master approves it from Approvals > Creations. The maker is credited ("Drawn by", "Made by", "Suggested by") and paid a little AP, never GP. A proposal is a block on the beast or quest record, so Family Sync carries it with no new store. **The work is tracked on the board:** epic #1568 (KC1-KC10, #1572-#1581). Spec: `superpowers/specs/2026-10-27-kid-creations-design.md`; plan: `superpowers/plans/2026-10-27-kid-creations.md`.
+
+- [x] **Proposal model and rules** (KC1 #1572): `creations.ts` (propose, approve, send back, resend, the per-maker cap, credit lines, `creationAp`), `proposal` on `Beast` and `Achievement`, and `isLiveBeast` through every family-beast list so a waiting beast is never fought.
+- [x] **The Maker setting** (KC2 #1573): `FamilySettings.makers`, `canMake`, and a toggle per kid in Settings > Party.
+- [x] **A photo of a drawing** (KC3 #1574): `BeastPhotoPicker` turns a camera or file picture into a square 512px portrait under 150 KB; the Game Master's beast form offers it too.
+- [x] **The Beast Maker** (KC4 #1575): Look (photo or library), Name, Chores, Ready, in three voices; "Draw a Beast" in the quests and calendar FAB; "Make a quest with it" opens the Quest Wizard on the new beast.
+- [x] **Quest Wizard for a maker** (KC5 #1576): a Who step (Me, each sibling, Everyone, a parent); a quest for anyone but the maker, or on a waiting beast, is saved as a proposal. Today's self-made quests stay live.
+- [x] **Approvals > Creations** (KC6 #1577): rows with the picture, the credit and the paired quest; Approve (with a target chooser), Send back with a note, Edit in the Game Master's own form; AP paid once; History lines.
+- [x] **Notifications and reminders** (KC7 #1578): creation-waiting, creation-approved and creation-returned, the approval watch and reminders, the dashboard tile.
+- [x] **My creations** (KC8 #1579): the kid's list with Waiting, Came back and In the game chips; Fix it, Send again, delete.
+- [x] **Credit everywhere** (KC9 #1580): the Bestiary's Creations segment and credit chip, the Beast Card, "Suggested by" on quest rows and the calendar.
+- [x] **Cypress walk** (KC10 #1581): `tests/e2e/specs/kid-creations.spec.js` on `tests/e2e/fixtures/kid-creations-backup.json`. A maker draws a beast from the library, adds two chores, sends it and makes a quest for everyone; the Game Master approves the pair in Approvals > Creations; the beast stands in the Bestiary as "Made by Max", the kid is paid 5 AP and a sibling finds the quest on their board. A second test sends a photographed drawing (`drawing.png`) through the file input and the crop and ends with "Drawn by Max" and 4 AP.
+- [/] **Merge**: branch `feat/kid-creations`, PR with auto-merge once the owner has read the spec; owner tasks #1569-#1571 (confirm D2-D5, the AP amounts or a look unlock, where the Maker lives).
+- [ ] **Follow-ups** (spec section 1, Out): an in-app pixel pad (#1582), cutting the paper out of a photographed drawing (#1583), a HomeTown building for the Maker, the Scriptorium (#1584), proposals from a free kid phone (#1585), the maker's nick kept on the record so the credit survives a deleted profile (#1586).
+
