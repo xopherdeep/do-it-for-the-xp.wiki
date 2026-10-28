@@ -95,7 +95,7 @@ Plain regexes; no imports. Export only the four names above.
 - [ ] **Step 4: Run the spec to see it pass, and confirm Node loads the module**
 
 Run: `chemx test tests/unit/siteMarkup.spec.ts`
-Expected: PASS, 7 tests.
+Expected: PASS, 6 tests.
 Run: `node --input-type=module -e 'import("./tools/site/markup.ts").then(m => console.log(Object.keys(m).sort().join(",")))'`
 Expected: `checkMarkup,collectHrefs,findPlaceholders,renderMarkup`
 
@@ -255,7 +255,7 @@ Expected: FAIL, module not found.
 - [ ] **Step 4: Run the spec to see it pass**
 
 Run: `chemx test tests/unit/sitePublish.spec.ts`
-Expected: PASS, 8 tests.
+Expected: PASS, 7 tests.
 
 - [ ] **Step 5: Implement `tools/site/publish-doit.ts`** in this order, each as a small function taking `(auth, …)`:
 

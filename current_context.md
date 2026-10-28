@@ -1,7 +1,35 @@
 # Current Context
 
-> **Last Updated**: 2026-10-13  
-> **Focus Area**: Family Invites, Hero Phone Linking & Party Tab Wireup
+> **Last Updated**: 2026-10-27  
+> **Focus Area**: Android Home Screen Widgets Suite & Configuration
+
+## Session 2026-10-27: Android Home Screen Widgets Suite (5 Gamified Widgets & In-App Customizer)
+
+**What was done:**
+- **Native Android Widget Infrastructure:**
+  - Implemented `BaseXpWidgetProvider.java` and `WidgetThemeHelper.java` supporting 5 retro RPG themes: Onett Blue (`earthbound`), Retro Monochrome (`gameboy`), Molten Ruby (`lava`), Hometown Royal (`gold`), and Obsidian Deep (`dungeon`).
+  - Added XML drawables for retro double-line borders (`widget_window_*.xml`), stat progress bars (`widget_progress_hp.xml`, `widget_progress_mp.xml`), and badge chips (`widget_badge_bg.xml`).
+- **5 Gamified Android Home Screen Widgets:**
+  - `HeroCardWidget.java` (2x2 / 4x2): Displays Hero nickname, Level, Job Class, animated-style HP/MP bars, GP purse, and streak count. Tapping launches directly into the hero portal.
+  - `StreakAltarWidget.java` (1x1 / 2x1): Displays streak flame counter, active XP multiplier (1.0x to 1.5x), and launch shortcut to Party.
+  - `GoldVaultWidget.java` (2x1 / 2x2): Retro Hometown Bank kiosk showing Wallet GP and Savings balance with one-tap ATM launcher.
+  - `QuickDockWidget.java` (4x1): Four quick-action shortcuts: + Task (`com.forthexp.doit://action/add-task`), Chores (`com.forthexp.doit://chores`), Dungeon (`com.forthexp.doit://dungeon`), and Party (`com.forthexp.doit://party`).
+  - `QuestBoardWidget.java` & `QuestWidgetRemoteViewsService.java` (4x2): Scrollable RemoteViews collection widget displaying today's pending chores, due times, and rewards (+XP / +GP) with deep link taps to individual quests (`com.forthexp.doit://quest/:id`).
+- **Capacitor Native Bridge (`XpWidgetPlugin.java`):**
+  - Registered `@CapacitorPlugin(name = "XpWidget")` in `MainActivity.java`.
+  - Implemented `syncWidgetData`, `reloadAllWidgets`, and `saveWidgetConfig` updating SharedPreferences and notifying `AppWidgetManager`.
+  - Registered all 5 widget receivers and remote views service in `AndroidManifest.xml` with deep link scheme `com.forthexp.doit`.
+- **Web & Store State Layer:**
+  - Created `widgetCatalog.ts`: Theme configurations and sync payload interfaces.
+  - Created `widgetDataExtractor.ts`: Pure converters extracting hero stats, quest list items, streak bonuses, and bank balances.
+  - Created `widgetSync.ts`: Capacitor plugin wrapper with browser fallback.
+  - Created `widgetSyncTrigger.ts` and wired automatic widget sync on `userStore` profile persistence flush (`persistence.ts`).
+- **In-App Widget Preview & Customization (`XpWidgetConfigModal.vue`):**
+  - Interactive live preview modal with retro widget themes, real-time hero stats rendering, and manual sync action.
+  - Integrated into Theme Settings (`ThemeSettings.vue`) under "Home Screen -> Android Widgets".
+- **Verification:**
+  - Unit tests: `tests/unit/widgetDataExtractor.spec.ts` (5/5 passing).
+  - TypeScript type check: `npm run typecheck` (0 errors).
 
 ## Session 2026-10-13: Family Invites & Party Hub Wireup
 
