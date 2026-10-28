@@ -1,7 +1,20 @@
 # Current Context
 
-> **Last Updated**: 2026-10-27  
-> **Focus Area**: Android Home Screen Widgets Suite & Configuration
+> **Last Updated**: 2026-10-28  
+> **Focus Area**: Portrait Splash Screen Assets & Title Branding
+
+## Session 2026-10-28: Portrait (9:16) Splash Screens (Dark & Light)
+
+**What was done:**
+* **Generated 9:16 Portrait Splash Art:**
+  * Option A selected: RPG Currency Crest design.
+  * Matched 16-bit retro fantasy RPG title typography from `src/assets/images/about/splash.webp`.
+  * Included all three game progression currencies: Green XP Crystal, Gold GP Coin, and Electric Blue AP Gauntlet with floating `+50 XP`, `+25 GP`, and `+10 AP` reward badges.
+  * Created matched pairs for both Dark (midnight cosmos) and Light (daylight azure) themes.
+* **Asset Deployment & Archival:**
+  * Archived retired square 2732x2732 assets into `assets/archive/2026-10-28/` (`splash.png`, `splash-dark.png`, `README.md`).
+  * Deployed new high-fidelity portrait screens to `assets/splash-dark.png` and `assets/splash.png`.
+
 
 ## Session 2026-10-27: Android Home Screen Widgets Suite (5 Gamified Widgets & In-App Customizer)
 
