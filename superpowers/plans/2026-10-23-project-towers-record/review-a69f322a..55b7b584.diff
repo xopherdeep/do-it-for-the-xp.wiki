@@ -1,0 +1,3656 @@
+# Review package: a69f322a..55b7b584
+
+## Commits
+55b7b584 feat(projects): the finish: the family reward, the credits roll, the trophy (project towers T11)
+
+## Files changed
+ src/app/Admin/XpApprovals/XpApprovals.vue          |  27 ++-
+ .../components/ApprovalFamilyRewardRow.vue         | 138 ++++++++++++
+ src/app/Admin/XpDashboard/XpDashboard.ts           |   7 +-
+ src/app/Admin/XpDashboard/dashboardTiles.ts        |   8 +-
+ src/app/Console/MyPortal/HomeTown/HomeTown.ts      |  48 ++++-
+ src/app/Console/MyPortal/HomeTown/HomeTown.vue     |   6 +-
+ .../HomeTown/components/ProjectTrophySheet.vue     | 179 ++++++++++++++++
+ .../HomeTown/components/_ProjectTrophySheet.scss   | 140 ++++++++++++
+ .../MyPortal/HomeTown/components/towerSpot.ts      |  22 +-
+ src/app/Console/MyPortal/MyPortal.ts               |  11 +-
+ src/app/Console/MyPortal/MyPortal.vue              |   4 +
+ .../XpSettings/components/XpProjectWizardModal.vue |   5 +-
+ .../organisms/CreditsRoll/CreditsRoll.vue          | 234 +++++++++++++++++++++
+ src/hooks/useProjectFinish.ts                      | 125 +++++++++++
+ src/lib/services/copy/catalog/index.ts             |   5 +-
+ src/lib/services/copy/catalog/projectFinish.ts     |  80 +++++++
+ src/lib/services/copy/credits.ts                   | 120 +++++++++++
+ src/lib/services/projects/finishPrompts.ts         |  21 ++
+ src/lib/services/projects/projectFinish.ts         | 159 ++++++++++++++
+ src/lib/services/projects/projectService.ts        |  40 +++-
+ tests/unit/ApprovalFamilyRewardRow.spec.ts         |  76 +++++++
+ tests/unit/CreditsRoll.spec.ts                     | 116 ++++++++++
+ tests/unit/HomeTown.spec.ts                        | 107 +++++++++-
+ tests/unit/ProjectTrophySheet.spec.ts              | 228 ++++++++++++++++++++
+ tests/unit/XpDashboard.spec.ts                     |   7 +
+ tests/unit/XpProjectWizardModal.spec.ts            |  11 +
+ tests/unit/credits.spec.ts                         | 205 ++++++++++++++++++
+ tests/unit/projectFinish.spec.ts                   | 193 +++++++++++++++++
+ tests/unit/projectServiceFinish.spec.ts            | 129 ++++++++++++
+ tests/unit/towerSpot.spec.ts                       |  45 +++-
+ tests/unit/useProjectFinish.spec.ts                | 233 ++++++++++++++++++++
+ 31 files changed, 2703 insertions(+), 26 deletions(-)
+
+## Diff
+diff --git a/src/app/Admin/XpApprovals/XpApprovals.vue b/src/app/Admin/XpApprovals/XpApprovals.vue
+index 6875ff31..2787bd64 100644
+--- a/src/app/Admin/XpApprovals/XpApprovals.vue
++++ b/src/app/Admin/XpApprovals/XpApprovals.vue
+@@ -11,43 +11,43 @@
+         </ion-title>
+         <ion-buttons slot="end">
+           <ion-button @click="refreshApprovals">
+             <i class="fad fa-sync-alt fa-lg"></i>
+           </ion-button>
+         </ion-buttons>
+       </ion-toolbar>
+       <ion-segment v-model="activeSegment" scrollable>
+         <ion-segment-button value="achievements">
+           Achievements
+-          <ion-badge color="success">{{
+-            pendingAchievements.length
+-          }}</ion-badge>
++          <ion-badge color="success">{{ achievementsWaiting }}</ion-badge>
+         </ion-segment-button>
+         <ion-segment-button value="accessories">
+           Accessories
+           <ion-badge color="warning">{{ pendingAccessories.length }}</ion-badge>
+         </ion-segment-button>
+         <ion-segment-button value="town-hall">
+           Town Hall
+           <ion-badge color="tertiary">{{ townHallWaiting.length }}</ion-badge>
+         </ion-segment-button>
+         <ion-segment-button value="history">
+           History
+         </ion-segment-button>
+       </ion-segment>
+     </ion-header>
+     <ion-content>
+       <div v-if="isLoading" class="loading-wrapper-centered">
+         <XpLoading />
+       </div>
+       <template v-else>
+         <ion-list v-if="activeSegment === 'achievements'">
++          <!-- A cleared project's family reward, earned and waiting for the Game Master to hand it over -->
++          <approval-family-reward-row v-if="familyReward" :text="familyReward.reward.text" @given="loadApprovals" />
+           <approval-claim-row
+             v-for="entry in pendingAchievements"
+             :key="entry.id"
+             :entry="entry"
+             :hero-name="heroName(entry.userId)"
+             :avatar="heroAvatar(entry.userId)"
+             :sent-line="sentLine(entry)"
+             @approve="approveItem"
+             @reject="rejectItem"
+           />
+@@ -126,34 +126,37 @@
+   import {
+     alertController,
+     onIonViewWillEnter,
+     toastController,
+   } from "@ionic/vue";
+   import { format } from "date-fns";
+   import XpLoading from "@/components/molecules/Loading/XpLoading.vue";
+   import XpTownHallApprovals from "./components/XpTownHallApprovals.vue";
+   import ApprovalPhoto from "./components/ApprovalPhoto.vue";
+   import ApprovalClaimRow from "./components/ApprovalClaimRow.vue";
++  import ApprovalFamilyRewardRow from "./components/ApprovalFamilyRewardRow.vue";
+   import ApprovalPurchaseRow from "./components/ApprovalPurchaseRow.vue";
+   import XpHeroWriteGate from "@/components/organisms/HeroWriteGate/XpHeroWriteGate.vue";
+   import { saveHeroEdit, type HeroWriteGate } from "@/hooks/useHeroWrite";
+   import { useTownHallStore } from "@/lib/store/stores/townHall";
+   import { useSentVerdicts } from "./useSentVerdicts";
+   import debug from "@/lib/utils/debug";
+   import { getQuestLogDb } from "@/lib/databases/QuestLogDb";
+   import type { QuestLogEntry, QuestRewards } from "@/lib/databases/QuestLogDb";
+   import { withHuntBonus } from "@/lib/services/quests/huntBonus";
+   import { getPurchaseLogDb } from "@/lib/databases/PurchaseLogDb";
+   import type { PurchaseLogEntry } from "@/lib/databases/PurchaseLogDb";
+   import { approveClaim, rejectClaim } from "@/lib/services/quests/approvalFlow";
+   import type { ReviewOutcome } from "@/lib/services/quests/approvalFlow";
+   import { claimsFor } from "@/lib/services/quests/waitingClaims";
++  import type { ProjectRecord } from "@/lib/services/projects/projectRecord";
++  import { readRewardToGive } from "@/lib/services/projects/projectService";
+   import { play$fx } from "@/assets/fx";
+   import { useAppSkin } from "@/components/organisms/XpApp/useAppSkin";
+   import {
+     fulfillPurchase,
+     PurchaseError,
+     refundPurchase,
+   } from "@/lib/services/shop/PurchaseService";
+ 
+   const HISTORY_LIMIT = 20;
+ 
+@@ -180,20 +183,21 @@
+   }
+ 
+   export default defineComponent({
+     name: "xp-approvals",
+     mixins: [ionic],
+     components: {
+       XpLoading,
+       XpTownHallApprovals,
+       ApprovalPhoto,
+       ApprovalClaimRow,
++      ApprovalFamilyRewardRow,
+       ApprovalPurchaseRow,
+       XpHeroWriteGate,
+     },
+     setup() {
+       const userStore = useUserStore();
+       // Follows the profile's Retro / Modern toggle, like the other phone apps
+       const { rootClass, rootStyle } = useAppSkin("quests");
+       // A verdict on a hero another device holds goes to that device (family sync); the row says so until it is applied,
+       // then the claims are read again
+       const sentLineOf = useSentVerdicts(() => void loadApprovals());
+@@ -217,20 +221,23 @@
+       });
+ 
+       // Quest completions waiting on the Game Master (QuestLog entries with status "pending")
+       const pendingAchievements = ref<QuestLogEntry[]>([]);
+       // The 20 most recent approved/rejected QuestLog entries
+       const recentReviews = ref<QuestLogEntry[]>([]);
+       // Shop purchases waiting on the Game Master (PurchaseLog entries with status "pending")
+       const pendingAccessories = ref<PurchaseLogEntry[]>([]);
+       // The 20 most recent fulfilled/refunded PurchaseLog entries
+       const recentPurchaseReviews = ref<PurchaseLogEntry[]>([]);
++      // The cleared project whose family reward is earned and not yet handed over (its row tops the achievements tab)
++      const familyReward = ref<ProjectRecord | null>(null);
++      const achievementsWaiting = computed(() => pendingAchievements.value.length + (familyReward.value ? 1 : 0));
+ 
+       // Helper functions
+       const heroFor = (userId: string) => {
+         const hero = userStore.getUserById(userId);
+         // getUserById returns undefined for unknown ids; only trust an exact match.
+         return hero && String(hero.id) === String(userId) ? hero : null;
+       };
+ 
+       const heroName = (userId: string) => {
+         const name = heroFor(userId)?.name;
+@@ -319,20 +326,30 @@
+           position: "bottom",
+           color,
+         });
+         await toast.present();
+       };
+ 
+       // Only the newest load may write to the lists, so a slow earlier read can never
+       // overwrite the fresh data that follows an approve/reject.
+       let latestLoad = 0;
+       const isLatestLoad = (load: number) => load === latestLoad;
++      // The family reward is read apart from the two logs: a store that cannot be read says so, and the lists still show
++      const readFamilyReward = async (load: number, failed: string[]): Promise<void> => {
++        try {
++          const waiting = await readRewardToGive();
++          if (isLatestLoad(load)) familyReward.value = waiting;
++        } catch (error) {
++          debug.error("Failed to load the family reward:", error);
++          failed.push("the family reward");
++        }
++      };
+       const loadApprovals = async (): Promise<boolean> => {
+         const thisLoad = ++latestLoad;
+         try {
+           const questLog = getQuestLogDb();
+           const purchaseLog = getPurchaseLogDb();
+           // Read the two logs separately so one broken store can't hide the other list.
+           const [quests, purchases] = await Promise.allSettled([
+             Promise.all([questLog.getPending(), questLog.getEntries()]),
+             Promise.all([purchaseLog.getPending(), purchaseLog.getEntries()]),
+           ]);
+@@ -350,20 +367,21 @@
+             if (isPurchasesLoaded) {
+               const [pending, entries] = purchases.value;
+               pendingAccessories.value = pending;
+               recentPurchaseReviews.value = entries
+                 .filter((entry) => entry.status !== "pending")
+                 .slice(0, HISTORY_LIMIT);
+             }
+           }
+ 
+           const failed: string[] = [];
++          await readFamilyReward(thisLoad, failed);
+           const isQuestsFailed = quests.status === "rejected";
+           if (isQuestsFailed) {
+             debug.error("Failed to load quest approvals:", quests.reason);
+             failed.push("quest approvals");
+           }
+           const isPurchasesFailed = purchases.status === "rejected";
+           if (isPurchasesFailed) {
+             debug.error("Failed to load accessory purchases:", purchases.reason);
+             failed.push("accessory purchases");
+           }
+@@ -620,20 +638,23 @@
+         });
+         await alert.present();
+       };
+ 
+       return {
+         heroGate,
+         rootClass,
+         rootStyle,
+         activeSegment,
+         pendingAchievements,
++        achievementsWaiting,
++        familyReward,
++        loadApprovals,
+         pendingAccessories,
+         townHallWaiting,
+         historyRows,
+         heroName,
+         heroAvatar,
+         sentLine,
+         formatDate,
+         approveItem,
+         rejectItem,
+         fulfilItem,
+diff --git a/src/app/Admin/XpApprovals/components/ApprovalFamilyRewardRow.vue b/src/app/Admin/XpApprovals/components/ApprovalFamilyRewardRow.vue
+new file mode 100644
+index 00000000..285b0903
+--- /dev/null
++++ b/src/app/Admin/XpApprovals/components/ApprovalFamilyRewardRow.vue
+@@ -0,0 +1,138 @@
++<template>
++  <article class="family-reward" data-test="family-reward">
++    <div class="family-reward__head">
++      <span class="family-reward__icon" aria-hidden="true"><i class="fad fa-gift"></i></span>
++      <p class="family-reward__line">{{ t("projectFinish.approval.earned", { reward: text }) }}</p>
++    </div>
++    <button
++      type="button"
++      class="family-reward__give"
++      data-test="family-reward-give"
++      :disabled="isSaving"
++      :aria-label="`${t('projectFinish.approval.give')}: ${text}`"
++      @click="give"
++    >
++      <i class="fad fa-hand-holding-box" aria-hidden="true"></i> {{ t("projectFinish.approval.give") }}
++    </button>
++  </article>
++</template>
++
++<script setup lang="ts">
++import { ref } from "vue";
++import { play$fx } from "@/assets/fx";
++import { useToast } from "@/hooks/useToast";
++import { useCopy } from "@/hooks/useVoice";
++import { markRewardGiven } from "@/lib/services/projects/projectService";
++import debug from "@/lib/utils/debug";
++
++defineOptions({ name: "approval-family-reward-row" });
++
++/**
++ * The family reward of a cleared project, earned and waiting for the Game Master to hand it over: what the family
++ * agreed on, in their own words, and "Mark as given" for when it happens. It sits at the top of the achievements tab
++ * of Approvals. The button stamps the reward given (markRewardGiven) and the page reads the list again on `given`.
++ */
++defineProps<{ text: string }>();
++
++const emit = defineEmits<{ (e: "given"): void }>();
++
++const t = useCopy();
++const { showToast } = useToast();
++const isSaving = ref(false);
++
++const give = async () => {
++  if (isSaving.value) return;
++  isSaving.value = true;
++  try {
++    await markRewardGiven();
++  } catch (error) {
++    debug.warn("[Approvals] the family reward could not be marked as given", error);
++    play$fx("no");
++    void showToast(t("projectFinish.approval.failed"), 4000);
++    isSaving.value = false;
++    return;
++  }
++  play$fx("select");
++  isSaving.value = false;
++  emit("given");
++};
++</script>
++
++<style lang="scss" scoped>
++// Colours, frame and corners come from the kit tokens of the page's skin (`.xp-app--retro` / `.xp-app--modern`), the
++// same ones the quest card (ApprovalClaimRow) and the purchase card wear
++.family-reward {
++  display: grid;
++  gap: 8px;
++  box-sizing: border-box;
++  margin: 6px 8px;
++  padding: 10px;
++  background: var(--xp-app-surface);
++  border: var(--xp-app-section-border);
++  border-radius: var(--xp-app-radius-section);
++  color: var(--xp-app-text);
++  font-family: var(--xp-app-font-body);
++  text-shadow: var(--xp-app-text-shadow);
++}
++
++.family-reward__head {
++  display: flex;
++  align-items: center;
++  gap: 10px;
++}
++
++.family-reward__icon {
++  display: grid;
++  flex: 0 0 40px;
++  width: 40px;
++  height: 40px;
++  place-items: center;
++  background: var(--xp-app-tile-bg);
++  border: var(--xp-app-tile-border);
++  border-radius: var(--xp-app-radius-tile);
++  color: var(--xp-app-tile-fg);
++  font-size: 1.2rem;
++}
++
++.family-reward__line {
++  min-width: 0;
++  margin: 0;
++  font-family: var(--xp-app-font-title);
++  font-size: 1rem;
++  line-height: 1.2;
++  overflow-wrap: anywhere;
++}
++
++.family-reward__give {
++  min-height: 44px;
++  padding: 0 8px;
++  background: var(--gs-good, var(--xp-app-accent));
++  border: var(--xp-app-btn-border, 0);
++  border-radius: var(--xp-app-radius-control);
++  box-shadow: var(--xp-app-btn-ring, none);
++  color: var(--xp-app-on-accent);
++  font-family: inherit;
++  font-size: 0.95rem;
++  letter-spacing: 0.5px;
++  text-shadow: var(--xp-app-on-accent-shadow, none);
++  text-transform: var(--xp-app-title-transform);
++  cursor: pointer;
++  --fa-primary-color: var(--xp-app-on-accent);
++  --fa-secondary-color: var(--xp-app-on-accent);
++
++  &:active {
++    transform: translateY(1px);
++    filter: brightness(0.85);
++  }
++
++  &:disabled {
++    opacity: 0.6;
++    cursor: default;
++  }
++
++  &:focus-visible {
++    outline: 2px solid var(--xp-app-text);
++    outline-offset: 2px;
++  }
++}
++</style>
+diff --git a/src/app/Admin/XpDashboard/XpDashboard.ts b/src/app/Admin/XpDashboard/XpDashboard.ts
+index 1cc3efd1..d47fa231 100644
+--- a/src/app/Admin/XpDashboard/XpDashboard.ts
++++ b/src/app/Admin/XpDashboard/XpDashboard.ts
+@@ -6,20 +6,21 @@ import XpGroundedForgive from "./components/XpGroundedForgive.vue";
+ import XpPowerTimerEnd from "./components/XpPowerTimerEnd.vue";
+ import AddProfile from "@/app/SideMenu/SwitchProfile/AddProfile/AddProfile.vue";
+ import AchievementDb, {
+   achievementStorage,
+ } from "@/lib/databases/AchievementDb";
+ import BestiaryDb, { beastStorage } from "@/lib/databases/BestiaryDb";
+ import AbilitiesDb, { abilitiesStorage } from "@/lib/databases/AbilitiesDb";
+ import DosDontsDb from "@/lib/databases/DosDontsDb";
+ import { getQuestLogDb } from "@/lib/databases/QuestLogDb";
+ import { getPurchaseLogDb } from "@/lib/databases/PurchaseLogDb";
++import { readRewardToGive } from "@/lib/services/projects/projectService";
+ import { getEngineStatsService } from "@/lib/services/stats/EngineStatsService";
+ import {
+   toastController,
+   modalController,
+   actionSheetController,
+ } from "@ionic/vue";
+ import { RecycleScroller } from "vue-virtual-scroller";
+ import { appSheet } from "@/components/organisms/XpApp/useAppSkin";
+ import {
+   close,
+@@ -320,25 +321,27 @@ export default defineComponent({
+     const loadPendingApprovals = async () => {
+       // Count each log on its own so one unreadable store can't zero the other's number.
+       const countPending = async (read: () => Promise<unknown[]>, what: string) => {
+         try {
+           return (await read()).length;
+         } catch (error) {
+           debug.error(`Failed to load pending ${what}:`, error);
+           return 0;
+         }
+       };
+-      const [chores, rewards] = await Promise.all([
++      const [chores, rewards, familyReward] = await Promise.all([
+         countPending(() => getQuestLogDb().getPending(), "quest approvals"),
+         countPending(() => getPurchaseLogDb().getPending(), "accessory purchases"),
++        // A cleared project's family reward waits on the Game Master like a purchase does: one at most
++        countPending(async () => ((await readRewardToGive()) ? [true] : []), "family rewards"),
+       ]);
+-      approvals.value = { chores, rewards, total: approvalsTotal(chores, rewards) };
++      approvals.value = { chores, rewards, total: approvalsTotal(chores, rewards, familyReward) };
+     };
+ 
+     const loadDashboardData = async () => {
+       isLoading.value = true;
+       try {
+         // Initial data load via centralized service
+         const statsService = getEngineStatsService();
+         const systemStats = await statsService.getSystemStats();
+ 
+         stats.value = tileStatsOf(systemStats);
+diff --git a/src/app/Admin/XpDashboard/dashboardTiles.ts b/src/app/Admin/XpDashboard/dashboardTiles.ts
+index 01ac6f1e..b9696912 100644
+--- a/src/app/Admin/XpDashboard/dashboardTiles.ts
++++ b/src/app/Admin/XpDashboard/dashboardTiles.ts
+@@ -27,12 +27,16 @@ export const emptyTileStats = (): TileStats => ({ users: 0, achievements: 0, bea
+ /** The tile figures out of the system stats; a missing stat is 0 */
+ export const tileStatsOf = (system?: TileSource | null): TileStats => ({
+   users: wholeCount(system?.users),
+   achievements: wholeCount(system?.achievements),
+   beasts: wholeCount(system?.beasts),
+   dos: wholeCount(system?.dos),
+   donts: wholeCount(system?.donts),
+   items: wholeCount(system?.items),
+ });
+ 
+-/** Quests waiting on the Game Master plus shop purchases waiting to be handed over */
+-export const approvalsTotal = (chores: unknown, rewards: unknown): number => wholeCount(chores) + wholeCount(rewards);
++/**
++ * Quests waiting on the Game Master plus shop purchases waiting to be handed over, plus the family reward of a cleared
++ * project that is earned and not yet handed over (1 while one waits, 0 otherwise)
++ */
++export const approvalsTotal = (chores: unknown, rewards: unknown, familyReward: unknown = 0): number =>
++  wholeCount(chores) + wholeCount(rewards) + wholeCount(familyReward);
+diff --git a/src/app/Console/MyPortal/HomeTown/HomeTown.ts b/src/app/Console/MyPortal/HomeTown/HomeTown.ts
+index 54925008..3458fafc 100644
+--- a/src/app/Console/MyPortal/HomeTown/HomeTown.ts
++++ b/src/app/Console/MyPortal/HomeTown/HomeTown.ts
+@@ -1,29 +1,32 @@
+ import { defineComponent as dC } from "vue";
+ import { arrowBack } from "ionicons/icons";
+ import { computed, ref } from "vue";
+ import { TempleDb, templeStorage } from "@/lib/databases/TempleDb";
+ import { MOVING_TEMPLE_ID } from "@/lib/services/core/packs/movingTemple";
+ import type { ProjectRecord } from "@/lib/services/projects/projectRecord";
+-import { readTower } from "@/lib/services/projects/projectService";
++import type { ProjectTypeId } from "@/lib/services/core/packs/projects";
++import { readTower, readTrophies } from "@/lib/services/projects/projectService";
+ import { useVoice } from "@/hooks/useVoice";
+ import debug from "@/lib/utils/debug";
+ import { useRoute, useRouter } from "vue-router";
+ import { useUserStore } from "@/lib/store/stores/user";
+ import { useUserActions } from "@/hooks/useUserActions";
+ import { IonPage, IonContent, IonCard, IonCardHeader, IonCardTitle, IonModal, onIonViewDidEnter } from "@ionic/vue";
++import XpProjectWizardModal from "@/app/SideMenu/XpSettings/components/XpProjectWizardModal.vue";
+ import ProjectTowerSheet from "./components/ProjectTowerSheet.vue";
+-import { towerSpotOf } from "./components/towerSpot";
++import ProjectTrophySheet from "./components/ProjectTrophySheet.vue";
++import { standingProjectOf, towerSpotOf } from "./components/towerSpot";
+ 
+ export default dC({
+   name: "home-town",
+-  components: { IonPage, IonContent, IonCard, IonCardHeader, IonCardTitle, IonModal, ProjectTowerSheet },
++  components: { IonPage, IonContent, IonCard, IonCardHeader, IonCardTitle, IonModal, ProjectTowerSheet, ProjectTrophySheet, XpProjectWizardModal },
+ 
+   setup() {
+     const userStore = useUserStore();
+     const router = useRouter();
+     const route = useRoute();
+     const { setActions } = useUserActions();
+ 
+     const userId = computed(() => String(route.params.userId));
+     const user = computed(() => userStore.getUserById(userId.value));
+ 
+@@ -100,33 +103,62 @@ export default dC({
+         // No temple store (private mode): the town just has no old house
+         debug.warn("[HomeTown] could not look for the old house", error);
+         hasOldHouse.value = false;
+       }
+     };
+ 
+     const enterOldHouse = () => {
+       router.push({ name: "temple", params: { userId: userId.value, temple: MOVING_TEMPLE_ID } });
+     };
+ 
+-    // The family's project tower stands on the plaza while a project is running; a tap opens its sheet
++    // The family's project tower stands on the plaza while a project is running, and stays as a trophy once the roof is
++    // beaten (the newest cleared run); a tap opens the tower's sheet, or the trophy's
+     const { voice } = useVoice();
+     const tower = ref<ProjectRecord | null>(null);
+     const isTowerOpen = ref(false);
++    const isTrophyOpen = ref(false);
++    const isWizardOpen = ref(false);
++    const restartType = ref<ProjectTypeId | undefined>(undefined);
+     const towerSpot = computed(() => (tower.value ? towerSpotOf(tower.value, voice.value) : null));
++    const isTrophy = computed(() => tower.value?.status === "cleared");
++    // A trophy that cannot be read leaves the running tower where it is
++    const readTrophiesQuietly = async (): Promise<ProjectRecord[]> => {
++      try {
++        return await readTrophies();
++      } catch (error) {
++        debug.warn("[HomeTown] could not look for the trophies", error);
++        return [];
++      }
++    };
+     const findTower = async (): Promise<void> => {
+       try {
+-        tower.value = (await readTower())?.project ?? null;
++        const [running, cleared] = await Promise.all([readTower(), readTrophiesQuietly()]);
++        tower.value = standingProjectOf(running?.project ?? null, cleared);
+       } catch (error) {
+         debug.warn("[HomeTown] could not look for the project tower", error);
+         tower.value = null;
+       }
+     };
++    const openTower = () => {
++      if (isTrophy.value) isTrophyOpen.value = true;
++      else isTowerOpen.value = true;
++    };
++    // The trophy's Start again: the project wizard on the run's type, and the plaza looks again when it closes
++    const startAgain = (typeId: ProjectTypeId) => {
++      isTrophyOpen.value = false;
++      restartType.value = typeId;
++      isWizardOpen.value = true;
++    };
++    const closeWizard = () => {
++      isWizardOpen.value = false;
++      void findTower();
++    };
+     const enterTower = () => {
+       isTowerOpen.value = false;
+       const templeId = tower.value?.templeId;
+       if (templeId) router.push({ name: "temple", params: { userId: userId.value, temple: templeId } });
+     };
+ 
+     onIonViewDidEnter(() => {
+       setActions("home-town", userActions);
+       void findOldHouse();
+       void findTower();
+@@ -134,16 +166,22 @@ export default dC({
+ 
+     return {
+       user,
+       userId,
+       arrowBack,
+       userActions,
+       hasOldHouse,
+       enterOldHouse,
+       towerSpot,
+       isTowerOpen,
++      isTrophyOpen,
++      isWizardOpen,
++      restartType,
+       findTower,
++      openTower,
++      startAgain,
++      closeWizard,
+       enterTower,
+     };
+   },
+ });
+ 
+diff --git a/src/app/Console/MyPortal/HomeTown/HomeTown.vue b/src/app/Console/MyPortal/HomeTown/HomeTown.vue
+index 1412c770..a04513d7 100644
+--- a/src/app/Console/MyPortal/HomeTown/HomeTown.vue
++++ b/src/app/Console/MyPortal/HomeTown/HomeTown.vue
+@@ -36,21 +36,21 @@
+ 
+         <xp-draggable-spot screen="home-town" spot-id="hero-home" :default-x="24" :default-y="74">
+           <xp-building-model building-id="hero-home" label="Hero's Home" :size="115" />
+         </xp-draggable-spot>
+ 
+         <xp-draggable-spot v-if="hasOldHouse" screen="home-town" spot-id="old-house" :default-x="50" :default-y="72">
+           <xp-building-model building-id="old-house" label="The Old House" sublabel="Fight the packing" :size="100" @click="enterOldHouse" />
+         </xp-draggable-spot>
+ 
+         <xp-draggable-spot v-if="towerSpot" screen="home-town" spot-id="project-tower" :default-x="50" :default-y="46">
+-          <xp-building-model :building-id="towerSpot.sceneId" :label="towerSpot.label" :sublabel="towerSpot.cue" :size="105" @click="isTowerOpen = true" />
++          <xp-building-model :building-id="towerSpot.sceneId" :label="towerSpot.label" :sublabel="towerSpot.cue" :size="105" @click="openTower" />
+         </xp-draggable-spot>
+ 
+         <xp-draggable-spot screen="home-town" spot-id="hotel" :default-x="76" :default-y="74">
+           <xp-building-model building-id="hotel" label="Hotel" :size="115" />
+         </xp-draggable-spot>
+       </div>
+ 
+       <ion-modal trigger="adventure-time"
+         :breakpoints="[.9]"
+         :initialBreakpoint=".9"
+@@ -113,15 +113,19 @@
+             <i class="fad fa-treasure-chest fa-2x ion-float-right"></i>
+           Storage
+           </ion-card-title>
+         </ion-card-header>
+       </ion-card>
+     </ion-modal>
+     </ion-content>
+ 
+     <!-- The project tower: where the family is on it, and the Game Master's two controls -->
+     <project-tower-sheet :open="isTowerOpen" @close="isTowerOpen = false" @enter="enterTower" @changed="findTower" @abandoned="findTower" />
++
++    <!-- Once the roof is beaten the tower stays as a trophy: the cleared runs, the credits again, and Start again -->
++    <project-trophy-sheet :open="isTrophyOpen" @close="isTrophyOpen = false" @start-again="startAgain" />
++    <xp-project-wizard-modal :open="isWizardOpen" :type-id="restartType" @close="closeWizard" />
+   </ion-page>
+ </template>
+ 
+ <script lang="ts" src="./HomeTown.ts" />
+ <style lang="scss" src="./_HomeTown.scss" scoped />
+diff --git a/src/app/Console/MyPortal/HomeTown/components/ProjectTrophySheet.vue b/src/app/Console/MyPortal/HomeTown/components/ProjectTrophySheet.vue
+new file mode 100644
+index 00000000..a3a16df1
+--- /dev/null
++++ b/src/app/Console/MyPortal/HomeTown/components/ProjectTrophySheet.vue
+@@ -0,0 +1,179 @@
++<template>
++  <ion-modal :is-open="open" class="trophy-sheet" :class="rootClass" :style="rootStyle" @didDismiss="emit('close')">
++    <ion-header>
++      <ion-toolbar>
++        <xp-app-header :title="t('projectFinish.trophy.title')" icon="trophy" data-test="trophy-title">
++          <template #end><xp-close-button size="lg" color="light" aria-label="Close" data-test="sheet-close" @click="emit('close')" /></template>
++        </xp-app-header>
++      </ion-toolbar>
++    </ion-header>
++
++    <ion-content :scroll-y="true">
++      <p v-if="!isLoaded" class="tp-loading" aria-busy="true"><i class="fad fa-spinner fa-spin" aria-hidden="true"></i></p>
++
++      <!-- Every cleared run, the one cleared last first; a tap picks the one the buttons below are for -->
++      <ul v-else-if="runs.length" class="tp-runs">
++        <li v-for="run in runs" :key="run.id">
++          <button type="button" class="tp-run" :aria-pressed="run.id === pickedId" data-test="trophy" @click="pick(run.id)">
++            <span class="tp-run__tower"><i class="fad fa-trophy" aria-hidden="true"></i> {{ run.towerName }}</span>
++            <span class="tp-run__dates">{{ t("projectFinish.trophy.dates", { start: dayText(run.startOn), finish: dayText(run.finishedOn) }) }}</span>
++            <span class="tp-run__early">{{ earlyLine(run) }}</span>
++            <span class="tp-run__reward">{{ t("projectFinish.trophy.reward", { reward: run.rewardText }) }}</span>
++            <span class="tp-run__given" :data-state="run.isRewardGiven ? 'given' : 'waiting'">
++              {{ run.isRewardGiven ? t("projectFinish.trophy.given") : t("projectFinish.trophy.waiting") }}
++            </span>
++            <span class="tp-run__bonus">{{ t("projectFinish.trophy.bonus") }}</span>
++            <span class="tp-floors">
++              <span v-for="floor in run.floors" :key="floor.floorKey" class="tp-floor" data-test="trophy-floor">
++                <span class="tp-floor__key">{{ floor.floorKey }}</span>
++                <span class="tp-floor__name">{{ floor.name }}</span>
++                <span class="tp-floor__multiplier">{{ t("projectFinish.trophy.multiplier", { multiplier: floor.multiplier.toFixed(1) }) }}</span>
++              </span>
++            </span>
++          </button>
++        </li>
++      </ul>
++
++      <p v-else class="tp-empty" data-test="trophy-empty">{{ t("projectFinish.trophy.empty") }}</p>
++    </ion-content>
++
++    <!-- The actions sit at the bottom, in thumb reach; starting again is the Game Master's -->
++    <ion-footer v-if="picked">
++      <div class="xp-app-bar tp-bar">
++        <button type="button" class="xp-app-btn tp-bar__watch" data-test="trophy-watch" @click="watchCredits">
++          <i class="fad fa-scroll" aria-hidden="true"></i>
++          {{ t("projectFinish.trophy.watch") }}
++        </button>
++        <button v-if="isGameMaster" type="button" class="xp-app-btn xp-app-btn--ghost tp-bar__again" data-test="trophy-again" @click="startAgain">
++          <i class="fad fa-redo" aria-hidden="true"></i>
++          {{ t("projectFinish.trophy.again") }}
++        </button>
++      </div>
++    </ion-footer>
++
++    <credits-roll v-if="credits" :credits="credits" @done="credits = null" />
++  </ion-modal>
++</template>
++
++<script setup lang="ts">
++import { computed, ref, watch } from "vue";
++import { IonContent, IonFooter, IonHeader, IonModal, IonToolbar } from "@ionic/vue";
++import { play$fx } from "@/assets/fx";
++import XpCloseButton from "@/components/atoms/CloseButton/XpCloseButton.vue";
++import CreditsRoll from "@/components/organisms/CreditsRoll/CreditsRoll.vue";
++import XpAppHeader from "@/components/organisms/XpApp/XpAppHeader.vue";
++import { useAppSkin } from "@/components/organisms/XpApp/useAppSkin";
++import { useToast } from "@/hooks/useToast";
++import { useCopy, useVoice } from "@/hooks/useVoice";
++import { creditHeroesOf, creditsViewOf, trophyOf, type CreditsView, type TrophyView } from "@/lib/services/projects/projectFinish";
++import type { ProjectRecord } from "@/lib/services/projects/projectRecord";
++import { readFinish, readTrophies } from "@/lib/services/projects/projectService";
++import { dayText } from "@/lib/services/projects/projectWizard";
++import { useUserStore } from "@/lib/store/stores/user";
++import debug from "@/lib/utils/debug";
++import { canAccessGameMaster } from "@/router/_Guards/gm.guard";
++
++/**
++ * The trophy of a cleared tower, in Hometown: every cleared run, the one cleared last first, with its dates, how early
++ * it was cleared, the family reward and each floor's multiplier. A tap picks a run; "Watch the credits" rolls its
++ * credits again, and a Game Master can "Start again" (the wizard on the run's type, which starts from its chore list).
++ * The rules are projectFinish and projectService; this holds what is on screen. Its rooms hold no fights: it is a
++ * sheet, not a walk.
++ */
++const props = defineProps<{ open: boolean }>();
++const emit = defineEmits(["close", "start-again"]);
++
++const { rootClass, rootStyle } = useAppSkin("quests");
++const t = useCopy();
++const { voice } = useVoice();
++const { showToast } = useToast();
++const userStore = useUserStore();
++
++const runs = ref<TrophyView[]>([]);
++const pickedId = ref("");
++const isLoaded = ref(false);
++const isGameMaster = ref(false);
++const credits = ref<CreditsView | null>(null);
++
++let opening = 0;
++
++// ---- Reading the trophies ------------------------------------------------------------------------------------------------
++
++const readQuietly = async (): Promise<ProjectRecord[]> => {
++  try {
++    return await readTrophies();
++  } catch (error) {
++    debug.warn("[ProjectTrophy] the trophies could not be read", error);
++    return [];
++  }
++};
++
++const begin = async () => {
++  opening += 1;
++  const ticket = opening;
++  isLoaded.value = false;
++  credits.value = null;
++  isGameMaster.value = canAccessGameMaster();
++  const records = await readQuietly();
++  const isStale = ticket !== opening;
++  if (isStale) return;
++  runs.value = records.map((record) => trophyOf(record, voice.value));
++  pickedId.value = runs.value[0]?.id ?? "";
++  isLoaded.value = true;
++};
++
++watch(
++  () => props.open,
++  (isOpen) => {
++    if (isOpen) void begin();
++  },
++  { immediate: true }
++);
++
++const picked = computed(() => runs.value.find((run) => run.id === pickedId.value));
++
++const pick = (id: string) => {
++  const isAlreadyPicked = id === pickedId.value;
++  if (isAlreadyPicked) return;
++  play$fx("cursor");
++  pickedId.value = id;
++};
++
++/** "Done 2 days early!", "Done 1 day early!" or "Done right on time!" */
++const earlyLine = (run: TrophyView): string => {
++  const isOnTime = run.daysEarly === 0;
++  if (isOnTime) return t("projectFinish.trophy.onTime");
++  const isOneDay = run.daysEarly === 1;
++  return isOneDay ? t("projectFinish.trophy.earlyOne") : t("projectFinish.trophy.early", { days: run.daysEarly });
++};
++
++// ---- The buttons --------------------------------------------------------------------------------------------------------
++
++const sayCreditsFailed = () => {
++  play$fx("no");
++  void showToast(t("projectFinish.credits.failed"), 4000);
++};
++
++const watchCredits = async () => {
++  try {
++    const finish = await readFinish(pickedId.value);
++    if (!finish) {
++      sayCreditsFailed();
++      return;
++    }
++    credits.value = creditsViewOf(finish.project, finish.quests, finish.paid, creditHeroesOf(userStore.usersAz), voice.value);
++  } catch (error) {
++    debug.warn("[ProjectTrophy] the credits could not be read", error);
++    sayCreditsFailed();
++  }
++};
++
++const startAgain = () => {
++  const run = picked.value;
++  if (!run) return;
++  play$fx("select");
++  emit("start-again", run.typeId);
++};
++</script>
++
++<style lang="scss" scoped src="./_ProjectTrophySheet.scss" />
+diff --git a/src/app/Console/MyPortal/HomeTown/components/_ProjectTrophySheet.scss b/src/app/Console/MyPortal/HomeTown/components/_ProjectTrophySheet.scss
+new file mode 100644
+index 00000000..d4a2a27f
+--- /dev/null
++++ b/src/app/Console/MyPortal/HomeTown/components/_ProjectTrophySheet.scss
+@@ -0,0 +1,140 @@
++// The Hometown trophy sheet: a full-screen app sheet in the kit's tokens (both skins, Retro and Modern). The cleared
++// runs read above; the actions sit in the bar at the bottom, in thumb reach.
++.trophy-sheet {
++  background: transparent;
++  --background: var(--xp-app-bg);
++  --box-shadow: none;
++  --width: 100%;
++  --height: 100%;
++  --border-radius: 0;
++
++  &::part(content) {
++    max-width: 700px;
++    margin: 0 auto;
++    background: var(--xp-app-bg);
++  }
++}
++
++.tp-loading,
++.tp-empty {
++  padding: 32px 16px;
++  color: var(--xp-app-text-dim);
++  text-align: center;
++}
++
++.tp-runs {
++  display: grid;
++  gap: 10px;
++  margin: 0;
++  padding: 12px;
++  list-style: none;
++}
++
++// A cleared run: a card that is also the button that picks it
++.tp-run {
++  display: grid;
++  gap: 4px;
++  width: 100%;
++  padding: 14px;
++  background: var(--xp-app-surface);
++  border: var(--xp-app-section-border);
++  border-radius: var(--xp-app-radius-section);
++  color: var(--xp-app-text);
++  font-family: var(--xp-app-font-body);
++  text-align: left;
++  cursor: pointer;
++
++  &[aria-pressed="true"] {
++    border-color: var(--xp-app-accent);
++    box-shadow: var(--xp-app-btn-ring, none);
++  }
++
++  &:focus-visible {
++    outline: 2px solid var(--xp-app-accent);
++    outline-offset: 2px;
++  }
++
++  &__tower {
++    color: var(--xp-app-accent);
++    font-family: var(--xp-app-font-title);
++    font-size: 1.2rem;
++    text-transform: var(--xp-app-title-transform);
++
++    i {
++      --fa-primary-color: var(--xp-app-accent);
++    }
++  }
++
++  &__dates,
++  &__reward {
++    font-size: 0.95rem;
++  }
++
++  &__early {
++    color: var(--gs-good, var(--xp-app-accent));
++    font-size: 0.9rem;
++  }
++
++  &__given {
++    color: var(--xp-app-text-dim);
++    font-size: 0.8rem;
++
++    &[data-state="given"] {
++      color: var(--gs-good, var(--xp-app-text-dim));
++    }
++  }
++
++  &__bonus {
++    margin-top: 8px;
++    color: var(--xp-app-text-dim);
++    font-size: 0.8rem;
++    text-transform: var(--xp-app-title-transform);
++  }
++}
++
++// Each floor with the multiplier it earned
++.tp-floors {
++  display: grid;
++  gap: 4px;
++}
++
++.tp-floor {
++  display: grid;
++  grid-template-columns: 40px minmax(0, 1fr) auto;
++  align-items: center;
++  gap: 8px;
++  padding: 6px 8px;
++  background: var(--xp-app-tile-bg);
++  border: var(--xp-app-tile-border);
++  border-radius: var(--xp-app-radius-tile);
++  font-size: 0.9rem;
++
++  &__key {
++    color: var(--xp-app-tile-fg);
++    font-family: var(--xp-app-font-title);
++  }
++
++  &__name {
++    overflow: hidden;
++    text-overflow: ellipsis;
++    white-space: nowrap;
++  }
++
++  &__multiplier {
++    color: var(--xp-app-accent);
++    font-family: var(--xp-app-font-title);
++  }
++}
++
++// ---- The bar at the bottom --------------------------------------------------------------------------------------
++
++.tp-bar {
++  display: flex;
++  flex-wrap: wrap;
++  gap: 8px;
++
++  button {
++    flex: 1 1 0;
++    min-height: 44px;
++  }
++}
+diff --git a/src/app/Console/MyPortal/HomeTown/components/towerSpot.ts b/src/app/Console/MyPortal/HomeTown/components/towerSpot.ts
+index 90ac3eaf..ae9f7748 100644
+--- a/src/app/Console/MyPortal/HomeTown/components/towerSpot.ts
++++ b/src/app/Console/MyPortal/HomeTown/components/towerSpot.ts
+@@ -1,34 +1,50 @@
+ /**
+  * The tower's spot on the Hometown plaza (HomeTown.vue): the name under the building, the cue under the name and the
+- * voxel scene that draws it. Pure: the running project and the voice go in; the screen only places what comes out.
++ * voxel scene that draws it. Pure: the project (the running one, or the newest cleared run once none runs: the trophy)
++ * and the voice go in; the screen only places what comes out.
+  */
+ import { projectTowerSceneId } from "@/components/organisms/BuildingModel/voxel/buildingShapes";
+ import { copyFor } from "@/lib/services/copy/copy";
+ import type { Voice } from "@/lib/services/copy/voices";
+ import { projectTypeOf } from "@/lib/services/core/packs/projects";
+ import { phaseNameOf } from "@/lib/services/projects/floorClock";
++import { newestCleared } from "@/lib/services/projects/projectProgress";
+ import type { ProjectRecord } from "@/lib/services/projects/projectRecord";
+ import { ROOF_PHASE_ID } from "@/lib/services/projects/projectSchedule";
+ import { currentFloorOf } from "@/lib/services/projects/towerView";
+ 
+ export interface TowerSpot {
+   /** The building scene: the floor count and the element's colours (buildingShapes.projectTowerSceneId) */
+   sceneId: string;
+   /** The tower's name, "The Spring Spire" */
+   label: string;
+   /** Where the family is on it, "Now on 2F: Deep Clean"; empty for a record with no floors */
+   cue: string;
+ }
+ 
+ const FALLBACK_ELEMENT = "wind";
+ 
++/** Where the family is on a running tower, or the trophy's cue once it is cleared (a cleared tower has no floor to be on) */
++const cueOf = (project: ProjectRecord, voice: Voice): string => {
++  const isCleared = project.status === "cleared";
++  if (isCleared) return copyFor("projectFinish.spot.trophy", voice);
++  const floor = currentFloorOf(project);
++  return floor ? copyFor("projectTower.spot.cue", voice, { floor: floor.floorKey, phase: phaseNameOf(project.typeId, floor, voice) }) : "";
++};
++
+ export const towerSpotOf = (project: ProjectRecord, voice: Voice): TowerSpot => {
+   const type = projectTypeOf(project.typeId);
+   const phaseCount = project.floors.filter((floor) => floor.phaseId !== ROOF_PHASE_ID).length;
+-  const floor = currentFloorOf(project);
+   return {
+     sceneId: projectTowerSceneId(phaseCount, type?.element ?? FALLBACK_ELEMENT),
+     label: type?.towerName ?? copyFor("projectTower.spot.fallbackName", voice),
+-    cue: floor ? copyFor("projectTower.spot.cue", voice, { floor: floor.floorKey, phase: phaseNameOf(project.typeId, floor, voice) }) : "",
++    cue: cueOf(project, voice),
+   };
+ };
++
++/**
++ * The project the plaza's tower stands for: the running one, else the newest cleared run (its trophy stays in town as a
++ * monument), else none. `cleared` is the family's cleared runs, in any order.
++ */
++export const standingProjectOf = (active: ProjectRecord | null, cleared: readonly ProjectRecord[]): ProjectRecord | null =>
++  active ?? newestCleared(cleared);
+diff --git a/src/app/Console/MyPortal/MyPortal.ts b/src/app/Console/MyPortal/MyPortal.ts
+index 3bc33f39..b7469c7b 100644
+--- a/src/app/Console/MyPortal/MyPortal.ts
++++ b/src/app/Console/MyPortal/MyPortal.ts
+@@ -20,20 +20,22 @@ import { canFly } from "@/lib/services/travel/flight";
+ import { useNotificationsStore } from "@/lib/store/stores/notifications";
+ import XpBottomNav from "@/components/organisms/BottomNav/XpBottomNav.vue";
+ import XpPowerTimerBar from "@/components/organisms/PowerTimers/XpPowerTimerBar.vue";
+ import XpFirstRunTour from "@/components/organisms/FirstRunTour/XpFirstRunTour.vue";
+ import XpGuide from "@/components/organisms/Guide/XpGuide.vue";
+ import { hasSeenTour } from "@/lib/services/tutorial/firstRunTour";
+ import { guidesOn as isGuidesOn } from "@/lib/services/core/profilePrefs";
+ import { areaTabFor, isPartyRoute, navTabFor } from "./areaTab";
+ import XpRevealPrompt from "@/components/organisms/RevealPrompt/XpRevealPrompt.vue";
+ import { usePortalTurn } from "@/hooks/useHeroTurn";
++import { useProjectFinish } from "@/hooks/useProjectFinish";
++import CreditsRoll from "@/components/organisms/CreditsRoll/CreditsRoll.vue";
+ 
+ // Define interface for equipment items
+ interface EquipmentItem {
+   faIcon?: string;
+   hand?: string;
+   slotIndex?: number;
+   click?: () => void; // Replaced Function with a more specific function signature
+   [key: string]: any; // Allow for additional properties
+ }
+ 
+@@ -57,21 +59,21 @@ import {
+ } from "ionicons/icons";
+ 
+ import { useRoute, useRouter } from "vue-router";
+ import { useAudioStore } from "@/lib/store/stores/audio";
+ import { useUserStore } from "@/lib/store/stores/user";
+ import { heroAvatarSrc } from "@/lib/hero-look/look";
+ import { useGameStore } from "@/lib/store/stores/game";
+ import { useBattleStore } from "@/lib/store/stores/battle";
+ 
+ export default defineComponent({
+-  components: { ...components, XpPortalPage, XpBottomNav, XpPowerTimerBar, XpFirstRunTour, XpGuide, XpRevealPrompt },
++  components: { ...components, XpPortalPage, XpBottomNav, XpPowerTimerBar, XpFirstRunTour, XpGuide, XpRevealPrompt, CreditsRoll },
+   mixins: [ionic],
+   name: "my-portal",
+   data() {
+     return {
+       debug: false,
+       now: new Date(),
+       battleInterval: null,
+       isRPGBoxOpen: false,
+       isUserProfileModalOpen: false,
+       currentTerrain: "plains",
+@@ -254,20 +256,23 @@ export default defineComponent({
+ 
+     const openParty = () => router.push(`/my-portal/${userId}/my-party`);
+ 
+     // The Area tab: where the hero stands, or the last place they stood while Party or Profile is open
+     // (on foot the overworld is the Plains: the first Pegasus unlocks it)
+     const compass = computed(() => areaTabFor(route, canFly(user.value), String(userId || "")));
+ 
+     // Family Sync: the clerk says once when another device took this hero over, and asks when the turn is busy
+     const { prompt: turnPrompt, respond: answerTurn } = usePortalTurn(String(userId));
+ 
++    // A won tower: the family reward once, then the credits once, for each hero (hooks/useProjectFinish.ts)
++    const { finishPrompt, answerFinish, credits, closeCredits } = useProjectFinish(String(userId));
++
+     const pageIcon = computed(() => route.meta.faIcon);
+     const fabStyle = computed(() => gameStore.fabStyle);
+ 
+     return {
+       userId,
+       clickItem,
+       leftHandItem,
+       rightHandItem,
+       useHand,
+       openParty,
+@@ -307,13 +312,17 @@ export default defineComponent({
+       request,
+       items,
+       getItems,
+       nTotalPages,
+       getImgObj,
+       userActions: actions,
+       setUserActions,
+       setActions,
+       turnPrompt,
+       answerTurn,
++      finishPrompt,
++      answerFinish,
++      credits,
++      closeCredits,
+     };
+   },
+ });
+diff --git a/src/app/Console/MyPortal/MyPortal.vue b/src/app/Console/MyPortal/MyPortal.vue
+index 9b3c55e6..f8d10907 100644
+--- a/src/app/Console/MyPortal/MyPortal.vue
++++ b/src/app/Console/MyPortal/MyPortal.vue
+@@ -55,20 +55,24 @@
+ 
+       <!-- USER PROFILE MODAL -->
+       <user-profile-modal :is-open="isUserProfileModalOpen" :user="user" @close="closeUserProfileModal" />
+ 
+       <!-- PEGASUS WORLD MAP MODAL (Wind Whistle) -->
+       <xp-world-map-modal :is-open="isPegasusModalOpen" @close="closePegasusModal" />
+ 
+       <!-- FAMILY SYNC: the clerk's took-over line and the busy question for this hero -->
+       <xp-reveal-prompt :prompt="turnPrompt" @respond="answerTurn" />
+ 
++      <!-- A WON TOWER: the family reward is told once to each hero, then the credits roll once -->
++      <xp-reveal-prompt :prompt="finishPrompt" @respond="answerFinish" />
++      <credits-roll v-if="credits" :credits="credits" @done="closeCredits" />
++
+       <!-- FIRST-RUN TOUR: once per hero, a ring of light walks the HUD and the bottom nav -->
+       <template v-if="guidesOn">
+         <xp-first-run-tour v-if="user?.id && user.stats && !battleState('active')" :hero-id="String(user.id)"
+           @done="guideReady = true" />
+       </template>
+     </template>
+   </xp-portal-page>
+ </template>
+ 
+ <script lang="ts" src="./MyPortal.ts"></script>
+diff --git a/src/app/SideMenu/XpSettings/components/XpProjectWizardModal.vue b/src/app/SideMenu/XpSettings/components/XpProjectWizardModal.vue
+index 0c5d4ba4..cf93b0f7 100644
+--- a/src/app/SideMenu/XpSettings/components/XpProjectWizardModal.vue
++++ b/src/app/SideMenu/XpSettings/components/XpProjectWizardModal.vue
+@@ -283,21 +283,21 @@ import debug from "@/lib/utils/debug";
+ 
+ const { dayText, draftType, projectTypeIcon } = wizard;
+ 
+ /**
+  * The Start a Project wizard (docs: Project Towers, section 4): a Game Master picks a big family project, says which
+  * rooms the home has, edits the chores floor by floor, sets the last day and the family reward, and builds the tower.
+  * The chrome is the shared XpWizardShell and every rule (what each step needs, what choosing a type fills, how edits
+  * change the list, what the tower is built from) lives in projectWizard.ts; this file holds the draft and the body of
+  * each step. One project runs at a time, so with one running the wizard only says to finish or abandon it first.
+  */
+-const props = defineProps<{ open: boolean }>();
++const props = defineProps<{ open: boolean; typeId?: ProjectTypeId }>();
+ const emit = defineEmits<{ close: [] }>();
+ 
+ const { rootClass, rootStyle } = useAppSkin("quests");
+ const t = useCopy();
+ const { voice } = useVoice();
+ const { showToast } = useToast();
+ const userStore = useUserStore();
+ 
+ const types = Object.values(PROJECT_TYPES);
+ const rooms = MOVING_ROOMS;
+@@ -337,20 +337,23 @@ const begin = async () => {
+   const ids = types.map((kind) => kind.id);
+   const [active, ...runs] = await Promise.all([readOrNull(() => db.getActive()), ...ids.map((id) => readOrNull(() => db.lastOfType(id)))]);
+   const isStale = ticket !== opening;
+   if (isStale) return;
+   running.value = active;
+   const found: Partial<Record<ProjectTypeId, ProjectRecord | null>> = {};
+   ids.forEach((id, index) => {
+     found[id] = runs[index];
+   });
+   lastRuns.value = found;
++  // The trophy's "Start again" opens on the type of the run that was cleared, with that run's chore list ready
++  const asked = props.typeId;
++  if (asked) draft.value = wizard.withType(draft.value, asked, { ...context(), lastChores: lastChoresOf(asked) });
+   isLoaded.value = true;
+ };
+ 
+ watch(
+   () => props.open,
+   (isOpen) => {
+     if (isOpen) void begin();
+   },
+   { immediate: true }
+ );
+diff --git a/src/components/organisms/CreditsRoll/CreditsRoll.vue b/src/components/organisms/CreditsRoll/CreditsRoll.vue
+new file mode 100644
+index 00000000..14daf6e8
+--- /dev/null
++++ b/src/components/organisms/CreditsRoll/CreditsRoll.vue
+@@ -0,0 +1,234 @@
++<template>
++  <div class="credits-roll" role="dialog" aria-modal="true" :aria-label="heroesTitle" data-test="credits">
++    <div class="credits-roll__stage">
++      <div class="credits-roll__scroll" :style="{ '--credits-seconds': `${seconds}s` }" data-test="credits-scroll" @animationend.self="finish">
++        <!-- 1. The heroes of the tower -->
++        <section class="credits-roll__part" data-test="credits-heroes">
++          <h1 class="credits-roll__title">{{ heroesTitle }}</h1>
++          <p class="credits-roll__line">{{ t("projectFinish.credits.started", { date: dayText(credits.startOn) }) }}</p>
++          <p class="credits-roll__line">{{ t("projectFinish.credits.finished", { date: dayText(credits.finishedOn) }) }}</p>
++          <p class="credits-roll__early">{{ earlyLine }}</p>
++
++          <article v-for="hero in credits.heroes" :key="hero.heroId" class="credits-roll__hero" data-test="credits-hero">
++            <h2 class="credits-roll__name" data-test="credits-hero-name">{{ heroLine(hero) }}</h2>
++            <p class="credits-roll__line">{{ t("projectFinish.credits.stats", { chores: hero.chores, bosses: hero.bosses }) }}</p>
++            <p class="credits-roll__line">{{ t("projectFinish.credits.floors", { floors: hero.floors.join(", ") }) }}</p>
++          </article>
++          <p v-if="isNobodyNamed" class="credits-roll__line">{{ t("projectFinish.credits.nobody") }}</p>
++        </section>
++
++        <!-- 2. The makers of the game -->
++        <section class="credits-roll__part" data-test="credits-makers">
++          <h1 class="credits-roll__title">{{ t("projectFinish.credits.makers") }}</h1>
++          <dl v-for="maker in makers" :key="maker.role" class="credits-roll__maker" data-test="credits-maker">
++            <dt class="credits-roll__role">{{ maker.role }}</dt>
++            <dd class="credits-roll__who">{{ maker.name }}</dd>
++          </dl>
++        </section>
++
++        <!-- 3. The thank-you -->
++        <p class="credits-roll__thanks" data-test="credits-thanks">{{ t("projectFinish.credits.thanks") }}</p>
++      </div>
++    </div>
++
++    <!-- The way out sits at the bottom, in thumb reach -->
++    <button type="button" class="credits-roll__skip" data-test="credits-skip" @click="finish">{{ t("projectFinish.credits.skip") }}</button>
++  </div>
++</template>
++
++<script setup lang="ts">
++import { computed } from "vue";
++import { play$fx } from "@/assets/fx";
++import { useCopy } from "@/hooks/useVoice";
++import { MAKERS } from "@/lib/services/copy/credits";
++import type { HeroCredit } from "@/lib/services/copy/credits";
++import type { CreditsView } from "@/lib/services/projects/projectFinish";
++import { dayText } from "@/lib/services/projects/projectWizard";
++
++/**
++ * The credits roll, full screen, SNES style: the heroes of the tower (class, chores, bosses, floors, the dates and the
++ * days early), then the game's makers by role and name (credits.ts), then a thank-you. It scrolls by itself in CSS (the
++ * tower's music plays on under it), can be skipped, and says `done` once when the scroll ends or it is skipped.
++ */
++const props = defineProps<{ credits: CreditsView }>();
++const emit = defineEmits<{ (e: "done"): void }>();
++
++const t = useCopy();
++const makers = MAKERS;
++
++/** The roll's pace: a base for the headings and the thank-you, then a little for every hero and every maker */
++const BASE_SECONDS = 24;
++const SECONDS_PER_HERO = 3;
++const SECONDS_PER_MAKER = 2;
++
++const seconds = computed(() => BASE_SECONDS + props.credits.heroes.length * SECONDS_PER_HERO + makers.length * SECONDS_PER_MAKER);
++
++const isNobodyNamed = computed(() => props.credits.heroes.length === 0);
++
++const heroesTitle = computed(() => t("projectFinish.credits.heroes", { tower: props.credits.towerName }));
++
++const earlyLine = computed(() => {
++  const days = props.credits.daysEarly;
++  const isOnTime = days === 0;
++  if (isOnTime) return t("projectFinish.credits.onTime");
++  const isOneDay = days === 1;
++  return isOneDay ? t("projectFinish.credits.earlyOne") : t("projectFinish.credits.early", { days });
++});
++
++/** "Twelve the Mage"; a hero with no class is named alone */
++const heroLine = (hero: HeroCredit): string => (hero.className ? t("projectFinish.credits.hero", { name: hero.name, class: hero.className }) : hero.name);
++
++let isDone = false;
++
++const finish = () => {
++  if (isDone) return;
++  isDone = true;
++  play$fx("select");
++  emit("done");
++};
++</script>
++
++<style lang="scss" scoped>
++// Cream text on the theme's window colour, in the HUD font, from the Game Style tokens (--gs-*)
++.credits-roll {
++  position: fixed;
++  inset: 0;
++  z-index: 30000;
++  background: var(--gs-window, var(--xp-app-bg));
++  color: var(--gs-text);
++  font-family: "StatusPlz", var(--gs-font), monospace;
++  text-align: center;
++  text-shadow: var(--gs-text-shadow, none);
++}
++
++.credits-roll__stage {
++  position: absolute;
++  inset: 0;
++  overflow: hidden;
++}
++
++// The scroll starts just below the screen and rises until its end stands in the middle, where it holds for a beat
++.credits-roll__scroll {
++  position: absolute;
++  top: 100%;
++  left: 0;
++  right: 0;
++  box-sizing: border-box;
++  max-width: 560px;
++  margin: 0 auto;
++  padding: 0 24px;
++  animation: credits-rise var(--credits-seconds, 40s) linear forwards;
++}
++
++.credits-roll__part {
++  margin-bottom: 72px;
++}
++
++.credits-roll__title {
++  margin: 0 0 20px;
++  color: var(--gs-accent);
++  font-family: "StatusPlz", var(--gs-font-title), monospace;
++  font-size: 1.5rem;
++  font-weight: normal;
++  line-height: 1.3;
++}
++
++.credits-roll__line,
++.credits-roll__early {
++  margin: 0 0 6px;
++  font-size: 1rem;
++  line-height: 1.4;
++}
++
++.credits-roll__early {
++  margin-bottom: 36px;
++  color: var(--gs-accent);
++}
++
++.credits-roll__hero {
++  margin-bottom: 32px;
++}
++
++.credits-roll__name {
++  margin: 0 0 8px;
++  color: var(--gs-accent);
++  font-size: 1.15rem;
++  font-weight: normal;
++}
++
++.credits-roll__maker {
++  margin: 0 0 28px;
++}
++
++.credits-roll__role {
++  margin: 0 0 6px;
++  color: var(--gs-text-dim);
++  font-size: 0.9rem;
++}
++
++.credits-roll__who {
++  margin: 0;
++  font-size: 1.2rem;
++}
++
++.credits-roll__thanks {
++  margin: 0 0 40vh;
++  color: var(--gs-accent);
++  font-size: 1.5rem;
++  line-height: 1.3;
++}
++
++.credits-roll__skip {
++  position: absolute;
++  right: 16px;
++  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
++  min-width: 88px;
++  min-height: 44px;
++  padding: 0 16px;
++  background: var(--gs-button, transparent);
++  border: 2px solid var(--gs-text-dim);
++  border-radius: var(--gs-radius, 1px);
++  color: var(--gs-text);
++  font-family: inherit;
++  font-size: 1rem;
++  cursor: pointer;
++
++  &:active {
++    transform: translateY(1px);
++  }
++
++  &:focus-visible {
++    outline: 2px solid var(--gs-accent);
++    outline-offset: 2px;
++  }
++}
++
++@keyframes credits-rise {
++  0% {
++    transform: translateY(0);
++  }
++  94% {
++    transform: translateY(calc(-100% - 12vh));
++  }
++  100% {
++    transform: translateY(calc(-100% - 12vh));
++  }
++}
++
++// No motion asked for: the roll stands still and can be read by scrolling it; Skip closes it
++@media (prefers-reduced-motion: reduce) {
++  .credits-roll__stage {
++    overflow-y: auto;
++  }
++
++  .credits-roll__scroll {
++    position: static;
++    padding-top: 32px;
++    animation: none;
++  }
++
++  .credits-roll__thanks {
++    margin-bottom: 96px;
++  }
++}
++</style>
+diff --git a/src/hooks/useProjectFinish.ts b/src/hooks/useProjectFinish.ts
+new file mode 100644
+index 00000000..6e2ed0ab
+--- /dev/null
++++ b/src/hooks/useProjectFinish.ts
+@@ -0,0 +1,125 @@
++import { onBeforeUnmount, onMounted, ref, watch } from "vue";
++import { useRoute } from "vue-router";
++import { useRevealPrompt } from "@/components/organisms/RevealPrompt/useRevealPrompt";
++import { voiceFor, type Voice } from "@/lib/services/copy/voices";
++import { rewardRevealPrompt } from "@/lib/services/projects/finishPrompts";
++import { creditHeroesOf, creditsViewOf, finishStepFor, type CreditsView, type FinishStep } from "@/lib/services/projects/projectFinish";
++import type { ProjectRecord } from "@/lib/services/projects/projectRecord";
++import { markSeen, readFinish, readTrophies } from "@/lib/services/projects/projectService";
++import { useBattleStore } from "@/lib/store/stores/battle";
++import { useUserStore } from "@/lib/store/stores/user";
++import debug from "@/lib/utils/debug";
++
++/** Two moments are owed at most: the reward reveal, then the credits */
++const MOMENTS = 2;
++
++/** The next moment a hero is owed from the newest cleared run, and the run it is about */
++interface Owed {
++  project: ProjectRecord;
++  step: FinishStep;
++}
++
++/**
++ * What the portal tells a hero once a tower is won (Project Towers, section 7): the family reward as a reveal prompt,
++ * then the credits roll, each once per hero. The hero is marked as told BEFORE it shows, so a second look (a route
++ * change, a second phone) cannot show it twice; the trophy in Hometown can roll the credits again whenever they like.
++ * The portal renders `<xp-reveal-prompt :prompt="finishPrompt" @respond="answerFinish" />` and, while `credits` is
++ * set, `<credits-roll :credits="credits" @done="closeCredits" />`. It looks when the portal opens and when the hero
++ * moves on, and holds off while they are in a temple or a fight, or while a Game Master plays them.
++ */
++export function useProjectFinish(heroId: string) {
++  const route = useRoute();
++  const userStore = useUserStore();
++  const battleStore = useBattleStore();
++  const { prompt: finishPrompt, showPrompt, submitAnswer: answerFinish } = useRevealPrompt();
++  const credits = ref<CreditsView | null>(null);
++
++  let endCredits: (() => void) | null = null;
++  let isTelling = false;
++  let isGone = false;
++
++  const voice = (): Voice => voiceFor(userStore.getUserById(heroId));
++
++  /** The portal is no place for it while the hero walks a temple, fights, or is played by a Game Master */
++  const isHeld = (): boolean => {
++    const isInTemple = route.name === "temple";
++    const isPlayedByGameMaster = Boolean(userStore.currentUser.isImpersonating);
++    return isInTemple || battleStore.active || isPlayedByGameMaster;
++  };
++
++  const rollCredits = (view: CreditsView): Promise<void> =>
++    new Promise<void>((resolve) => {
++      credits.value = view;
++      endCredits = resolve;
++    });
++
++  const closeCredits = () => {
++    credits.value = null;
++    const done = endCredits;
++    endCredits = null;
++    done?.();
++  };
++
++  /** What the hero is owed from the newest cleared run (the one markSeen writes to), or null */
++  const nextMoment = async (): Promise<Owed | null> => {
++    const [newest] = await readTrophies();
++    const project = newest ?? null;
++    const step = finishStepFor(project, heroId);
++    const isOwedNothing = !project || !step;
++    if (isOwedNothing) return null;
++    return { project, step };
++  };
++
++  const tellCredits = async (): Promise<void> => {
++    const snapshot = await readFinish();
++    if (!snapshot) return;
++    await rollCredits(creditsViewOf(snapshot.project, snapshot.quests, snapshot.paid, creditHeroesOf(userStore.usersAz), voice()));
++  };
++
++  const tell = async (): Promise<void> => {
++    for (let moment = 0; moment < MOMENTS; moment += 1) {
++      const owed = await nextMoment();
++      const hasNothingToTell = !owed || isGone;
++      if (hasNothingToTell) return;
++      await markSeen(heroId, owed.step);
++      const isReward = owed.step === "reward";
++      if (isReward) await showPrompt(rewardRevealPrompt(owed.project, voice()));
++      else await tellCredits();
++    }
++  };
++
++  const look = async (): Promise<void> => {
++    const isNotNow = isTelling || isHeld() || !userStore.getUserById(heroId);
++    if (isNotNow) return;
++    isTelling = true;
++    try {
++      await tell();
++    } catch (error) {
++      debug.warn("[ProjectFinish] the finish could not be told", error);
++    } finally {
++      isTelling = false;
++    }
++  };
++
++  onMounted(() => void look());
++  watch(() => route.fullPath, () => void look());
++  watch(
++    () => battleStore.active,
++    (isFighting) => {
++      if (!isFighting) void look();
++    }
++  );
++  // The portal can open before the family's profiles are read: the hero is told once they are there
++  watch(
++    () => Boolean(userStore.getUserById(heroId)),
++    (isThere) => {
++      if (isThere) void look();
++    }
++  );
++  onBeforeUnmount(() => {
++    isGone = true;
++    closeCredits();
++  });
++
++  return { finishPrompt, answerFinish, credits, closeCredits };
++}
+diff --git a/src/lib/services/copy/catalog/index.ts b/src/lib/services/copy/catalog/index.ts
+index f18132d9..90d7d18e 100644
+--- a/src/lib/services/copy/catalog/index.ts
++++ b/src/lib/services/copy/catalog/index.ts
+@@ -2,25 +2,26 @@
+  * The copy catalogue: every line the game says, keyed by screen. Each screen's lines live in a file of their own in
+  * this folder (`export const questWizard = { ... } satisfies CopyCatalog`); add the file here and `t("questWizard.title")`
+  * is typed. Keys are unique across files (the catalogue spec checks it).
+  */
+ import type { CopyCatalog } from "../voices";
+ import { apps } from "./apps";
+ import { beastCard } from "./beastCard";
+ import { demo } from "./demo";
+ import { family } from "./family";
+ import { npc } from "./npc";
++import { projectFinish } from "./projectFinish";
+ import { projectTower } from "./projectTower";
+ import { projectWizard } from "./projectWizard";
+ import { questWizard } from "./questWizard";
+ import { quickStart } from "./quickStart";
+ import { speech } from "./speech";
+ import { sync } from "./sync";
+ import { temple } from "./temple";
+ import { wallet } from "./wallet";
+ 
+ /** The files the catalogue is made of, so a spec can check that no key is written twice */
+-export const CATALOG_PARTS: readonly CopyCatalog[] = [demo, questWizard, beastCard, apps, npc, speech, family, wallet, temple, sync, quickStart, projectWizard, projectTower];
++export const CATALOG_PARTS: readonly CopyCatalog[] = [demo, questWizard, beastCard, apps, npc, speech, family, wallet, temple, sync, quickStart, projectWizard, projectTower, projectFinish];
+ 
+-export const CATALOG = { ...demo, ...questWizard, ...beastCard, ...apps, ...npc, ...speech, ...family, ...wallet, ...temple, ...sync, ...quickStart, ...projectWizard, ...projectTower } satisfies CopyCatalog;
++export const CATALOG = { ...demo, ...questWizard, ...beastCard, ...apps, ...npc, ...speech, ...family, ...wallet, ...temple, ...sync, ...quickStart, ...projectWizard, ...projectTower, ...projectFinish } satisfies CopyCatalog;
+ 
+ export type CopyKey = keyof typeof CATALOG;
+diff --git a/src/lib/services/copy/catalog/projectFinish.ts b/src/lib/services/copy/catalog/projectFinish.ts
+new file mode 100644
+index 00000000..3f0990c9
+--- /dev/null
++++ b/src/lib/services/copy/catalog/projectFinish.ts
+@@ -0,0 +1,80 @@
++/**
++ * What a project says when it is over: the reward reveal each hero is shown once, the credits roll's headings, the
++ * trophy sheet in Hometown and the Game Master's "Family reward earned" row in Approvals (finishPrompts.ts,
++ * CreditsRoll.vue, ProjectTrophySheet.vue, ApprovalFamilyRewardRow.vue). Tower, phase and floor names, the makers'
++ * names and roles (credits.ts), and the family's own words for the reward are the same in every voice. {days} and
++ * {chores} arrive as digits and {multiplier} with one decimal; {date} is a short day ("Sat Apr 3").
++ */
++import type { CopyCatalog } from "../voices";
++
++export const projectFinish = {
++  // The reward reveal (the in-world prompt), shown to each hero once
++  "projectFinish.reward.title": {
++    simple: "You won a prize!",
++    adventure: "Family reward unlocked!",
++    classic: "Family reward unlocked.",
++  },
++  "projectFinish.reward.won": {
++    simple: "{tower} is done! You earned:",
++    adventure: "{tower} is conquered! Your family earned:",
++    classic: "{tower} is cleared. Your family earned:",
++  },
++  "projectFinish.reward.ask": {
++    simple: "Ask a grown-up to give it.",
++    adventure: "Ask a Game Master to hand it over.",
++    classic: "A Game Master will hand it over.",
++  },
++
++  // The credits roll
++  "projectFinish.credits.heroes": { adventure: "The Heroes of {tower}" },
++  "projectFinish.credits.hero": { adventure: "{name} the {class}", simple: "{name}, {class}", classic: "{name}, {class}" },
++  "projectFinish.credits.stats": { adventure: "Chores: {chores}   Bosses: {bosses}" },
++  "projectFinish.credits.floors": { adventure: "Floors: {floors}" },
++  "projectFinish.credits.nobody": {
++    simple: "The whole family played.",
++    adventure: "The whole family played their part.",
++    classic: "The whole family took part.",
++  },
++  "projectFinish.credits.started": { adventure: "Started {date}" },
++  "projectFinish.credits.finished": { adventure: "Finished {date}" },
++  "projectFinish.credits.early": { adventure: "{days} days early!" },
++  "projectFinish.credits.earlyOne": { adventure: "1 day early!" },
++  "projectFinish.credits.onTime": { adventure: "Right on time!" },
++  "projectFinish.credits.makers": { adventure: "Do It For The XP" },
++  "projectFinish.credits.thanks": { adventure: "Thank you for playing!" },
++  "projectFinish.credits.skip": { adventure: "Skip" },
++  "projectFinish.credits.failed": {
++    simple: "The credits did not start.",
++    adventure: "The credits would not start. Try again.",
++    classic: "The credits could not be started.",
++  },
++
++  // The trophy sheet in Hometown
++  "projectFinish.spot.trophy": { simple: "Trophy", adventure: "Cleared! See the trophy", classic: "Cleared" },
++  "projectFinish.trophy.title": { adventure: "Trophy room" },
++  "projectFinish.trophy.empty": {
++    simple: "No trophies yet.",
++    adventure: "No tower has been cleared yet.",
++    classic: "No project has been cleared yet.",
++  },
++  "projectFinish.trophy.dates": { adventure: "{start} to {finish}" },
++  "projectFinish.trophy.early": { simple: "{days} days early", adventure: "Done {days} days early!", classic: "Finished {days} days early" },
++  "projectFinish.trophy.earlyOne": { simple: "1 day early", adventure: "Done 1 day early!", classic: "Finished 1 day early" },
++  "projectFinish.trophy.onTime": { simple: "On time", adventure: "Done right on time!", classic: "Finished on time" },
++  "projectFinish.trophy.reward": { adventure: "Reward: {reward}" },
++  "projectFinish.trophy.given": { simple: "Given", adventure: "Handed over", classic: "Handed over" },
++  "projectFinish.trophy.waiting": { simple: "Not given yet", adventure: "Waiting for the Game Master", classic: "Not handed over yet" },
++  "projectFinish.trophy.bonus": { adventure: "Floor bonuses" },
++  "projectFinish.trophy.multiplier": { adventure: "×{multiplier}" },
++  "projectFinish.trophy.watch": { adventure: "Watch the credits" },
++  "projectFinish.trophy.again": { adventure: "Start again" },
++
++  // The Game Master's row at the top of Approvals
++  "projectFinish.approval.earned": { adventure: "Family reward earned: {reward}" },
++  "projectFinish.approval.give": { adventure: "Mark as given" },
++  "projectFinish.approval.failed": {
++    simple: "That did not save. Try again.",
++    adventure: "That did not save. Try again.",
++    classic: "The reward could not be marked as given.",
++  },
++} satisfies CopyCatalog;
+diff --git a/src/lib/services/copy/credits.ts b/src/lib/services/copy/credits.ts
+new file mode 100644
+index 00000000..2f92e713
+--- /dev/null
++++ b/src/lib/services/copy/credits.ts
+@@ -0,0 +1,120 @@
++/**
++ * The credits roll's data. Two parts, both here:
++ *
++ *  - MAKERS: the people who made the game, in the order of the roll. This is the one place to add, drop or reword a
++ *    maker: the roll shows each maker's role and name, nothing else.
++ *  - heroCredits: the heroes' part of the roll. Who did what in a cleared tower is read from the quest log's paid
++ *    entries of the project's quests, never from a second store.
++ *
++ * Pure: no storage, no Vue.
++ */
++import type { Achievement } from "@/lib/databases/AchievementDb";
++import type { QuestLogEntry } from "@/lib/databases/QuestLogDb";
++import type { ProjectChore } from "@/lib/services/projects/projectChores";
++import { isPaidEntry } from "@/lib/services/projects/projectProgress";
++import { projectQuestId } from "@/lib/services/projects/projectQuests";
++import type { ProjectRecord } from "@/lib/services/projects/projectRecord";
++
++export interface Maker {
++  name: string;
++  role: string;
++}
++
++export const MAKERS: readonly Maker[] = [
++  { role: "Producer", name: "Xopher Pollard aka XP" },
++  { role: "Character Design / Original Chore List", name: "Krislynn Night" },
++  { role: "World Map Design", name: "Khronus Infinidee" },
++  { role: "Bestiary / Chore / Enemy Design", name: "Gaia Rhae-Satori" },
++  { role: "Dungeon Mechanics", name: "Ronan Tesla" },
++  { role: "Play Tester", name: "Kairos Sol" },
++];
++
++// ---- The heroes' part ----------------------------------------------------------------------------------------
++
++export interface HeroCredit {
++  heroId: string;
++  name: string;
++  className: string;
++  /** The project's chores paid to them, or done by the team they were on */
++  chores: number;
++  /** How many of those were boss rooms of the tower */
++  bosses: number;
++  /** The keys of the floors they worked ("1F"), lowest first */
++  floors: string[];
++}
++
++/** As much of a hero as the roll reads */
++interface CreditHero {
++  id: string;
++  name: string;
++  className: string;
++}
++
++/** The type of a quest that a team shares: one assignee's clear is the whole team's */
++const TEAM_QUEST_TYPE = "collaborate";
++
++/** The phase's biggest chore, the first on a tie: the one the tower builds the floor's boss room for (projectTower.ts) */
++const biggestOf = (chores: readonly ProjectChore[]): ProjectChore | undefined =>
++  chores.reduce<ProjectChore | undefined>((best, chore) => {
++    const isBigger = best === undefined || chore.difficulty > best.difficulty;
++    return isBigger ? chore : best;
++  }, undefined);
++
++/**
++ * The quests that are boss rooms of the tower: each floor's boss (the last phase's is the key guard) and the roof's
++ * finale, which is the biggest chore of its phase too. Read from the chore list the tower was built from, so a quest the
++ * Game Master deleted later does not hand its boss to another chore, and an old run's tower need not still stand.
++ */
++export function bossQuestIds(project: ProjectRecord): ReadonlySet<string> {
++  const phaseIds = new Set(project.chores.map((chore) => chore.phaseId));
++  const bosses = [...phaseIds].flatMap((phaseId) => {
++    const boss = biggestOf(project.chores.filter((chore) => chore.phaseId === phaseId));
++    return boss ? [projectQuestId(project.id, boss.id)] : [];
++  });
++  return new Set(bosses);
++}
++
++/** The heroes each of the project's chores counts for: those it was paid to, and the whole team of a team's chore */
++const creditedHeroes = (project: ProjectRecord, quests: readonly Achievement[], paid: readonly QuestLogEntry[]): Map<string, Set<string>> => {
++  const projectQuestIds = new Set(project.floors.flatMap((floor) => floor.questIds));
++  const questById = new Map(quests.map((quest) => [String(quest.id), quest]));
++  const credited = new Map<string, Set<string>>();
++  for (const entry of paid) {
++    const questId = String(entry.questId);
++    const isProjectChoreDone = isPaidEntry(entry) && projectQuestIds.has(questId);
++    if (!isProjectChoreDone) continue;
++    const quest = questById.get(questId);
++    const isTeamChore = quest?.type === TEAM_QUEST_TYPE;
++    const team = isTeamChore ? (quest?.assignee ?? []).map(String) : [];
++    credited.set(questId, new Set([...(credited.get(questId) ?? []), String(entry.userId), ...team]));
++  }
++  return credited;
++};
++
++/**
++ * What each hero did in the project: the chores counted for them, the boss rooms among those and the floors they
++ * worked. A team's chore counts for every hero on the team once any of them was paid for it (only one is paid: the
++ * team's first clear fills the chore for all). Heroes come out in the family's order; one who cleared nothing, and
++ * anyone no longer in the family's list, is left out.
++ */
++export function heroCredits(project: ProjectRecord, quests: readonly Achievement[], paid: readonly QuestLogEntry[], heroes: readonly CreditHero[]): HeroCredit[] {
++  const credited = creditedHeroes(project, quests, paid);
++  const bosses = bossQuestIds(project);
++  const floorOf = new Map(project.floors.flatMap((floor) => floor.questIds.map((id) => [id, floor.floorKey] as const)));
++  return heroes.flatMap((hero): HeroCredit[] => {
++    const mine = [...credited].filter(([, who]) => who.has(hero.id)).map(([questId]) => questId);
++    const hasNoWork = mine.length === 0;
++    if (hasNoWork) return [];
++    const worked = new Set(mine.map((questId) => floorOf.get(questId)));
++    return [
++      {
++        heroId: hero.id,
++        name: hero.name,
++        className: hero.className,
++        chores: mine.length,
++        bosses: mine.filter((questId) => bosses.has(questId)).length,
++        floors: project.floors.map((floor) => floor.floorKey).filter((key) => worked.has(key)),
++      },
++    ];
++  });
++}
+diff --git a/src/lib/services/projects/finishPrompts.ts b/src/lib/services/projects/finishPrompts.ts
+new file mode 100644
+index 00000000..9c016b07
+--- /dev/null
++++ b/src/lib/services/projects/finishPrompts.ts
+@@ -0,0 +1,21 @@
++/**
++ * What the Tower Keeper says when a project is won, in the game's own prompt (never a native alert): the family reward,
++ * in the Game Master's own words, shown to each hero once. The wording is the `projectFinish.reward.*` lines of the
++ * copy catalogue; this turns it into the prompt to show, so the screens stay thin and the words are tested without one.
++ */
++import type { RevealPromptOptions } from "@/components/organisms/RevealPrompt/revealPrompt";
++import { copyFor } from "@/lib/services/copy/copy";
++import type { Voice } from "@/lib/services/copy/voices";
++import { towerNameOf } from "./projectFinish";
++import type { ProjectRecord } from "./projectRecord";
++
++/** "Family reward unlocked!": the tower won, what the family earned (their own words, as written), who hands it over. One Onward. */
++export const rewardRevealPrompt = (project: ProjectRecord, voice: Voice): RevealPromptOptions => ({
++  speaker: copyFor("projectTower.keeper", voice),
++  title: copyFor("projectFinish.reward.title", voice),
++  sprite: "chest",
++  glow: "gold",
++  lines: [copyFor("projectFinish.reward.won", voice, { tower: towerNameOf(project, voice) }), project.reward.text, copyFor("projectFinish.reward.ask", voice)],
++  choices: [{ id: "onward", label: copyFor("projectTower.onward", voice), icon: "arrow-right", tone: "primary" }],
++  cancelId: "onward",
++});
+diff --git a/src/lib/services/projects/projectFinish.ts b/src/lib/services/projects/projectFinish.ts
+new file mode 100644
+index 00000000..09cc2b58
+--- /dev/null
++++ b/src/lib/services/projects/projectFinish.ts
+@@ -0,0 +1,159 @@
++/**
++ * What the screens read off a finished project, kept out of them: how many days early it was cleared, the trophies
++ * (cleared runs, newest first), which of the two finish moments a hero is still owed (the reward reveal, then the
++ * credits), the credits roll's view of a run and the trophy sheet's view of a run. Pure: records, quests, log entries
++ * and profiles go in; nothing is stored here (projectService.ts reads and writes).
++ */
++import { differenceInCalendarDays } from "date-fns";
++import type { Achievement } from "@/lib/databases/AchievementDb";
++import type { QuestLogEntry } from "@/lib/databases/QuestLogDb";
++import { copyFor } from "@/lib/services/copy/copy";
++import { heroCredits, type HeroCredit } from "@/lib/services/copy/credits";
++import { FALLBACK_VOICE, type Voice } from "@/lib/services/copy/voices";
++import { dateKey, parseLocalDate } from "@/lib/services/core/packs/packCommon";
++import { projectTypeOf } from "@/lib/services/core/packs/projects";
++import { phaseNameOf } from "./floorClock";
++import { hasSeen, newestCleared } from "./projectProgress";
++import type { ProjectRecord } from "./projectRecord";
++
++/** The multiplier of a floor that earned no bonus (or of a record from before the multiplier was kept) */
++const NO_BONUS = 1;
++
++/** The name over the tower: its type's, or the plain "Project tower" for a type this version no longer has */
++export const towerNameOf = (project: ProjectRecord, voice: Voice): string =>
++  projectTypeOf(project.typeId)?.towerName ?? copyFor("projectTower.spot.fallbackName", voice);
++
++/** When the project was cleared, or null for a record that kept no clear time or an unreadable one */
++const clearedAtOf = (project: ProjectRecord): Date | null => {
++  const at = project.clearedAt ? new Date(project.clearedAt) : null;
++  const isReadable = at !== null && !Number.isNaN(at.getTime());
++  return isReadable ? at : null;
++};
++
++/** The local day the project was cleared, "YYYY-MM-DD"; the end day for a record with no readable clear time */
++const finishedOnOf = (project: ProjectRecord): string => {
++  const at = clearedAtOf(project);
++  return at ? dateKey(at) : project.endOn;
++};
++
++/**
++ * How many days before its end day the project was cleared, counted in the local days the family lived: 0 when it was
++ * cleared on the end day or after it (never negative), and 0 for a record with no readable clear time.
++ */
++export function daysEarly(project: ProjectRecord): number {
++  const at = clearedAtOf(project);
++  if (!at) return 0;
++  return Math.max(0, differenceInCalendarDays(parseLocalDate(project.endOn), at));
++}
++
++/** Negative, zero or positive by plain character order (the stamps are ISO text, which sorts as time does) */
++const compareText = (a: string, b: string): number => Number(a > b) - Number(a < b);
++
++/** The cleared runs, the one cleared last first (a tie goes to the later id) */
++export const trophiesOf = (records: readonly ProjectRecord[]): ProjectRecord[] =>
++  records
++    .filter((record) => record.status === "cleared")
++    .sort((a, b) => compareText(b.clearedAt ?? "", a.clearedAt ?? "") || compareText(b.id, a.id));
++
++/** A reward the family earned that nobody has handed over yet */
++export const isRewardToGive = (record: ProjectRecord): boolean => Boolean(record.reward.earnedAt) && !record.reward.givenAt;
++
++/** The cleared run whose reward waits for the Game Master (the newest): what "Mark as given" stamps, and what Approvals shows */
++export const rewardToGive = (records: readonly ProjectRecord[]): ProjectRecord | null => newestCleared(records, isRewardToGive);
++
++export type FinishStep = "reward" | "credits";
++
++/**
++ * What a hero is still owed from the project's finish: the reward reveal first, then the credits, then nothing. Only a
++ * cleared project (the roof beaten) owes anything, and each hero is asked for themselves.
++ */
++export function finishStepFor(project: ProjectRecord | null, heroId: string): FinishStep | null {
++  const isNotOver = project === null || project.status !== "cleared";
++  if (isNotOver) return null;
++  if (!hasSeen(project, heroId, "reward")) return "reward";
++  return hasSeen(project, heroId, "credits") ? null : "credits";
++}
++
++/** As much of a profile as the credits read */
++interface CreditProfile {
++  id: unknown;
++  name?: { nick?: string; first?: string; full?: string };
++  jobClass?: unknown;
++}
++
++/** A hero as the credits name them: the nickname, else the first name, else the full name, and the class they play */
++export interface CreditHero {
++  id: string;
++  name: string;
++  className: string;
++}
++
++export const creditHeroesOf = (profiles: readonly CreditProfile[]): CreditHero[] =>
++  profiles.map((profile) => ({
++    id: String(profile.id),
++    name: profile.name?.nick || profile.name?.first || profile.name?.full || "Hero",
++    className: typeof profile.jobClass === "string" ? profile.jobClass : "",
++  }));
++
++// ---- The credits roll ------------------------------------------------------------------------------------------
++
++/** The heroes' part of the roll: the tower, the dates ("YYYY-MM-DD"), the days early and who did what */
++export interface CreditsView {
++  towerName: string;
++  startOn: string;
++  finishedOn: string;
++  daysEarly: number;
++  heroes: HeroCredit[];
++}
++
++export const creditsViewOf = (
++  project: ProjectRecord,
++  quests: readonly Achievement[],
++  paid: readonly QuestLogEntry[],
++  heroes: readonly CreditHero[],
++  voice: Voice = FALLBACK_VOICE
++): CreditsView => ({
++  towerName: towerNameOf(project, voice),
++  startOn: project.startOn,
++  finishedOn: finishedOnOf(project),
++  daysEarly: daysEarly(project),
++  heroes: heroCredits(project, quests, paid, heroes),
++});
++
++// ---- The trophy sheet ------------------------------------------------------------------------------------------
++
++/** A floor of a cleared run with the multiplier it earned (x1 when it earned none) */
++export interface TrophyFloor {
++  floorKey: string;
++  name: string;
++  multiplier: number;
++}
++
++/** One cleared run as the trophy sheet lists it */
++export interface TrophyView {
++  id: string;
++  typeId: string;
++  towerName: string;
++  startOn: string;
++  finishedOn: string;
++  daysEarly: number;
++  rewardText: string;
++  isRewardGiven: boolean;
++  floors: TrophyFloor[];
++}
++
++export const trophyOf = (project: ProjectRecord, voice: Voice = FALLBACK_VOICE): TrophyView => ({
++  id: project.id,
++  typeId: project.typeId,
++  towerName: towerNameOf(project, voice),
++  startOn: project.startOn,
++  finishedOn: finishedOnOf(project),
++  daysEarly: daysEarly(project),
++  rewardText: project.reward.text,
++  isRewardGiven: Boolean(project.reward.givenAt),
++  floors: project.floors.map((floor) => ({
++    floorKey: floor.floorKey,
++    name: phaseNameOf(project.typeId, floor, voice),
++    multiplier: floor.multiplier ?? NO_BONUS,
++  })),
++});
+diff --git a/src/lib/services/projects/projectService.ts b/src/lib/services/projects/projectService.ts
+index bd2cbe2c..e852aa47 100644
+--- a/src/lib/services/projects/projectService.ts
++++ b/src/lib/services/projects/projectService.ts
+@@ -5,46 +5,49 @@
+  * record (from then on it is settled), then pays. Calls take turns, so two payments landing together settle a floor once.
+  *
+  * Settling is not tied to the floor of the chore just paid: every settling asks for ALL the running project's floors that
+  * woke, were not settled and read cleared (settleReadyFloors). So a floor whose settling failed once, or that cleared
+  * because the Game Master deleted its last open chore, is settled the next time anything asks: a payment on any floor, an
+  * arrival at the tower, a board refresh.
+  *
+  * QuestCompletionService calls `onQuestPaid` (or `onEntryPaid`, when it only has the log entry) after a project chore is
+  * paid, and wraps the call so a failure here never holds up the payment. The temple screen calls `onFloorReached` when a
+  * hero arrives on a floor (the floor wakes for the whole family), `readTower` for the clock and the stairs' lock, and
+- * `markFloorSeen` once it has told a hero a floor was cleared.
++ * `markFloorSeen` once it has told a hero a floor was cleared. A finished project is read back through `readTrophies`,
++ * `readFinish` (its credits) and `readRewardToGive` (Approvals), and told to a hero once with `markSeen`.
+  */
+ import AchievementDb, { achievementStorage, type Achievement } from "@/lib/databases/AchievementDb";
+ import { getProjectDb, type ProjectDb } from "@/lib/databases/ProjectDb";
+-import { getQuestLogDb, type QuestLogDb } from "@/lib/databases/QuestLogDb";
++import { getQuestLogDb, type QuestLogDb, type QuestLogEntry } from "@/lib/databases/QuestLogDb";
+ import { TempleDb, templeStorage } from "@/lib/databases/TempleDb";
+ import { getTempleProgressDb, type TempleProgressDb } from "@/lib/databases/TempleProgressDb";
+ import { projectTypeOf } from "@/lib/services/core/packs/projects";
+ import { applyQuestRewards } from "@/lib/services/quests/QuestCompletionService";
+ import debug from "@/lib/utils/debug";
+ import { phaseNameOf } from "./floorClock";
+ import {
+   hasSeen,
++  isPaidEntry,
+   newestCleared,
+   openQuestIds,
+   questsWokenBy,
+   rescheduleFloors,
+   settleReady,
+   wakeOnArrival,
+   withRewardGiven,
+   withSeen,
+   type ArrivalWake,
+   type ReadySettlement,
+   type SettledFloor,
+ } from "./projectProgress";
+ import { freshProjectId, isProjectQuestId } from "./projectIds";
++import { rewardToGive, trophiesOf } from "./projectFinish";
+ import type { ProjectTowerInput } from "./projectQuests";
+ import { newProjectRecord, type ProjectRecord } from "./projectRecord";
+ import { buildProjectTower } from "./projectTower";
+ import { clearedFloorKeys, withFloorSeen } from "./towerView";
+ 
+ /** The databases the service reads and writes; the specs hand it ones over in-memory storage */
+ export interface ProjectStores {
+   projects: Pick<ProjectDb, "getActive" | "getAll" | "save">;
+   quests: Pick<AchievementDb, "getTasks" | "get" | "set" | "remove">;
+   log: Pick<QuestLogDb, "getEntries">;
+@@ -295,24 +298,53 @@ export function abandonProject(stores: ProjectStores = liveStores()): Promise<vo
+     await stores.projects.save({ ...project, status: "abandoned" });
+     for (const id of open) await stores.quests.remove(id);
+     await stores.temples.remove(project.templeId);
+     await forgetRuns(project.templeId, stores);
+   });
+ }
+ 
+ /** The reward was handed over: stamps the newest cleared project whose reward was earned and not given yet */
+ export function markRewardGiven(stores: ProjectStores = liveStores()): Promise<void> {
+   return inTurn(async () => {
+-    const isToGive = (record: ProjectRecord): boolean => Boolean(record.reward.earnedAt) && !record.reward.givenAt;
+-    const record = newestCleared(await stores.projects.getAll(), isToGive);
++    const record = rewardToGive(await stores.projects.getAll());
+     if (record) await stores.projects.save(withRewardGiven(record, new Date()));
+   });
+ }
+ 
+ /** The hero has seen the reward's reveal or the credits of the newest cleared project; once is enough */
+ export function markSeen(heroId: string, what: "reward" | "credits", stores: ProjectStores = liveStores()): Promise<void> {
+   return inTurn(async () => {
+     const record = newestCleared(await stores.projects.getAll());
+     if (!record) return;
+     if (!hasSeen(record, heroId, what)) await stores.projects.save(withSeen(record, heroId, what));
+   });
+ }
++
++// ---- The finish: what the trophy, the credits and Approvals read ---------------------------------------------------
++
++/** The cleared runs, the one cleared last first: the trophies in Hometown */
++export function readTrophies(stores: ProjectStores = liveStores()): Promise<ProjectRecord[]> {
++  return inTurn(async () => trophiesOf(await stores.projects.getAll()));
++}
++
++/** A cleared run with the quests and the paid log entries its credits are read from */
++export interface FinishSnapshot {
++  project: ProjectRecord;
++  quests: Achievement[];
++  paid: QuestLogEntry[];
++}
++
++/** The newest cleared run (or the one named) with what its credits need; null when none is cleared, or the one named is not */
++export function readFinish(projectId?: string, stores: ProjectStores = liveStores()): Promise<FinishSnapshot | null> {
++  return inTurn(async () => {
++    const cleared = trophiesOf(await stores.projects.getAll());
++    const project = projectId ? cleared.find((record) => record.id === projectId) : cleared[0];
++    if (!project) return null;
++    const [quests, entries] = await Promise.all([stores.quests.getTasks(), stores.log.getEntries()]);
++    return { project, quests, paid: entries.filter(isPaidEntry) };
++  });
++}
++
++/** The cleared run whose reward the Game Master has not handed over yet; null when none waits */
++export function readRewardToGive(stores: ProjectStores = liveStores()): Promise<ProjectRecord | null> {
++  return inTurn(async () => rewardToGive(await stores.projects.getAll()));
++}
+diff --git a/tests/unit/ApprovalFamilyRewardRow.spec.ts b/tests/unit/ApprovalFamilyRewardRow.spec.ts
+new file mode 100644
+index 00000000..c4de2f8a
+--- /dev/null
++++ b/tests/unit/ApprovalFamilyRewardRow.spec.ts
+@@ -0,0 +1,76 @@
++import { flushPromises, mount } from "@vue/test-utils";
++import ApprovalFamilyRewardRow from "@/app/Admin/XpApprovals/components/ApprovalFamilyRewardRow.vue";
++import { markRewardGiven } from "@/lib/services/projects/projectService";
++
++/**
++ * The row at the top of Approvals' achievements tab while a cleared project's family reward waits for the Game
++ * Master: what the family agreed on, and "Mark as given" for when it happens. The service and the toast are stubs.
++ */
++
++const mockToast = jest.fn();
++
++jest.mock("@/hooks/useToast", () => ({ __esModule: true, useToast: () => ({ showToast: mockToast }) }));
++jest.mock("@/assets/fx", () => ({ __esModule: true, play$fx: jest.fn(), default: {} }));
++jest.mock("@/lib/services/projects/projectService", () => ({ __esModule: true, markRewardGiven: jest.fn() }));
++
++const give = markRewardGiven as jest.Mock;
++
++const mountRow = (text = "Pizza night, your pick") => mount(ApprovalFamilyRewardRow, { props: { text } });
++
++beforeEach(() => {
++  give.mockReset();
++  mockToast.mockReset();
++  give.mockResolvedValue(undefined);
++});
++
++describe("the Approvals row for the family reward", () => {
++  it("says the family reward is earned, in the family's own words", () => {
++    const wrapper = mountRow();
++    expect(wrapper.get('[data-test="family-reward"]').text()).toContain("Family reward earned: Pizza night, your pick");
++  });
++
++  it("has a Mark as given button, labelled for the reward", () => {
++    const button = mountRow().get('[data-test="family-reward-give"]');
++    expect(button.text()).toContain("Mark as given");
++    expect(button.attributes("aria-label")).toBe("Mark as given: Pizza night, your pick");
++  });
++
++  it("calls markRewardGiven when the button is tapped, then says it was given", async () => {
++    const wrapper = mountRow();
++
++    await wrapper.get('[data-test="family-reward-give"]').trigger("click");
++    await flushPromises();
++
++    expect(give).toHaveBeenCalledTimes(1);
++    expect(wrapper.emitted("given")).toHaveLength(1);
++  });
++
++  it("marks it once however many times the button is tapped while it saves", async () => {
++    let finish: () => void = () => undefined;
++    give.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
++    const wrapper = mountRow();
++
++    await wrapper.get('[data-test="family-reward-give"]').trigger("click");
++    await wrapper.get('[data-test="family-reward-give"]').trigger("click");
++    finish();
++    await flushPromises();
++
++    expect(give).toHaveBeenCalledTimes(1);
++    expect(wrapper.emitted("given")).toHaveLength(1);
++  });
++
++  it("tells the Game Master when it did not save, and lets them try again", async () => {
++    give.mockRejectedValueOnce(new Error("no storage"));
++    const wrapper = mountRow();
++
++    await wrapper.get('[data-test="family-reward-give"]').trigger("click");
++    await flushPromises();
++
++    expect(wrapper.emitted("given")).toBeUndefined();
++    expect(mockToast).toHaveBeenCalledWith("That did not save. Try again.", expect.anything());
++    await wrapper.get('[data-test="family-reward-give"]').trigger("click");
++    await flushPromises();
++    expect(give).toHaveBeenCalledTimes(2);
++    expect(wrapper.emitted("given")).toHaveLength(1);
++  });
++});
+diff --git a/tests/unit/CreditsRoll.spec.ts b/tests/unit/CreditsRoll.spec.ts
+new file mode 100644
+index 00000000..33999a4f
+--- /dev/null
++++ b/tests/unit/CreditsRoll.spec.ts
+@@ -0,0 +1,116 @@
++import { mount } from "@vue/test-utils";
++import CreditsRoll from "@/components/organisms/CreditsRoll/CreditsRoll.vue";
++import { MAKERS } from "@/lib/services/copy/credits";
++import type { CreditsView } from "@/lib/services/projects/projectFinish";
++import { dayText } from "@/lib/services/projects/projectWizard";
++
++/**
++ * The credits roll: the heroes of the tower (their class, chores, bosses and floors, the dates and the days early), then
++ * the game's makers by role and name, then a thank-you. It scrolls by itself, can be skipped, and says `done` once.
++ */
++
++jest.mock("@/assets/fx", () => ({ __esModule: true, play$fx: jest.fn(), default: {} }));
++
++const viewOf = (extra: Partial<CreditsView> = {}): CreditsView => ({
++  towerName: "The Spring Spire",
++  startOn: "2027-04-03",
++  finishedOn: "2027-04-08",
++  daysEarly: 2,
++  heroes: [
++    { heroId: "twelve", name: "Twelve", className: "Mage", chores: 7, bosses: 2, floors: ["1F", "2F", "5F"] },
++    { heroId: "six", name: "Six", className: "", chores: 1, bosses: 0, floors: ["1F"] },
++  ],
++  ...extra,
++});
++
++const mountRoll = (view: CreditsView = viewOf()) => mount(CreditsRoll, { props: { credits: view } });
++
++describe("the credits roll", () => {
++  it("opens with the heroes of the tower, with the dates and how early the family finished", () => {
++    const text = mountRoll().get('[data-test="credits-heroes"]').text();
++    expect(text).toContain("The Heroes of The Spring Spire");
++    expect(text).toContain(`Started ${dayText("2027-04-03")}`);
++    expect(text).toContain(`Finished ${dayText("2027-04-08")}`);
++    expect(text).toContain("2 days early!");
++  });
++
++  it("says 1 day early, and right on time", () => {
++    expect(mountRoll(viewOf({ daysEarly: 1 })).get('[data-test="credits-heroes"]').text()).toContain("1 day early!");
++    const onTime = mountRoll(viewOf({ daysEarly: 0 })).get('[data-test="credits-heroes"]').text();
++    expect(onTime).toContain("Right on time!");
++    expect(onTime).not.toContain("early");
++  });
++
++  it("shows each hero with their class, chores, bosses and floors", () => {
++    const heroes = mountRoll().findAll('[data-test="credits-hero"]');
++    expect(heroes).toHaveLength(2);
++    expect(heroes[0].text()).toContain("Twelve the Mage");
++    expect(heroes[0].text()).toContain("Chores: 7");
++    expect(heroes[0].text()).toContain("Bosses: 2");
++    expect(heroes[0].text()).toContain("Floors: 1F, 2F, 5F");
++  });
++
++  it("shows a hero with no class by name alone", () => {
++    const six = mountRoll().findAll('[data-test="credits-hero"]')[1];
++    expect(six.get('[data-test="credits-hero-name"]').text()).toBe("Six");
++  });
++
++  it("has a line for a tower nobody could be named for", () => {
++    const text = mountRoll(viewOf({ heroes: [] })).get('[data-test="credits-heroes"]').text();
++    expect(text).toContain("The whole family played their part.");
++  });
++
++  it("goes on to the makers of the game: Do It For The XP, each role and name in order", () => {
++    const makers = mountRoll().get('[data-test="credits-makers"]');
++    expect(makers.text()).toContain("Do It For The XP");
++    const rows = makers.findAll('[data-test="credits-maker"]');
++    expect(rows.map((row) => [row.get("dt").text(), row.get("dd").text()])).toEqual(MAKERS.map((maker) => [maker.role, maker.name]));
++  });
++
++  it("ends with a thank-you for playing", () => {
++    const wrapper = mountRoll();
++    expect(wrapper.get('[data-test="credits-thanks"]').text()).toBe("Thank you for playing!");
++  });
++
++  it("plays the heroes, then the makers, then the thank-you", () => {
++    const html = mountRoll().html();
++    const at = (needle: string) => html.indexOf(needle);
++    expect(at("The Heroes of")).toBeGreaterThan(-1);
++    expect(at("Do It For The XP")).toBeGreaterThan(at("The Heroes of"));
++    expect(at("Thank you for playing!")).toBeGreaterThan(at("Do It For The XP"));
++  });
++
++  it("scrolls on its own: the animation runs for longer when there are more heroes to credit", () => {
++    const seconds = (view: CreditsView) => Number.parseFloat(String(mountRoll(view).get('[data-test="credits-scroll"]').attributes("style")?.match(/--credits-seconds:\s*([\d.]+)s/)?.[1]));
++    const many = Array.from({ length: 6 }, (_, index) => ({ heroId: `h${index}`, name: `Hero ${index}`, className: "Mage", chores: 3, bosses: 1, floors: ["1F"] }));
++    expect(seconds(viewOf())).toBeGreaterThan(0);
++    expect(seconds(viewOf({ heroes: many }))).toBeGreaterThan(seconds(viewOf()));
++  });
++
++  it("says done when the scroll ends", async () => {
++    const wrapper = mountRoll();
++    await wrapper.get('[data-test="credits-scroll"]').trigger("animationend");
++    expect(wrapper.emitted("done")).toHaveLength(1);
++  });
++
++  it("says done when it is skipped", async () => {
++    const wrapper = mountRoll();
++    expect(wrapper.get('[data-test="credits-skip"]').text()).toBe("Skip");
++    await wrapper.get('[data-test="credits-skip"]').trigger("click");
++    expect(wrapper.emitted("done")).toHaveLength(1);
++  });
++
++  it("says done once, however it ends", async () => {
++    const wrapper = mountRoll();
++    await wrapper.get('[data-test="credits-skip"]').trigger("click");
++    await wrapper.get('[data-test="credits-scroll"]').trigger("animationend");
++    await wrapper.get('[data-test="credits-skip"]').trigger("click");
++    expect(wrapper.emitted("done")).toHaveLength(1);
++  });
++
++  it("is a dialog that names the tower", () => {
++    const dialog = mountRoll().get('[data-test="credits"]');
++    expect(dialog.attributes("role")).toBe("dialog");
++    expect(dialog.attributes("aria-label")).toBe("The Heroes of The Spring Spire");
++  });
++});
+diff --git a/tests/unit/HomeTown.spec.ts b/tests/unit/HomeTown.spec.ts
+index f056561c..4a847886 100644
+--- a/tests/unit/HomeTown.spec.ts
++++ b/tests/unit/HomeTown.spec.ts
+@@ -1,14 +1,16 @@
+-import { shallowMount } from "@vue/test-utils";
++import { flushPromises, shallowMount } from "@vue/test-utils";
+ import { createPinia, setActivePinia } from "pinia";
+ import { nextTick, reactive } from "vue";
+ import HomeTown from "@/app/Console/MyPortal/HomeTown/HomeTown.vue";
++import type { ProjectRecord } from "@/lib/services/projects/projectRecord";
++import { readTower, readTrophies } from "@/lib/services/projects/projectService";
+ import { useUserStore } from "@/lib/store/stores/user";
+ 
+ /**
+  * GitHub issue 146: Ionic keeps HomeTown cached, so when the party switches heroes the same page instance sees a new
+  * `:userId` on the route. Every building in the plaza has to send the hero now on the route, not the first one.
+  */
+ 
+ jest.mock("@/assets/fx", () => ({ __esModule: true, play$fx: jest.fn() }));
+ 
+ const mockPush = jest.fn();
+@@ -21,20 +23,25 @@ jest.mock("vue-router", () => ({
+ }));
+ 
+ jest.mock("@/lib/databases/TempleDb", () => ({
+   __esModule: true,
+   templeStorage: { create: jest.fn(async () => undefined) },
+   TempleDb: class {
+     getTempleById = async () => null;
+   },
+ }));
+ 
++jest.mock("@/lib/services/projects/projectService", () => ({ __esModule: true, readTower: jest.fn(), readTrophies: jest.fn() }));
++
++const running = readTower as jest.Mock;
++const trophies = readTrophies as jest.Mock;
++
+ const mountTown = () => shallowMount(HomeTown);
+ 
+ const enter = (wrapper: ReturnType<typeof mountTown>, label: string) => {
+   const action = (wrapper.vm as any).userActions.find((a: { label: string }) => a.label === label);
+   action.click();
+ };
+ 
+ describe("HomeTown", () => {
+   beforeEach(() => {
+     setActivePinia(createPinia());
+@@ -66,10 +73,108 @@ describe("HomeTown", () => {
+     expect((wrapper.vm as any).user.nick).toBe("Guinevere");
+ 
+     enter(wrapper, "Bank");
+     expect(mockPush).toHaveBeenCalledWith({ name: "bank", params: { userId: "hero-2" } });
+ 
+     enter(wrapper, "The Plains");
+     expect(mockPush).toHaveBeenLastCalledWith({ name: "world-plains", params: { userId: "hero-2" } });
+     expect(mockPush).not.toHaveBeenCalledWith({ name: "bank", params: { userId: "hero-1" } });
+   });
+ });
++
++/** A project of Spring Cleaning, running or cleared, with the floors the spot reads */
++const projectOf = (status: ProjectRecord["status"], id = "spring-cleaning-2027-04-01"): ProjectRecord => ({
++  id,
++  typeId: "spring-cleaning",
++  templeId: "gen-project-spring-cleaning",
++  status,
++  startOn: "2027-04-01",
++  endOn: "2027-04-10",
++  house: { rooms: { kitchen: 1 } },
++  floors: [{ floorKey: "1F", phaseId: "declutter", window: { phaseId: "declutter", opensOn: "2027-04-01", dueOn: "2027-04-05" }, questIds: ["pq-a"], wokenAt: "2027-04-01T09:00:00.000Z" }],
++  chores: [],
++  reward: { text: "Pizza night", seenBy: [] },
++  creditsSeenBy: [],
++  ...(status === "cleared" ? { clearedAt: "2027-04-08T20:00:00.000Z" } : {}),
++});
++
++describe("HomeTown's project tower", () => {
++  beforeEach(() => {
++    setActivePinia(createPinia());
++    mockRoute.params.userId = "hero-1";
++    running.mockReset();
++    trophies.mockReset();
++    running.mockResolvedValue(null);
++    trophies.mockResolvedValue([]);
++  });
++
++  it("stands for the running project, and a tap opens its sheet", async () => {
++    running.mockResolvedValue({ project: projectOf("active"), cleared: [] });
++    trophies.mockResolvedValue([projectOf("cleared", "spring-cleaning-2026-04-01")]);
++    const wrapper = mountTown();
++
++    await (wrapper.vm as any).findTower();
++    (wrapper.vm as any).openTower();
++
++    expect((wrapper.vm as any).towerSpot.cue).toBe("Now on 1F: Declutter");
++    expect((wrapper.vm as any).isTowerOpen).toBe(true);
++    expect((wrapper.vm as any).isTrophyOpen).toBe(false);
++  });
++
++  it("with no active project but a cleared one shows the trophy, and a tap opens the trophy sheet", async () => {
++    trophies.mockResolvedValue([projectOf("cleared")]);
++    const wrapper = mountTown();
++
++    await (wrapper.vm as any).findTower();
++    (wrapper.vm as any).openTower();
++
++    expect((wrapper.vm as any).towerSpot.label).toBe("The Spring Spire");
++    expect((wrapper.vm as any).towerSpot.cue).toBe("Cleared! See the trophy");
++    expect((wrapper.vm as any).isTrophyOpen).toBe(true);
++    expect((wrapper.vm as any).isTowerOpen).toBe(false);
++  });
++
++  it("shows no tower with neither a running project nor a cleared one", async () => {
++    const wrapper = mountTown();
++
++    await (wrapper.vm as any).findTower();
++
++    expect((wrapper.vm as any).towerSpot).toBeNull();
++  });
++
++  it("keeps the running tower when the trophies cannot be read", async () => {
++    running.mockResolvedValue({ project: projectOf("active"), cleared: [] });
++    trophies.mockRejectedValue(new Error("no storage"));
++    const wrapper = mountTown();
++
++    await (wrapper.vm as any).findTower();
++
++    expect((wrapper.vm as any).towerSpot.label).toBe("The Spring Spire");
++  });
++
++  it("starts again by closing the trophy and opening the project wizard on the run's type", async () => {
++    trophies.mockResolvedValue([projectOf("cleared")]);
++    const wrapper = mountTown();
++    await (wrapper.vm as any).findTower();
++    (wrapper.vm as any).openTower();
++
++    (wrapper.vm as any).startAgain("moving-out");
++
++    expect((wrapper.vm as any).isTrophyOpen).toBe(false);
++    expect((wrapper.vm as any).isWizardOpen).toBe(true);
++    expect((wrapper.vm as any).restartType).toBe("moving-out");
++  });
++
++  it("looks for the tower again when the wizard closes: the new project takes the trophy's place", async () => {
++    trophies.mockResolvedValue([projectOf("cleared")]);
++    const wrapper = mountTown();
++    await (wrapper.vm as any).findTower();
++    (wrapper.vm as any).startAgain("spring-cleaning");
++    running.mockResolvedValue({ project: projectOf("active", "spring-cleaning-2027-05-01"), cleared: [] });
++
++    (wrapper.vm as any).closeWizard();
++    await flushPromises();
++
++    expect((wrapper.vm as any).isWizardOpen).toBe(false);
++    expect((wrapper.vm as any).towerSpot.cue).toBe("Now on 1F: Declutter");
++  });
++});
+diff --git a/tests/unit/ProjectTrophySheet.spec.ts b/tests/unit/ProjectTrophySheet.spec.ts
+new file mode 100644
+index 00000000..85a456b0
+--- /dev/null
++++ b/tests/unit/ProjectTrophySheet.spec.ts
+@@ -0,0 +1,228 @@
++import { flushPromises, mount } from "@vue/test-utils";
++import { createPinia, setActivePinia } from "pinia";
++import ProjectTrophySheet from "@/app/Console/MyPortal/HomeTown/components/ProjectTrophySheet.vue";
++import type { ProjectFloor, ProjectRecord } from "@/lib/services/projects/projectRecord";
++import { dayText } from "@/lib/services/projects/projectWizard";
++import { readFinish, readTrophies } from "@/lib/services/projects/projectService";
++import { useUserStore } from "@/lib/store/stores/user";
++
++/**
++ * The trophy sheet in Hometown: the cleared runs, newest first, with their dates, the days early, the reward and each
++ * floor's multiplier; "Watch the credits" for the run picked; "Start again" (Game Master) which hands its type on to
++ * the project wizard. The Ionic frame, the project service, the toast and the sound are stubs; the stores, the rules and
++ * the copy are real.
++ */
++
++const mockToast = jest.fn();
++let mockIsGameMaster = false;
++
++jest.mock("@/hooks/useToast", () => ({ __esModule: true, useToast: () => ({ showToast: mockToast }) }));
++jest.mock("@/assets/fx", () => ({ __esModule: true, play$fx: jest.fn(), default: {} }));
++jest.mock("@/router/_Guards/gm.guard", () => ({ __esModule: true, canAccessGameMaster: () => mockIsGameMaster }));
++jest.mock("@/lib/services/projects/projectService", () => ({ __esModule: true, readTrophies: jest.fn(), readFinish: jest.fn() }));
++jest.mock("@/lib/engine/audio/speech", () => ({
++  __esModule: true,
++  speak: jest.fn(() => true),
++  stop: jest.fn(),
++  hasReadingVoice: () => false,
++  onReadingVoiceChange: () => () => undefined,
++}));
++jest.mock("@/lib/api", () => ({ __esModule: true, default: { get: jest.fn() } }));
++jest.mock("@/lib/databases/ProfileDb", () => ({ __esModule: true, ProfileDb: class { setProfile() { return Promise.resolve(); } }, default: class {} }));
++jest.mock("@/lib/databases/profileStorage", () => ({ __esModule: true, profileStorage: {}, default: {} }));
++jest.mock("@/lib/services/gp/GPService", () => ({ getGPService: () => ({ syncGP: jest.fn() }) }));
++jest.mock("@/lib/services/notifications/notify", () => ({ notify: jest.fn() }));
++
++const trophies = readTrophies as jest.Mock;
++const finish = readFinish as jest.Mock;
++
++const slot = { template: "<div><slot /></div>" };
++const stubs = {
++  IonModal: { props: ["isOpen"], template: "<div class='modal-stub'><slot /></div>" },
++  IonHeader: slot,
++  IonToolbar: slot,
++  IonFooter: slot,
++  IonContent: slot,
++  XpCloseButton: { template: "<button class='close-stub' data-test='sheet-close'></button>" },
++  // The roll has its own spec: here it shows who it is for and can be ended
++  CreditsRoll: {
++    props: ["credits"],
++    emits: ["done"],
++    template: "<div data-test='credits-stub'>{{ credits.towerName }}|{{ credits.heroes.map((hero) => hero.name).join(',') }}<button data-test='credits-end' @click=\"$emit('done')\"></button></div>",
++  },
++};
++
++const floorOf = (floorKey: string, phaseId: string, questIds: string[], multiplier?: number): ProjectFloor => ({
++  floorKey,
++  phaseId,
++  window: { phaseId, opensOn: "2027-04-03", dueOn: "2027-04-10" },
++  questIds,
++  ...(multiplier === undefined ? {} : { multiplier }),
++  clearedAt: "2027-04-04T12:00:00.000Z",
++});
++
++const runOf = (id: string, typeId: string, clearedAt: string, extra: Partial<ProjectRecord> = {}): ProjectRecord => ({
++  id,
++  typeId: typeId as never,
++  templeId: `gen-project-${typeId}`,
++  status: "cleared",
++  startOn: "2027-04-03",
++  endOn: "2027-04-10",
++  house: { rooms: { kitchen: 1 } },
++  floors: [floorOf("1F", "declutter", ["pq-a"], 2), floorOf("2F", "deep-clean", ["pq-b"], 1.4), floorOf("3F", "roof", ["pq-fin"], 1)],
++  chores: [],
++  reward: { text: "Pizza night", earnedAt: clearedAt, seenBy: [] },
++  creditsSeenBy: [],
++  clearedAt,
++  ...extra,
++});
++
++const NEWEST = runOf("moving-out-2027-06-01", "moving-out", new Date(2027, 5, 20, 20).toISOString(), {
++  startOn: "2027-06-01",
++  endOn: "2027-06-20",
++  reward: { text: "A day at the lake", earnedAt: "2027-06-20T20:00:00.000Z", givenAt: "2027-06-21T10:00:00.000Z", seenBy: [] },
++});
++const OLDER = runOf("spring-cleaning-2027-04-03", "spring-cleaning", new Date(2027, 3, 8, 20).toISOString());
++
++const mountSheet = async (options: { isGameMaster?: boolean; runs?: ProjectRecord[] } = {}) => {
++  mockIsGameMaster = options.isGameMaster ?? false;
++  trophies.mockResolvedValue(options.runs ?? [NEWEST, OLDER]);
++  setActivePinia(createPinia());
++  const store = useUserStore();
++  store.addUser({ id: "twelve", isAdult: false, name: { first: "Twelve", nick: "Twelve" }, jobClass: "Mage" } as never);
++  store.addUser({ id: "dad", isAdult: true, name: { first: "Dad" } } as never);
++  store.loginUser(store.users.twelve);
++  const wrapper = mount(ProjectTrophySheet, { props: { open: true }, global: { stubs } });
++  await flushPromises();
++  return wrapper;
++};
++
++type Sheet = Awaited<ReturnType<typeof mountSheet>>;
++
++const tap = async (wrapper: Sheet, test: string) => {
++  await wrapper.get(`[data-test="${test}"]`).trigger("click");
++  await flushPromises();
++};
++
++beforeEach(() => {
++  for (const mock of [mockToast, trophies, finish]) mock.mockReset();
++  // Twelve was paid for the first chore of every run
++  const paid = [{ id: "e1", questId: "pq-a", questName: "a", userId: "twelve", completedAt: "2027-04-04T12:00:00.000Z", dayKey: "2027-04-04", status: "approved", source: "claim", rewards: { xp: 0, gp: 0, ap: 0 }, rewardsApplied: true }];
++  finish.mockImplementation(async (id: string) => ({ project: [NEWEST, OLDER].find((run) => run.id === id), quests: [], paid }));
++});
++
++describe("the cleared runs on the trophy sheet", () => {
++  it("lists them newest first, each with its tower", async () => {
++    const sheet = await mountSheet();
++    const cards = sheet.findAll('[data-test="trophy"]');
++
++    expect(cards).toHaveLength(2);
++    expect(cards[0].text()).toContain("The Moving Keep");
++    expect(cards[1].text()).toContain("The Spring Spire");
++  });
++
++  it("shows the dates, how early it was cleared and the reward", async () => {
++    const sheet = await mountSheet();
++    const [moving, spring] = sheet.findAll('[data-test="trophy"]');
++
++    expect(spring.text()).toContain(`${dayText("2027-04-03")} to ${dayText("2027-04-08")}`);
++    expect(spring.text()).toContain("Done 2 days early!");
++    expect(spring.text()).toContain("Reward: Pizza night");
++    expect(spring.text()).toContain("Waiting for the Game Master");
++    expect(moving.text()).toContain("Reward: A day at the lake");
++    expect(moving.text()).toContain("Handed over");
++  });
++
++  it("shows each floor's multiplier, a floor with none as x1", async () => {
++    const sheet = await mountSheet({ runs: [OLDER] });
++    const floors = sheet.findAll('[data-test="trophy-floor"]');
++
++    expect(floors.map((floor) => floor.text())).toEqual([
++      expect.stringContaining("1F"),
++      expect.stringContaining("2F"),
++      expect.stringContaining("3F"),
++    ]);
++    expect(floors[0].text()).toContain("×2.0");
++    expect(floors[1].text()).toContain("×1.4");
++    expect(floors[2].text()).toContain("×1.0");
++    expect(floors[1].text()).toContain("Deep Clean");
++    expect(floors[2].text()).toContain("The Roof");
++  });
++
++  it("says so when no tower has been cleared", async () => {
++    const sheet = await mountSheet({ runs: [] });
++
++    expect(sheet.find('[data-test="trophy"]').exists()).toBe(false);
++    expect(sheet.get('[data-test="trophy-empty"]').text()).toBe("No tower has been cleared yet.");
++    expect(sheet.find('[data-test="trophy-watch"]').exists()).toBe(false);
++  });
++
++  it("picks the newest run to start with and lets a hero pick another", async () => {
++    const sheet = await mountSheet();
++    const [moving, spring] = sheet.findAll('[data-test="trophy"]');
++    expect(moving.attributes("aria-pressed")).toBe("true");
++    expect(spring.attributes("aria-pressed")).toBe("false");
++
++    await spring.trigger("click");
++
++    expect(sheet.findAll('[data-test="trophy"]')[1].attributes("aria-pressed")).toBe("true");
++    expect(sheet.findAll('[data-test="trophy"]')[0].attributes("aria-pressed")).toBe("false");
++  });
++});
++
++describe("Watch the credits", () => {
++  it("rolls the credits of the run picked, with the family's heroes named", async () => {
++    const sheet = await mountSheet();
++
++    await tap(sheet, "trophy-watch");
++
++    expect(finish).toHaveBeenCalledWith(NEWEST.id);
++    expect(sheet.get('[data-test="credits-stub"]').text()).toContain("The Moving Keep|Twelve");
++  });
++
++  it("asks for the run a hero picked", async () => {
++    const sheet = await mountSheet();
++    await sheet.findAll('[data-test="trophy"]')[1].trigger("click");
++
++    await tap(sheet, "trophy-watch");
++
++    expect(finish).toHaveBeenCalledWith(OLDER.id);
++  });
++
++  it("closes the roll when it is done", async () => {
++    const sheet = await mountSheet();
++    await tap(sheet, "trophy-watch");
++
++    await tap(sheet, "credits-end");
++
++    expect(sheet.find('[data-test="credits-stub"]').exists()).toBe(false);
++  });
++
++  it("tells the hero when the credits could not be read, and shows no roll", async () => {
++    finish.mockResolvedValue(null);
++    const sheet = await mountSheet();
++
++    await tap(sheet, "trophy-watch");
++
++    expect(sheet.find('[data-test="credits-stub"]').exists()).toBe(false);
++    expect(mockToast).toHaveBeenCalledWith("The credits would not start. Try again.", expect.anything());
++  });
++});
++
++describe("Start again", () => {
++  it("is the Game Master's: a hero does not get it", async () => {
++    const sheet = await mountSheet({ isGameMaster: false });
++    expect(sheet.find('[data-test="trophy-again"]').exists()).toBe(false);
++  });
++
++  it("hands the type of the run picked on to the project wizard", async () => {
++    const sheet = await mountSheet({ isGameMaster: true });
++
++    await tap(sheet, "trophy-again");
++    expect(sheet.emitted("start-again")).toEqual([["moving-out"]]);
++
++    await sheet.findAll('[data-test="trophy"]')[1].trigger("click");
++    await tap(sheet, "trophy-again");
++    expect(sheet.emitted("start-again")?.[1]).toEqual(["spring-cleaning"]);
++  });
++});
+diff --git a/tests/unit/XpDashboard.spec.ts b/tests/unit/XpDashboard.spec.ts
+index 6879698d..f67fca39 100644
+--- a/tests/unit/XpDashboard.spec.ts
++++ b/tests/unit/XpDashboard.spec.ts
+@@ -30,20 +30,27 @@ describe("dashboard tile counts", () => {
+     expect(wholeCount("many")).toBe(0);
+     expect(wholeCount(undefined)).toBe(0);
+     expect(wholeCount(null)).toBe(0);
+   });
+ 
+   it("adds the quests and the purchases waiting on the Game Master", () => {
+     expect(approvalsTotal(2, 3)).toBe(5);
+     expect(approvalsTotal(0, 0)).toBe(0);
+     expect(approvalsTotal(undefined, 4)).toBe(4);
+   });
++
++  it("counts a family reward that is earned and not yet handed over as one more", () => {
++    expect(approvalsTotal(2, 3, 1)).toBe(6);
++    expect(approvalsTotal(0, 0, 1)).toBe(1);
++    expect(approvalsTotal(2, 3, 0)).toBe(5);
++    expect(approvalsTotal(2, 3, undefined)).toBe(5);
++  });
+ });
+ 
+ describe("dashboard page", () => {
+   const vue = readFileSync(join(dashboardDir, "XpDashboard.vue"), "utf8");
+   const script = readFileSync(join(dashboardDir, "XpDashboard.ts"), "utf8");
+ 
+   it("no longer shows a made-up Items figure", () => {
+     expect(vue).not.toMatch(/\|\|\s*80/);
+     expect(vue).toContain(':value="stats.items || 0"');
+     expect(script).not.toContain("This would come from actual data");
+diff --git a/tests/unit/XpProjectWizardModal.spec.ts b/tests/unit/XpProjectWizardModal.spec.ts
+index 1bd91055..28b8f477 100644
+--- a/tests/unit/XpProjectWizardModal.spec.ts
++++ b/tests/unit/XpProjectWizardModal.spec.ts
+@@ -245,20 +245,31 @@ describe("a project run before", () => {
+     const movingOut = PROJECT_TYPES["moving-out"];
+     const chores = suggestChores(movingOut, USUAL_HOUSE, [{ id: "mom", name: "Mom", band: "grownup" }]);
+     projectDb.lastOfType.mockImplementation(async (typeId: string) => (typeId === "moving-out" ? { id: "old", typeId, chores } : null));
+     const wrapper = await mountWizard();
+     await tap(wrapper, "type-moving-out");
+     expect(wrapper.find('[data-test="rerun-note"]').exists()).toBe(true);
+     await tap(wrapper, "type-spring-cleaning");
+     expect(wrapper.find('[data-test="rerun-note"]').exists()).toBe(false);
+   });
+ 
++  it("opens on the type it is asked for (the trophy's Start again), with the last run's list ready", async () => {
++    const movingOut = PROJECT_TYPES["moving-out"];
++    const chores = suggestChores(movingOut, USUAL_HOUSE, [{ id: "mom", name: "Mom", band: "grownup" }]);
++    projectDb.lastOfType.mockImplementation(async (typeId: string) => (typeId === "moving-out" ? { id: "old", typeId, chores } : null));
++    const wrapper = await mountWizard({ open: true, typeId: "moving-out" });
++    expect(wrapper.get('[data-test="type-moving-out"]').attributes("aria-pressed")).toBe("true");
++    expect(wrapper.get('[data-test="type-spring-cleaning"]').attributes("aria-pressed")).toBe("false");
++    expect(wrapper.find('[data-test="rerun-note"]').exists()).toBe(true);
++    expect(wrapper.get('[data-test="next"]').attributes("disabled")).toBeUndefined();
++  });
++
+   it("starts from the suggestions when the last run has no chores a tower could be built from", async () => {
+     projectDb.lastOfType.mockImplementation(async (typeId: string) => ({ id: "old", typeId, chores: [] }));
+     const wrapper = await mountWizard();
+     await goTo(wrapper, "build");
+     await tap(wrapper, "submit");
+     const { chores } = start.mock.calls[0][0];
+     expect(chores.length).toBeGreaterThan(0);
+     expect(chores.some((chore: ProjectChore) => chore.id.includes("~r"))).toBe(false);
+   });
+ });
+diff --git a/tests/unit/credits.spec.ts b/tests/unit/credits.spec.ts
+new file mode 100644
+index 00000000..220e35b5
+--- /dev/null
++++ b/tests/unit/credits.spec.ts
+@@ -0,0 +1,205 @@
++/**
++ * The credits' data and the heroes' part of the roll: the game's makers in order (names and roles only), and who did
++ * what in a cleared tower, read from the quest log's paid entries. The tower is a real one built from the wizard's
++ * input, so the "boss" the credits count is checked against the rooms the tower itself builds.
++ */
++import type { Achievement } from "@/lib/databases/AchievementDb";
++import type { QuestLogEntry } from "@/lib/databases/QuestLogDb";
++import { MAKERS, bossQuestIds, heroCredits, type HeroCredit } from "@/lib/services/copy/credits";
++import { PROJECT_TYPES } from "@/lib/services/core/packs/projects";
++import { projectQuestId } from "@/lib/services/projects/projectQuests";
++import { newProjectRecord, type ProjectRecord } from "@/lib/services/projects/projectRecord";
++import { ROOF_PHASE_ID } from "@/lib/services/projects/projectSchedule";
++import { buildProjectTower, type ProjectTower, type ProjectTowerInput } from "@/lib/services/projects/projectTower";
++import { FAMILIES, ROOM_SETS } from "./movingHouseFixtures";
++import { SPRING, biggestOf, cellsOf, choresOf, holding, inputFor } from "./projectTowerFixtures";
++
++describe("the game's makers", () => {
++  it("lists the six makers in the order of the roll, each with a role and a name", () => {
++    expect(MAKERS.map((maker) => [maker.role, maker.name])).toEqual([
++      ["Producer", "Xopher Pollard aka XP"],
++      ["Character Design / Original Chore List", "Krislynn Night"],
++      ["World Map Design", "Khronus Infinidee"],
++      ["Bestiary / Chore / Enemy Design", "Gaia Rhae-Satori"],
++      ["Dungeon Mechanics", "Ronan Tesla"],
++      ["Play Tester", "Kairos Sol"],
++    ]);
++  });
++
++  it("keeps a name and a role for each maker and nothing else", () => {
++    for (const maker of MAKERS) expect(Object.keys(maker).sort()).toEqual(["name", "role"]);
++  });
++});
++
++// ---- Who did what ---------------------------------------------------------------------------------------------
++
++const DAD = { id: "dad", name: "Dad", className: "Knight" };
++const TWELVE = { id: "twelve", name: "Twelve", className: "Mage" };
++const SIX = { id: "six", name: "Six", className: "Rogue" };
++const HEROES = [DAD, TWELVE, SIX];
++
++const entryOf = (questId: string, userId: string, extra: Partial<QuestLogEntry> = {}): QuestLogEntry => ({
++  id: `entry-${questId}-${userId}`,
++  questId,
++  questName: questId,
++  userId,
++  completedAt: new Date(2027, 3, 5, 12).toISOString(),
++  dayKey: "2027-04-05",
++  status: "approved",
++  source: "claim",
++  rewards: { xp: 0, gp: 0, ap: 0 },
++  rewardsApplied: true,
++  ...extra,
++});
++
++interface Built {
++  input: ProjectTowerInput;
++  tower: ProjectTower;
++  project: ProjectRecord;
++}
++
++/** Spring Cleaning for Dad, Twelve and Six: the wizard's suggested chores, built into a tower and its record */
++const springBuilt = (): Built => {
++  const input = inputFor(SPRING, ROOM_SETS[0][1], FAMILIES[0][1]);
++  const tower = buildProjectTower(input);
++  return { input, tower, project: newProjectRecord(tower, input, "Pizza night") };
++};
++
++const floorKeyOf = (project: ProjectRecord, questId: string): string => project.floors.find((floor) => floor.questIds.includes(questId))!.floorKey;
++
++/** The first quest of a floor that is not its boss */
++const plainQuestOf = (project: ProjectRecord, floorKey: string): string => {
++  const bosses = bossQuestIds(project);
++  return project.floors.find((floor) => floor.floorKey === floorKey)!.questIds.find((id) => !bosses.has(id))!;
++};
++
++const creditOf = (credits: HeroCredit[], heroId: string): HeroCredit | undefined => credits.find((credit) => credit.heroId === heroId);
++
++describe("heroCredits", () => {
++  const { project, tower } = springBuilt();
++  const quests = tower.quests;
++  const [floor1, floor2] = project.floors;
++  const first = floor1.questIds[0];
++  const second = floor1.questIds[1];
++  const third = floor2.questIds[0];
++
++  it("counts each hero's paid project chores, with their class", () => {
++    const paid = [entryOf(first, "twelve"), entryOf(second, "twelve"), entryOf(third, "six")];
++    const credits = heroCredits(project, quests, paid, HEROES);
++    expect(creditOf(credits, "twelve")).toMatchObject({ name: "Twelve", className: "Mage", chores: 2 });
++    expect(creditOf(credits, "six")).toMatchObject({ name: "Six", className: "Rogue", chores: 1 });
++  });
++
++  it("counts a chore once however many times it was paid", () => {
++    const paid = [entryOf(first, "twelve"), entryOf(first, "twelve", { id: "again" })];
++    expect(creditOf(heroCredits(project, quests, paid, HEROES), "twelve")?.chores).toBe(1);
++  });
++
++  it("leaves out entries that were never paid, and chores of other projects", () => {
++    const paid = [
++      entryOf(first, "twelve", { rewardsApplied: false, status: "pending" }),
++      entryOf(second, "twelve", { rewardsApplied: false, status: "rejected" }),
++      entryOf("quest-from-somewhere-else", "twelve"),
++    ];
++    expect(heroCredits(project, quests, paid, HEROES)).toEqual([]);
++  });
++
++  it("lists the heroes in the family's order and leaves out a hero who cleared nothing", () => {
++    const paid = [entryOf(first, "six"), entryOf(second, "dad")];
++    expect(heroCredits(project, quests, paid, HEROES).map((credit) => credit.heroId)).toEqual(["dad", "six"]);
++  });
++
++  it("leaves out someone who is no longer in the family's list", () => {
++    const paid = [entryOf(first, "twelve"), entryOf(second, "a-hero-who-left")];
++    expect(heroCredits(project, quests, paid, HEROES).map((credit) => credit.heroId)).toEqual(["twelve"]);
++  });
++
++  it("names the floors a hero worked, once each, lowest first", () => {
++    const paid = [entryOf(third, "twelve"), entryOf(first, "twelve"), entryOf(second, "twelve")];
++    expect(creditOf(heroCredits(project, quests, paid, HEROES), "twelve")?.floors).toEqual([floor1.floorKey, floor2.floorKey]);
++  });
++
++  it("counts the boss rooms among the chores: each floor's boss, the key guard and the finale", () => {
++    const bosses = [...bossQuestIds(project)];
++    const paid = [...bosses.map((id) => entryOf(id, "twelve")), entryOf(plainQuestOf(project, floor1.floorKey), "twelve")];
++    const credit = creditOf(heroCredits(project, quests, paid, HEROES), "twelve")!;
++    expect(credit.bosses).toBe(bosses.length);
++    expect(credit.chores).toBe(bosses.length + 1);
++  });
++
++  it("counts a plain chore as a chore and not a boss", () => {
++    const paid = [entryOf(plainQuestOf(project, floor1.floorKey), "six")];
++    expect(creditOf(heroCredits(project, quests, paid, HEROES), "six")).toMatchObject({ chores: 1, bosses: 0 });
++  });
++
++  it("counts a team chore for every assignee when one of them was paid for it", () => {
++    const finaleId = project.floors[project.floors.length - 1].questIds[0];
++    const teamQuests = quests.map((quest): Achievement => (String(quest.id) === finaleId ? { ...quest, type: "collaborate", assignee: ["dad", "twelve", "six"] } : quest));
++    const credits = heroCredits(project, teamQuests, [entryOf(finaleId, "twelve")], HEROES);
++    expect(credits.map((credit) => [credit.heroId, credit.chores, credit.bosses])).toEqual([
++      ["dad", 1, 1],
++      ["twelve", 1, 1],
++      ["six", 1, 1],
++    ]);
++    expect(creditOf(credits, "dad")?.floors).toEqual([project.floors[project.floors.length - 1].floorKey]);
++  });
++
++  it("gives a chore that is not a team's to the hero who was paid for it alone", () => {
++    const soloQuests = quests.map((quest): Achievement => (String(quest.id) === first ? { ...quest, type: "individual", assignee: ["dad", "twelve"] } : quest));
++    const credits = heroCredits(project, soloQuests, [entryOf(first, "twelve")], HEROES);
++    expect(credits.map((credit) => credit.heroId)).toEqual(["twelve"]);
++  });
++
++  it("still credits the hero for a chore whose quest the Game Master deleted", () => {
++    const without = quests.filter((quest) => String(quest.id) !== first);
++    expect(creditOf(heroCredits(project, without, [entryOf(first, "twelve")], HEROES), "twelve")?.chores).toBe(1);
++  });
++
++  it("is empty for a family nobody played", () => {
++    expect(heroCredits(project, quests, [], HEROES)).toEqual([]);
++    expect(heroCredits(project, quests, [entryOf(first, "twelve")], [])).toEqual([]);
++  });
++});
++
++// ---- What the credits call a boss ---------------------------------------------------------------------------
++
++/** The towers the wizard can build for a few families and houses: both project types */
++const BUILDS: [string, ProjectTowerInput][] = Object.values(PROJECT_TYPES).flatMap((type) =>
++  ROOM_SETS.slice(0, 3).flatMap(([roomsLabel, rooms]) => FAMILIES.slice(0, 2).map(([familyLabel, heroes]): [string, ProjectTowerInput] => [`${type.name}, ${roomsLabel}, ${familyLabel}`, inputFor(type, rooms, heroes)])),
++);
++
++describe("what the credits count as a boss", () => {
++  it.each(BUILDS)("%s: is each phase's biggest chore (the first on a tie) and the roof's finale", (_label, input) => {
++    const tower = buildProjectTower(input);
++    const project = newProjectRecord(tower, input, "Pizza night");
++    const phaseBosses = input.type.phases.filter((phase) => choresOf(input, phase.id).length > 0).map((phase) => projectQuestId(input.projectId, biggestOf(choresOf(input, phase.id)).id));
++    const finale = projectQuestId(input.projectId, choresOf(input, ROOF_PHASE_ID)[0].id);
++    expect([...bossQuestIds(project)].sort()).toEqual([...phaseBosses, finale].sort());
++  });
++
++  it.each(BUILDS)("%s: is the quest the tower keeps alone in its boss room, the key guard's and the finale's sealed", (_label, input) => {
++    const tower = buildProjectTower(input);
++    const project = newProjectRecord(tower, input, "Pizza night");
++    const cells = cellsOf(tower);
++    const bosses = [...bossQuestIds(project)];
++    for (const id of bosses) {
++      const [room] = holding(cells, id);
++      expect(room.room.content).toMatchObject({ questIds: [id], difficulty: "boss" });
++    }
++    const rooms = bosses.map((id) => holding(cells, id)[0].room.type);
++    expect(rooms.filter((type) => type === "miniboss")).toHaveLength(1);
++    expect(rooms.filter((type) => type === "boss")).toHaveLength(1);
++    const guard = bosses.find((id) => holding(cells, id)[0].room.type === "miniboss")!;
++    expect(floorKeyOf(project, guard)).toBe(project.floors[input.type.phases.length - 1].floorKey);
++  });
++
++  it("is known from the record alone: a deleted boss quest hands the boss to no other chore", () => {
++    const { project, tower } = springBuilt();
++    const bosses = [...bossQuestIds(project)];
++    const [deleted, ...others] = bosses;
++    const without = tower.quests.filter((quest) => String(quest.id) !== deleted);
++    const paid = [entryOf(deleted, "twelve"), entryOf(plainQuestOf(project, "1F"), "twelve")];
++    expect(others.length).toBeGreaterThan(0);
++    expect(heroCredits(project, without, paid, HEROES)).toMatchObject([{ heroId: "twelve", chores: 2, bosses: 1 }]);
++  });
++});
+diff --git a/tests/unit/projectFinish.spec.ts b/tests/unit/projectFinish.spec.ts
+new file mode 100644
+index 00000000..76548aa7
+--- /dev/null
++++ b/tests/unit/projectFinish.spec.ts
+@@ -0,0 +1,193 @@
++/**
++ * What the screens read off a finished project, kept out of them: days early, the trophies (cleared runs, newest
++ * first), which of the two finish moments a hero is still owed, the credits roll's view of a run, the trophy sheet's
++ * view of a run, and the words of the reward reveal. Pure: records, quests and log entries go in.
++ */
++import type { Achievement } from "@/lib/databases/AchievementDb";
++import type { QuestLogEntry } from "@/lib/databases/QuestLogDb";
++import { copyFor } from "@/lib/services/copy/copy";
++import { VOICES } from "@/lib/services/copy/voices";
++import type { ProjectFloor, ProjectRecord } from "@/lib/services/projects/projectRecord";
++import { creditHeroesOf, creditsViewOf, daysEarly, finishStepFor, rewardToGive, trophiesOf, trophyOf } from "@/lib/services/projects/projectFinish";
++import { rewardRevealPrompt } from "@/lib/services/projects/finishPrompts";
++
++const floorOf = (floorKey: string, phaseId: string, questIds: string[], extra: Partial<ProjectFloor> = {}): ProjectFloor => ({
++  floorKey,
++  phaseId,
++  window: { phaseId, opensOn: "2027-04-03", dueOn: "2027-04-10" },
++  questIds,
++  ...extra,
++});
++
++/** Spring Cleaning cleared on the evening of 2027-04-08, two days before its end day */
++const clearedProject = (extra: Partial<ProjectRecord> = {}): ProjectRecord => ({
++  id: "spring-cleaning-2027-04-03",
++  typeId: "spring-cleaning",
++  templeId: "gen-project-spring-cleaning",
++  status: "cleared",
++  startOn: "2027-04-03",
++  endOn: "2027-04-10",
++  house: { rooms: { kitchen: 1 } },
++  floors: [
++    floorOf("1F", "declutter", ["pq-a", "pq-b"], { multiplier: 2, clearedAt: new Date(2027, 3, 4, 12).toISOString() }),
++    floorOf("2F", "deep-clean", ["pq-c"], { multiplier: 1.4, clearedAt: new Date(2027, 3, 6, 12).toISOString() }),
++    floorOf("3F", "roof", ["pq-fin"], { multiplier: 1, clearedAt: new Date(2027, 3, 8, 20).toISOString() }),
++  ],
++  chores: [],
++  reward: { text: "Pizza night", earnedAt: new Date(2027, 3, 8, 20).toISOString(), seenBy: [] },
++  creditsSeenBy: [],
++  clearedAt: new Date(2027, 3, 8, 20).toISOString(),
++  ...extra,
++});
++
++describe("daysEarly", () => {
++  it("counts the days between the local day it was cleared and the end day", () => {
++    expect(daysEarly(clearedProject())).toBe(2);
++  });
++
++  it("reads the day the hero lived, not the UTC day", () => {
++    const lateEvening = clearedProject({ clearedAt: new Date(2027, 3, 9, 23, 30).toISOString() });
++    expect(daysEarly(lateEvening)).toBe(1);
++  });
++
++  it("is 0 on the end day and for a late finish, never negative", () => {
++    expect(daysEarly(clearedProject({ clearedAt: new Date(2027, 3, 10, 9).toISOString() }))).toBe(0);
++    expect(daysEarly(clearedProject({ clearedAt: new Date(2027, 3, 13, 9).toISOString() }))).toBe(0);
++  });
++
++  it("is 0 for a project with no clear day or an unreadable one", () => {
++    expect(daysEarly(clearedProject({ clearedAt: undefined }))).toBe(0);
++    expect(daysEarly(clearedProject({ clearedAt: "not a day" }))).toBe(0);
++  });
++});
++
++describe("trophiesOf", () => {
++  it("lists the cleared runs newest first and leaves the others out", () => {
++    const old = clearedProject({ id: "spring-cleaning-2026-04-03", clearedAt: new Date(2026, 3, 8, 20).toISOString() });
++    const recent = clearedProject({ id: "moving-out-2027-06-01", typeId: "moving-out", clearedAt: new Date(2027, 5, 20, 20).toISOString() });
++    const running = clearedProject({ id: "spring-cleaning-2027-09-01", status: "active", clearedAt: undefined });
++    const dropped = clearedProject({ id: "spring-cleaning-2027-02-01", status: "abandoned" });
++    expect(trophiesOf([old, running, recent, dropped, clearedProject()]).map((record) => record.id)).toEqual([
++      "moving-out-2027-06-01",
++      "spring-cleaning-2027-04-03",
++      "spring-cleaning-2026-04-03",
++    ]);
++  });
++
++  it("is empty when nothing was cleared", () => {
++    expect(trophiesOf([])).toEqual([]);
++    expect(trophiesOf([clearedProject({ status: "active" })])).toEqual([]);
++  });
++});
++
++describe("rewardToGive", () => {
++  const given = { text: "Movie night", earnedAt: new Date(2026, 3, 8).toISOString(), givenAt: new Date(2026, 3, 9).toISOString(), seenBy: [] };
++
++  it("is the newest cleared run whose reward was earned and not handed over", () => {
++    const old = clearedProject({ id: "spring-cleaning-2026-04-03", clearedAt: new Date(2026, 3, 8, 20).toISOString() });
++    expect(rewardToGive([old, clearedProject()])?.id).toBe("spring-cleaning-2027-04-03");
++  });
++
++  it("passes over a run whose reward was given, and one still being climbed", () => {
++    const handedOver = clearedProject({ id: "spring-cleaning-2027-06-01", clearedAt: new Date(2027, 5, 8, 20).toISOString(), reward: given });
++    const climbing = clearedProject({ id: "moving-out-2027-09-01", status: "active", clearedAt: undefined, reward: { text: "Pizza", seenBy: [] } });
++    expect(rewardToGive([handedOver, climbing, clearedProject()])?.id).toBe("spring-cleaning-2027-04-03");
++    expect(rewardToGive([handedOver, climbing])).toBeNull();
++  });
++
++  it("is null when there is nothing to hand over", () => {
++    expect(rewardToGive([])).toBeNull();
++  });
++});
++
++describe("finishStepFor", () => {
++  it("owes a hero the reward reveal first, then the credits, then nothing", () => {
++    expect(finishStepFor(clearedProject(), "twelve")).toBe("reward");
++    expect(finishStepFor(clearedProject({ reward: { text: "Pizza night", seenBy: ["twelve"] } }), "twelve")).toBe("credits");
++    expect(finishStepFor(clearedProject({ reward: { text: "Pizza night", seenBy: ["twelve"] }, creditsSeenBy: ["twelve"] }), "twelve")).toBeNull();
++  });
++
++  it("asks each hero for themselves", () => {
++    const project = clearedProject({ reward: { text: "Pizza night", seenBy: ["twelve"] }, creditsSeenBy: ["twelve"] });
++    expect(finishStepFor(project, "six")).toBe("reward");
++    expect(finishStepFor(project, "twelve")).toBeNull();
++  });
++
++  it("owes the reward reveal to a hero who has watched the credits but not been told of the reward", () => {
++    expect(finishStepFor(clearedProject({ creditsSeenBy: ["six"] }), "six")).toBe("reward");
++  });
++
++  it("owes nothing before the roof is beaten, or without a project", () => {
++    expect(finishStepFor(clearedProject({ status: "active", clearedAt: undefined }), "six")).toBeNull();
++    expect(finishStepFor(clearedProject({ status: "abandoned" }), "six")).toBeNull();
++    expect(finishStepFor(null, "six")).toBeNull();
++  });
++});
++
++describe("creditHeroesOf", () => {
++  it("takes a hero's nickname, else first name, else full name, and their class", () => {
++    const profiles = [
++      { id: 7, name: { nick: "Kai", first: "Kairos" }, jobClass: "Mage" },
++      { id: "8", name: { first: "Ronan", full: "Ronan Tesla" } },
++      { id: "9", name: { full: "Gaia Rhae-Satori" }, jobClass: "Ranger" },
++      { id: "10" },
++    ];
++    expect(creditHeroesOf(profiles)).toEqual([
++      { id: "7", name: "Kai", className: "Mage" },
++      { id: "8", name: "Ronan", className: "" },
++      { id: "9", name: "Gaia Rhae-Satori", className: "Ranger" },
++      { id: "10", name: "Hero", className: "" },
++    ]);
++  });
++});
++
++describe("creditsViewOf", () => {
++  const quests = [{ id: "pq-a", type: "individual", assignee: ["twelve"] }] as unknown as Achievement[];
++  const paid = [{ id: "e1", questId: "pq-a", userId: "twelve", completedAt: new Date(2027, 3, 4, 12).toISOString(), dayKey: "2027-04-04", status: "approved", source: "claim", rewards: { xp: 0, gp: 0, ap: 0 }, rewardsApplied: true, questName: "a" }] as QuestLogEntry[];
++
++  it("gives the tower's name, the dates, the days early and the heroes' part", () => {
++    const view = creditsViewOf(clearedProject(), quests, paid, [{ id: "twelve", name: "Twelve", className: "Mage" }]);
++    expect(view).toMatchObject({ towerName: "The Spring Spire", startOn: "2027-04-03", finishedOn: "2027-04-08", daysEarly: 2 });
++    expect(view.heroes).toMatchObject([{ heroId: "twelve", name: "Twelve", className: "Mage", chores: 1, floors: ["1F"] }]);
++  });
++
++  it("calls the tower of a project type that is gone a project tower", () => {
++    const view = creditsViewOf(clearedProject({ typeId: "a-type-that-is-gone" as never }), quests, paid, []);
++    expect(view.towerName).toBe(copyFor("projectTower.spot.fallbackName", "adventure"));
++  });
++});
++
++describe("trophyOf", () => {
++  it("shows the dates, the days early, the reward and each floor's multiplier in the hero's voice", () => {
++    const trophy = trophyOf(clearedProject(), "adventure");
++    expect(trophy).toMatchObject({ id: "spring-cleaning-2027-04-03", towerName: "The Spring Spire", startOn: "2027-04-03", finishedOn: "2027-04-08", daysEarly: 2, rewardText: "Pizza night", isRewardGiven: false });
++    expect(trophy.floors.map((floor) => [floor.floorKey, floor.multiplier])).toEqual([
++      ["1F", 2],
++      ["2F", 1.4],
++      ["3F", 1],
++    ]);
++    expect(trophy.floors[2].name).toBe(copyFor("projectTower.roofName", "adventure"));
++  });
++
++  it("reads a floor with no multiplier as x1 and a given reward as given", () => {
++    const project = clearedProject({ reward: { text: "Pizza night", givenAt: new Date(2027, 3, 9).toISOString(), seenBy: [] } });
++    project.floors[1] = { ...project.floors[1], multiplier: undefined };
++    const trophy = trophyOf(project, "classic");
++    expect(trophy.floors[1].multiplier).toBe(1);
++    expect(trophy.isRewardGiven).toBe(true);
++  });
++});
++
++describe("rewardRevealPrompt", () => {
++  it.each(VOICES)("tells the %s voice the tower's name and the family's own words for the reward, with one way on", (voice) => {
++    const prompt = rewardRevealPrompt(clearedProject(), voice);
++    const said = prompt.lines.join(" ");
++    expect(prompt.title).toBe(copyFor("projectFinish.reward.title", voice));
++    expect(prompt.lines).toContain("Pizza night");
++    expect(said).toContain("The Spring Spire");
++    expect(prompt.choices).toHaveLength(1);
++    expect(prompt.cancelId).toBe(prompt.choices[0].id);
++    expect(prompt.sprite).toBe("chest");
++    expect(said + (prompt.title ?? "")).not.toMatch(/—/);
++  });
++});
+diff --git a/tests/unit/projectServiceFinish.spec.ts b/tests/unit/projectServiceFinish.spec.ts
+new file mode 100644
+index 00000000..16c7c769
+--- /dev/null
++++ b/tests/unit/projectServiceFinish.spec.ts
+@@ -0,0 +1,129 @@
++/**
++ * The reads behind a project's finish (projectService.ts): the trophies, the quests and the log a run's credits are
++ * read from, and the reward waiting for the Game Master. The databases are the real classes over in-memory storage.
++ */
++import AchievementDb, { type Achievement } from "@/lib/databases/AchievementDb";
++import { ProjectDb } from "@/lib/databases/ProjectDb";
++import { QuestLogDb } from "@/lib/databases/QuestLogDb";
++import type { ProjectRecord } from "@/lib/services/projects/projectRecord";
++import { markRewardGiven, readFinish, readRewardToGive, readTrophies, type ProjectStores } from "@/lib/services/projects/projectService";
++
++jest.mock("@/lib/services/quests/QuestCompletionService", () => ({ applyQuestRewards: jest.fn() }));
++
++const fakeStorage = () => {
++  const data = new Map<string, unknown>();
++  const storage = {
++    create: async () => storage,
++    get: async (key: string) => (data.has(key) ? data.get(key) : null),
++    set: async (key: string, value: unknown) => {
++      data.set(key, value);
++    },
++    remove: async (key: string) => {
++      data.delete(key);
++    },
++    keys: async () => Array.from(data.keys()),
++    clear: async () => data.clear(),
++  };
++  return storage;
++};
++
++let stores: ProjectStores & { projects: ProjectDb; quests: AchievementDb; log: QuestLogDb };
++
++beforeEach(() => {
++  stores = {
++    projects: new ProjectDb(fakeStorage() as never),
++    quests: new AchievementDb(fakeStorage() as never),
++    log: new QuestLogDb(fakeStorage() as never),
++    temples: { setTemple: jest.fn(), remove: jest.fn() },
++    progress: { getProgressForTemple: jest.fn(), clearProgress: jest.fn() },
++    engine: { forgetTempleRun: jest.fn() },
++  } as never;
++});
++
++const recordOf = (id: string, extra: Partial<ProjectRecord> = {}): ProjectRecord => ({
++  id,
++  typeId: "spring-cleaning",
++  templeId: "gen-project-spring-cleaning",
++  status: "cleared",
++  startOn: "2027-04-03",
++  endOn: "2027-04-10",
++  house: { rooms: { kitchen: 1 } },
++  floors: [{ floorKey: "1F", phaseId: "roof", window: { phaseId: "roof", opensOn: "2027-04-03", dueOn: "2027-04-10" }, questIds: ["pq-a"] }],
++  chores: [],
++  reward: { text: "Pizza night", earnedAt: "2027-04-08T20:00:00.000Z", seenBy: [] },
++  creditsSeenBy: [],
++  clearedAt: "2027-04-08T20:00:00.000Z",
++  ...extra,
++});
++
++const save = async (...records: ProjectRecord[]) => {
++  for (const record of records) await stores.projects.save(record);
++};
++
++const logOf = (questId: string, rewardsApplied: boolean) =>
++  stores.log.logCompletion({ questId, questName: questId, userId: "twelve", status: "approved", source: "claim", rewards: { xp: 1, gp: 1, ap: 1 }, rewardsApplied });
++
++describe("readTrophies", () => {
++  it("lists the cleared runs, the one cleared last first, and nothing else", async () => {
++    await save(
++      recordOf("spring-cleaning-2026-04-03", { clearedAt: "2026-04-08T20:00:00.000Z" }),
++      recordOf("spring-cleaning-2027-04-03"),
++      recordOf("spring-cleaning-2027-09-01", { status: "active", clearedAt: undefined }),
++      recordOf("spring-cleaning-2027-02-01", { status: "abandoned" })
++    );
++    expect((await readTrophies(stores)).map((record) => record.id)).toEqual(["spring-cleaning-2027-04-03", "spring-cleaning-2026-04-03"]);
++  });
++
++  it("is empty for a family that has cleared nothing", async () => {
++    expect(await readTrophies(stores)).toEqual([]);
++  });
++});
++
++describe("readFinish", () => {
++  it("hands over the newest cleared run with the quests and only the paid entries of the log", async () => {
++    await save(recordOf("spring-cleaning-2026-04-03", { clearedAt: "2026-04-08T20:00:00.000Z" }), recordOf("spring-cleaning-2027-04-03"));
++    await stores.quests.set("pq-a", { id: "pq-a", achievementName: "Sort the shelf" } as Achievement);
++    const paid = await logOf("pq-a", true);
++    await logOf("pq-a", false);
++
++    const finish = await readFinish(undefined, stores);
++
++    expect(finish?.project.id).toBe("spring-cleaning-2027-04-03");
++    expect(finish?.quests.map((quest) => quest.id)).toEqual(["pq-a"]);
++    expect(finish?.paid.map((entry) => entry.id)).toEqual([paid.id]);
++  });
++
++  it("hands over the run asked for", async () => {
++    await save(recordOf("spring-cleaning-2026-04-03", { clearedAt: "2026-04-08T20:00:00.000Z" }), recordOf("spring-cleaning-2027-04-03"));
++    expect((await readFinish("spring-cleaning-2026-04-03", stores))?.project.id).toBe("spring-cleaning-2026-04-03");
++  });
++
++  it("is null when nothing was cleared, the run is unknown, or the run asked for was never cleared", async () => {
++    expect(await readFinish(undefined, stores)).toBeNull();
++    await save(recordOf("spring-cleaning-2027-04-03"), recordOf("spring-cleaning-2027-09-01", { status: "active", clearedAt: undefined }));
++    expect(await readFinish("nobody", stores)).toBeNull();
++    expect(await readFinish("spring-cleaning-2027-09-01", stores)).toBeNull();
++  });
++});
++
++describe("readRewardToGive", () => {
++  it("finds the cleared run whose reward was earned and not handed over", async () => {
++    await save(recordOf("spring-cleaning-2027-04-03"));
++    expect((await readRewardToGive(stores))?.reward.text).toBe("Pizza night");
++  });
++
++  it("finds nothing once the Game Master marked it given, and nothing before the roof is beaten", async () => {
++    await save(recordOf("spring-cleaning-2027-04-03"), recordOf("spring-cleaning-2027-09-01", { status: "active", clearedAt: undefined, reward: { text: "Movie", seenBy: [] } }));
++    await markRewardGiven(stores);
++    expect(await readRewardToGive(stores)).toBeNull();
++  });
++
++  it("is the same run Mark as given stamps", async () => {
++    await save(recordOf("spring-cleaning-2026-04-03", { clearedAt: "2026-04-08T20:00:00.000Z" }), recordOf("spring-cleaning-2027-04-03"));
++    const waiting = await readRewardToGive(stores);
++    await markRewardGiven(stores);
++    const all = await stores.projects.getAll();
++    expect(all.find((record) => record.id === waiting?.id)?.reward.givenAt).toBeTruthy();
++    expect(all.find((record) => record.id !== waiting?.id)?.reward.givenAt).toBeUndefined();
++  });
++});
+diff --git a/tests/unit/towerSpot.spec.ts b/tests/unit/towerSpot.spec.ts
+index a0bb4d14..cb05dda2 100644
+--- a/tests/unit/towerSpot.spec.ts
++++ b/tests/unit/towerSpot.spec.ts
+@@ -1,18 +1,18 @@
+ /**
+  * The tower's spot on the Hometown plaza: its name under it, where the family is on it, and the voxel scene that draws
+  * it (a narrow stack of the project's floors in its element's colours). Pure: the record and the voice go in.
+  */
+ import { copyFor } from "@/lib/services/copy/copy";
+ import { PROJECT_TYPES } from "@/lib/services/core/packs/projects";
+ import type { ProjectFloor, ProjectRecord } from "@/lib/services/projects/projectRecord";
+-import { towerSpotOf } from "@/app/Console/MyPortal/HomeTown/components/towerSpot";
++import { standingProjectOf, towerSpotOf } from "@/app/Console/MyPortal/HomeTown/components/towerSpot";
+ import { getBuildingBoxes, projectTowerSceneId } from "@/components/organisms/BuildingModel/voxel/buildingShapes";
+ 
+ const WINDOW = { phaseId: "x", opensOn: "2027-04-01", dueOn: "2027-04-10" };
+ 
+ const floorOf = (floorKey: string, phaseId: string, extra: Partial<ProjectFloor> = {}): ProjectFloor => ({
+   floorKey, phaseId, window: { ...WINDOW, phaseId }, questIds: [`pq-${floorKey}`], ...extra,
+ });
+ 
+ const projectOf = (typeId: ProjectRecord["typeId"], floors: ProjectFloor[]): ProjectRecord => ({
+   id: `${typeId}-2027-04-01`,
+@@ -67,10 +67,53 @@ describe("towerSpotOf", () => {
+ 
+   it("says the roof's name in the voice asked when the family is on the roof", () => {
+     const onRoof = projectOf("spring-cleaning", [floorOf("1F", "declutter", { wokenAt: "2027-04-01T09:00:00.000Z", clearedAt: "2027-04-02T09:00:00.000Z" }), floorOf("2F", "roof", { wokenAt: "2027-04-02T09:00:00.000Z" })]);
+     expect(towerSpotOf(onRoof, "classic").cue).toBe(`Now on 2F: ${copyFor("projectTower.roofName", "classic")}`);
+   });
+ 
+   it("has no cue for a record with no floors", () => {
+     expect(towerSpotOf(projectOf("spring-cleaning", []), "adventure").cue).toBe("");
+   });
+ });
++
++const clearedOf = (id: string, clearedAt: string, typeId: ProjectRecord["typeId"] = "spring-cleaning"): ProjectRecord => ({
++  ...projectOf(typeId, SPRING_FLOORS().map((floor) => ({ ...floor, clearedAt: "2027-04-09T09:00:00.000Z", wokenAt: "2027-04-01T09:00:00.000Z" }))),
++  id,
++  status: "cleared",
++  clearedAt,
++});
++
++describe("the tower spot of a cleared project (the trophy)", () => {
++  it("is named for the tower and draws every floor, with a cue for the trophy instead of a floor", () => {
++    const spot = towerSpotOf(clearedOf("spring-cleaning-2027-04-01", "2027-04-09T20:00:00.000Z"), "adventure");
++
++    expect(spot.label).toBe("The Spring Spire");
++    expect(spot.sceneId).toBe(projectTowerSceneId(PROJECT_TYPES["spring-cleaning"].phases.length, "wind"));
++    expect(spot.cue).toBe(copyFor("projectFinish.spot.trophy", "adventure"));
++  });
++
++  it("cues the trophy in each voice", () => {
++    const cleared = clearedOf("spring-cleaning-2027-04-01", "2027-04-09T20:00:00.000Z");
++    expect(towerSpotOf(cleared, "simple").cue).toBe("Trophy");
++    expect(towerSpotOf(cleared, "classic").cue).toBe("Cleared");
++  });
++});
++
++describe("standingProjectOf", () => {
++  const OLD = clearedOf("spring-cleaning-2026-04-01", "2026-04-09T20:00:00.000Z");
++  const NEW = clearedOf("moving-out-2027-04-01", "2027-04-09T20:00:00.000Z", "moving-out");
++
++  it("is the running project while one runs, whatever was cleared before", () => {
++    const running = projectOf("spring-cleaning", SPRING_FLOORS());
++    expect(standingProjectOf(running, [NEW, OLD])).toBe(running);
++  });
++
++  it("is the newest cleared run when none runs: no active project but a cleared one shows the trophy", () => {
++    expect(standingProjectOf(null, [OLD, NEW])?.id).toBe("moving-out-2027-04-01");
++    expect(towerSpotOf(standingProjectOf(null, [OLD])!, "adventure").cue).toBe(copyFor("projectFinish.spot.trophy", "adventure"));
++  });
++
++  it("is nothing when none runs and none was cleared", () => {
++    expect(standingProjectOf(null, [])).toBeNull();
++    expect(standingProjectOf(null, [{ ...OLD, status: "abandoned" }])).toBeNull();
++  });
++});
+diff --git a/tests/unit/useProjectFinish.spec.ts b/tests/unit/useProjectFinish.spec.ts
+new file mode 100644
+index 00000000..9e748e6b
+--- /dev/null
++++ b/tests/unit/useProjectFinish.spec.ts
+@@ -0,0 +1,233 @@
++import { flushPromises, mount } from "@vue/test-utils";
++import { createPinia, setActivePinia } from "pinia";
++import { defineComponent, h, reactive } from "vue";
++import { useProjectFinish } from "@/hooks/useProjectFinish";
++import { withSeen } from "@/lib/services/projects/projectProgress";
++import type { ProjectRecord } from "@/lib/services/projects/projectRecord";
++import { markSeen, readFinish, readTrophies } from "@/lib/services/projects/projectService";
++import { useBattleStore } from "@/lib/store/stores/battle";
++import { useUserStore } from "@/lib/store/stores/user";
++
++/**
++ * What a hero is shown when the portal opens after a tower is won: the reward reveal once, then the credits once, each
++ * remembered (markSeen) before it shows so a second look cannot show it twice. Nothing while the hero is in a temple or
++ * a fight, or while a Game Master plays them. The project service is a stub with a record that remembers what was seen;
++ * the stores, the rules and the copy are real.
++ */
++
++jest.mock("@/assets/fx", () => ({ __esModule: true, play$fx: jest.fn(), default: {} }));
++jest.mock("@/lib/services/projects/projectService", () => ({ __esModule: true, readTrophies: jest.fn(), readFinish: jest.fn(), markSeen: jest.fn() }));
++jest.mock("@/lib/engine/audio/speech", () => ({
++  __esModule: true,
++  speak: jest.fn(() => true),
++  stop: jest.fn(),
++  hasReadingVoice: () => false,
++  onReadingVoiceChange: () => () => undefined,
++}));
++jest.mock("@/lib/api", () => ({ __esModule: true, default: { get: jest.fn() } }));
++jest.mock("@/lib/databases/ProfileDb", () => ({ __esModule: true, ProfileDb: class { setProfile() { return Promise.resolve(); } }, default: class {} }));
++jest.mock("@/lib/databases/profileStorage", () => ({ __esModule: true, profileStorage: {}, default: {} }));
++jest.mock("@/lib/services/gp/GPService", () => ({ getGPService: () => ({ syncGP: jest.fn() }) }));
++jest.mock("@/lib/services/notifications/notify", () => ({ notify: jest.fn() }));
++
++const mockRoute = reactive({ name: "home-town", fullPath: "/hometown/twelve" });
++jest.mock("vue-router", () => ({ ...jest.requireActual("vue-router"), useRoute: () => mockRoute }));
++
++const trophies = readTrophies as jest.Mock;
++const finish = readFinish as jest.Mock;
++const seen = markSeen as jest.Mock;
++
++const clearedRun = (extra: Partial<ProjectRecord> = {}): ProjectRecord => ({
++  id: "spring-cleaning-2027-04-03",
++  typeId: "spring-cleaning",
++  templeId: "gen-project-spring-cleaning",
++  status: "cleared",
++  startOn: "2027-04-03",
++  endOn: "2027-04-10",
++  house: { rooms: { kitchen: 1 } },
++  floors: [{ floorKey: "1F", phaseId: "roof", window: { phaseId: "roof", opensOn: "2027-04-03", dueOn: "2027-04-10" }, questIds: ["pq-a"] }],
++  chores: [],
++  reward: { text: "Pizza night", earnedAt: "2027-04-08T20:00:00.000Z", seenBy: [] },
++  creditsSeenBy: [],
++  clearedAt: "2027-04-08T20:00:00.000Z",
++  ...extra,
++});
++
++/** The record the stub service keeps: it remembers who was told, as the real one does */
++let current: ProjectRecord | null;
++
++const hostOf = (heroId: string) =>
++  defineComponent({
++    setup() {
++      return useProjectFinish(heroId);
++    },
++    render: () => h("div"),
++  });
++
++const mountFor = async (heroId = "twelve") => {
++  const wrapper = mount(hostOf(heroId));
++  await flushPromises();
++  return wrapper;
++};
++
++type Host = Awaited<ReturnType<typeof mountFor>>;
++
++const vm = (wrapper: Host) => wrapper.vm as unknown as { finishPrompt: { options: { title?: string; lines: string[] } } | null; answerFinish: (answer: { id: string; amount: null }) => void; credits: { towerName: string } | null; closeCredits: () => void };
++
++const answer = async (wrapper: Host) => {
++  vm(wrapper).answerFinish({ id: "onward", amount: null });
++  await flushPromises();
++};
++
++beforeEach(() => {
++  setActivePinia(createPinia());
++  const store = useUserStore();
++  store.addUser({ id: "twelve", isAdult: false, name: { first: "Twelve", nick: "Twelve" }, jobClass: "Mage" } as never);
++  // The youngest reader picked the simple voice on their profile
++  store.addUser({ id: "six", isAdult: false, voice: "simple", name: { first: "Six", nick: "Six" } } as never);
++  store.loginUser(store.users.twelve);
++  mockRoute.name = "home-town";
++  mockRoute.fullPath = "/hometown/twelve";
++  current = clearedRun();
++  for (const mock of [trophies, finish, seen]) mock.mockReset();
++  trophies.mockImplementation(async () => (current ? [current] : []));
++  finish.mockImplementation(async () => (current ? { project: current, quests: [], paid: [] } : null));
++  seen.mockImplementation(async (heroId: string, what: "reward" | "credits") => {
++    if (current) current = withSeen(current, heroId, what);
++  });
++});
++
++describe("the reward reveal on opening the portal", () => {
++  it("shows a hero the family reward once, in the Tower Keeper's prompt", async () => {
++    const wrapper = await mountFor();
++
++    expect(vm(wrapper).finishPrompt?.options.title).toBe("Family reward unlocked!");
++    expect(vm(wrapper).finishPrompt?.options.lines).toContain("Pizza night");
++  });
++
++  it("remembers the hero was told before the prompt shows, so a second look cannot show it twice", async () => {
++    let remember: () => void = () => undefined;
++    seen.mockImplementation(() => new Promise<void>((resolve) => (remember = resolve)));
++    const wrapper = await mountFor();
++
++    expect(seen).toHaveBeenCalledWith("twelve", "reward");
++    expect(vm(wrapper).finishPrompt).toBeNull();
++
++    remember();
++    await flushPromises();
++    expect(vm(wrapper).finishPrompt).not.toBeNull();
++  });
++
++  it("shows nothing when the hero could not be remembered as told: it would show every time", async () => {
++    seen.mockRejectedValue(new Error("no storage"));
++    const wrapper = await mountFor();
++    expect(vm(wrapper).finishPrompt).toBeNull();
++  });
++
++  it("reads in the hero's own voice", async () => {
++    const wrapper = await mountFor("six");
++    expect(vm(wrapper).finishPrompt?.options.title).toBe("You won a prize!");
++  });
++
++  it("shows nothing to a hero who was already told, and nothing before the roof is beaten", async () => {
++    current = clearedRun({ reward: { text: "Pizza night", seenBy: ["twelve"] }, creditsSeenBy: ["twelve"] });
++    expect(vm(await mountFor()).finishPrompt).toBeNull();
++    expect(seen).not.toHaveBeenCalled();
++
++    current = clearedRun({ status: "active", clearedAt: undefined });
++    expect(vm(await mountFor()).finishPrompt).toBeNull();
++    current = null;
++    expect(vm(await mountFor()).finishPrompt).toBeNull();
++  });
++});
++
++describe("the credits on opening the portal", () => {
++  it("roll once the reward was answered, for a hero who has not watched them", async () => {
++    const wrapper = await mountFor();
++    expect(vm(wrapper).credits).toBeNull();
++
++    await answer(wrapper);
++
++    expect(vm(wrapper).finishPrompt).toBeNull();
++    expect(vm(wrapper).credits?.towerName).toBe("The Spring Spire");
++    expect(finish).toHaveBeenCalledTimes(1);
++    expect(seen).toHaveBeenCalledWith("twelve", "credits");
++  });
++
++  it("end when the roll is done, and are not shown again", async () => {
++    const wrapper = await mountFor();
++    await answer(wrapper);
++
++    vm(wrapper).closeCredits();
++    await flushPromises();
++    mockRoute.fullPath = "/hometown/twelve/somewhere";
++    await flushPromises();
++
++    expect(vm(wrapper).credits).toBeNull();
++    expect(vm(wrapper).finishPrompt).toBeNull();
++    expect(seen).toHaveBeenCalledTimes(2);
++  });
++
++  it("go straight to the credits for a hero who has had the reward reveal already", async () => {
++    current = clearedRun({ reward: { text: "Pizza night", seenBy: ["twelve"] } });
++    const wrapper = await mountFor();
++
++    expect(vm(wrapper).finishPrompt).toBeNull();
++    expect(vm(wrapper).credits?.towerName).toBe("The Spring Spire");
++  });
++});
++
++describe("when the finish waits", () => {
++  it("holds off while the hero is in a temple, and tells them when they leave it", async () => {
++    mockRoute.name = "temple";
++    const wrapper = await mountFor();
++    expect(vm(wrapper).finishPrompt).toBeNull();
++
++    mockRoute.name = "world-plains";
++    mockRoute.fullPath = "/world/plains/twelve";
++    await flushPromises();
++
++    expect(vm(wrapper).finishPrompt?.options.title).toBe("Family reward unlocked!");
++  });
++
++  it("holds off during a fight", async () => {
++    useBattleStore().active = true;
++    const wrapper = await mountFor();
++    expect(vm(wrapper).finishPrompt).toBeNull();
++    expect(seen).not.toHaveBeenCalled();
++  });
++
++  it("holds off while a Game Master plays the hero: the hero is the one to be told", async () => {
++    useUserStore().currentUser.isImpersonating = true;
++    const wrapper = await mountFor();
++    expect(vm(wrapper).finishPrompt).toBeNull();
++    expect(seen).not.toHaveBeenCalled();
++  });
++
++  it("waits for the family's profiles to be read when the portal opens first", async () => {
++    const wrapper = await mountFor("late");
++    expect(vm(wrapper).finishPrompt).toBeNull();
++
++    useUserStore().addUser({ id: "late", isAdult: false, name: { first: "Late", nick: "Late" } } as never);
++    await flushPromises();
++
++    expect(vm(wrapper).finishPrompt?.options.title).toBe("Family reward unlocked!");
++  });
++
++  it("is not told twice when two looks come at once", async () => {
++    const wrapper = mount(hostOf("twelve"));
++    mockRoute.fullPath = "/hometown/twelve/a";
++    mockRoute.fullPath = "/hometown/twelve/b";
++    await flushPromises();
++
++    expect(seen).toHaveBeenCalledTimes(1);
++    expect(vm(wrapper).finishPrompt).not.toBeNull();
++  });
++
++  it("keeps quiet when the project cannot be read", async () => {
++    trophies.mockRejectedValue(new Error("no storage"));
++    const wrapper = await mountFor();
++    expect(vm(wrapper).finishPrompt).toBeNull();
++    expect(vm(wrapper).credits).toBeNull();
++  });
++});

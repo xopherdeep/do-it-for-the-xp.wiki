@@ -1,0 +1,3154 @@
+# Review package: 334db221..2f26bbc5
+
+## Commits
+2f26bbc5 feat(projects): Moving Out replaces the Old House; the project tower walk (project towers T12)
+
+## Files changed
+ src/app/Console/MyPortal/HomeTown/HomeTown.ts      |  12 +-
+ src/app/Console/MyPortal/HomeTown/HomeTown.vue     |   2 +-
+ .../XpSettings/components/MovingHouseModal.vue     |  99 +---
+ .../XpSettings/components/PacksSettings.vue        |  35 +-
+ .../XpSettings/components/XpProjectWizardModal.vue |  23 +-
+ src/lib/services/copy/catalog/projectWizard.ts     |   8 +
+ src/lib/services/core/packs/movingTemple.ts        | 166 -------
+ .../core/packs/movingTemple/houseRecord.ts         | 150 -------
+ src/lib/services/core/packs/movingTempleReset.ts   |  35 --
+ src/lib/services/projects/movingOutPrefill.ts      | 110 +++++
+ src/lib/services/projects/oldHouse.ts              |  21 +
+ src/lib/services/projects/projectService.ts        |  39 ++
+ src/lib/utils/e2eProjectSeam.ts                    |  59 +++
+ src/main.ts                                        |   4 +-
+ tests/e2e/specs/moving-temple.spec.js              | 151 +++----
+ tests/e2e/specs/project-tower.spec.js              | 306 +++++++++++++
+ tests/unit/HomeTown.spec.ts                        |  56 +++
+ tests/unit/XpProjectWizardMovingOut.spec.ts        | 194 ++++++++
+ tests/unit/movingOutPrefill.spec.ts                | 356 +++++++++++++++
+ tests/unit/movingTemple.spec.ts                    | 496 ---------------------
+ tests/unit/movingTempleReset.spec.ts               |  65 ---
+ 21 files changed, 1309 insertions(+), 1078 deletions(-)
+
+## Diff
+diff --git a/src/app/Console/MyPortal/HomeTown/HomeTown.ts b/src/app/Console/MyPortal/HomeTown/HomeTown.ts
+index 3458fafc..fe54375a 100644
+--- a/src/app/Console/MyPortal/HomeTown/HomeTown.ts
++++ b/src/app/Console/MyPortal/HomeTown/HomeTown.ts
+@@ -1,15 +1,15 @@
+ import { defineComponent as dC } from "vue";
+ import { arrowBack } from "ionicons/icons";
+ import { computed, ref } from "vue";
+ import { TempleDb, templeStorage } from "@/lib/databases/TempleDb";
+-import { MOVING_TEMPLE_ID } from "@/lib/services/core/packs/movingTemple";
++import { OLD_HOUSE_ID, showsOldHouse } from "@/lib/services/projects/oldHouse";
+ import type { ProjectRecord } from "@/lib/services/projects/projectRecord";
+ import type { ProjectTypeId } from "@/lib/services/core/packs/projects";
+ import { readTower, readTrophies } from "@/lib/services/projects/projectService";
+ import { useVoice } from "@/hooks/useVoice";
+ import debug from "@/lib/utils/debug";
+ import { useRoute, useRouter } from "vue-router";
+ import { useUserStore } from "@/lib/store/stores/user";
+ import { useUserActions } from "@/hooks/useUserActions";
+ import { IonPage, IonContent, IonCard, IonCardHeader, IonCardTitle, IonModal, onIonViewDidEnter } from "@ionic/vue";
+ import XpProjectWizardModal from "@/app/SideMenu/XpSettings/components/XpProjectWizardModal.vue";
+@@ -85,42 +85,43 @@ export default dC({
+       {
+         label: "The Plains",
+         faIcon: "tornado",
+         side: "top",
+         click() {
+           router.push({ name: "world-plains", params: { userId: userId.value } });
+         },
+       },
+     ];
+ 
+-    // The Moving House pack's temple is not one of the nine on the world map: it lives in the temple store, so the
+-    // plaza gets a building for it once the family has built it
++    // The Moving House pack's old temple is not one of the nine on the world map: it lives in the temple store, so the
++    // plaza has a building for it while the family still has it; a Moving Out tower takes its place (oldHouse.ts)
+     const hasOldHouse = ref(false);
+     const findOldHouse = async (): Promise<void> => {
+       try {
+         await templeStorage.create();
+-        hasOldHouse.value = Boolean(await new TempleDb(templeStorage).getTempleById(MOVING_TEMPLE_ID));
++        hasOldHouse.value = Boolean(await new TempleDb(templeStorage).getTempleById(OLD_HOUSE_ID));
+       } catch (error) {
+         // No temple store (private mode): the town just has no old house
+         debug.warn("[HomeTown] could not look for the old house", error);
+         hasOldHouse.value = false;
+       }
+     };
+ 
+     const enterOldHouse = () => {
+-      router.push({ name: "temple", params: { userId: userId.value, temple: MOVING_TEMPLE_ID } });
++      router.push({ name: "temple", params: { userId: userId.value, temple: OLD_HOUSE_ID } });
+     };
+ 
+     // The family's project tower stands on the plaza while a project is running, and stays as a trophy once the roof is
+     // beaten (the newest cleared run); a tap opens the tower's sheet, or the trophy's
+     const { voice } = useVoice();
+     const tower = ref<ProjectRecord | null>(null);
++    const isOldHouseShown = computed(() => showsOldHouse(hasOldHouse.value, tower.value));
+     const isTowerOpen = ref(false);
+     const isTrophyOpen = ref(false);
+     const isWizardOpen = ref(false);
+     const restartType = ref<ProjectTypeId | undefined>(undefined);
+     const towerSpot = computed(() => (tower.value ? towerSpotOf(tower.value, voice.value) : null));
+     const isTrophy = computed(() => tower.value?.status === "cleared");
+     // A trophy that cannot be read leaves the running tower where it is
+     const readTrophiesQuietly = async (): Promise<ProjectRecord[]> => {
+       try {
+         return await readTrophies();
+@@ -163,20 +164,21 @@ export default dC({
+       void findOldHouse();
+       void findTower();
+     })
+ 
+     return {
+       user,
+       userId,
+       arrowBack,
+       userActions,
+       hasOldHouse,
++      isOldHouseShown,
+       enterOldHouse,
+       towerSpot,
+       isTowerOpen,
+       isTrophyOpen,
+       isWizardOpen,
+       restartType,
+       findTower,
+       openTower,
+       startAgain,
+       closeWizard,
+diff --git a/src/app/Console/MyPortal/HomeTown/HomeTown.vue b/src/app/Console/MyPortal/HomeTown/HomeTown.vue
+index a04513d7..8e85bd7c 100644
+--- a/src/app/Console/MyPortal/HomeTown/HomeTown.vue
++++ b/src/app/Console/MyPortal/HomeTown/HomeTown.vue
+@@ -31,21 +31,21 @@
+         </xp-draggable-spot>
+ 
+         <xp-draggable-spot screen="home-town" spot-id="hospital" :default-x="78" :default-y="48">
+           <xp-building-model building-id="hospital" label="Hospital" :size="115" />
+         </xp-draggable-spot>
+ 
+         <xp-draggable-spot screen="home-town" spot-id="hero-home" :default-x="24" :default-y="74">
+           <xp-building-model building-id="hero-home" label="Hero's Home" :size="115" />
+         </xp-draggable-spot>
+ 
+-        <xp-draggable-spot v-if="hasOldHouse" screen="home-town" spot-id="old-house" :default-x="50" :default-y="72">
++        <xp-draggable-spot v-if="isOldHouseShown" screen="home-town" spot-id="old-house" :default-x="50" :default-y="72">
+           <xp-building-model building-id="old-house" label="The Old House" sublabel="Fight the packing" :size="100" @click="enterOldHouse" />
+         </xp-draggable-spot>
+ 
+         <xp-draggable-spot v-if="towerSpot" screen="home-town" spot-id="project-tower" :default-x="50" :default-y="46">
+           <xp-building-model :building-id="towerSpot.sceneId" :label="towerSpot.label" :sublabel="towerSpot.cue" :size="105" @click="openTower" />
+         </xp-draggable-spot>
+ 
+         <xp-draggable-spot screen="home-town" spot-id="hotel" :default-x="76" :default-y="74">
+           <xp-building-model building-id="hotel" label="Hotel" :size="115" />
+         </xp-draggable-spot>
+diff --git a/src/app/SideMenu/XpSettings/components/MovingHouseModal.vue b/src/app/SideMenu/XpSettings/components/MovingHouseModal.vue
+index b5c4b7f0..f42a1e2a 100644
+--- a/src/app/SideMenu/XpSettings/components/MovingHouseModal.vue
++++ b/src/app/SideMenu/XpSettings/components/MovingHouseModal.vue
+@@ -30,46 +30,23 @@
+               role="checkbox"
+               :aria-checked="counts[room.id] > 0"
+               @click="toggle(room.id)"
+             >
+               <i :class="['fad', counts[room.id] > 0 ? 'fa-check-square' : 'fa-square']"></i>
+               {{ room.label }}
+             </button>
+           </div>
+         </section>
+ 
+-        <section class="moving-section">
+-          <h3>Floors</h3>
+-          <span class="moving-bands" role="radiogroup" aria-label="How many floors the home has">
+-            <button
+-              type="button"
+-              role="radio"
+-              data-cy="moving-floors-1"
+-              :aria-checked="floors === 1"
+-              :class="{ 'is-on': floors === 1 }"
+-              @click="floors = 1"
+-            >
+-              1 floor
+-            </button>
+-            <button
+-              type="button"
+-              role="radio"
+-              data-cy="moving-floors-2"
+-              :aria-checked="floors === 2"
+-              :class="{ 'is-on': floors === 2 }"
+-              @click="floors = 2"
+-            >
+-              2 floors
+-            </button>
+-          </span>
++        <section v-if="hasStorage" class="moving-section">
++          <h3>Storage</h3>
+           <button
+-            v-if="hasStorage"
+             type="button"
+             class="moving-check"
+             :class="{ 'is-on': basement }"
+             role="checkbox"
+             data-cy="moving-basement"
+             :aria-checked="basement"
+             @click="basement = !basement"
+           >
+             <i :class="['fad', basement ? 'fa-check-square' : 'fa-square']"></i>
+             Storage is a basement
+@@ -90,51 +67,34 @@
+                 :aria-checked="roles[hero.id] === band.id"
+                 :class="{ 'is-on': roles[hero.id] === band.id }"
+                 @click="roles[hero.id] = band.id"
+               >
+                 {{ band.label }}
+               </button>
+             </span>
+           </div>
+         </section>
+ 
+-        <section class="moving-section">
+-          <h3>Moving Day temple</h3>
+-          <button
+-            type="button"
+-            class="moving-check moving-temple-check"
+-            :class="{ 'is-on': wantsTemple }"
+-            role="checkbox"
+-            :aria-checked="wantsTemple"
+-            @click="wantsTemple = !wantsTemple"
+-          >
+-            <i :class="['fad', wantsTemple ? 'fa-check-square' : 'fa-square']"></i>
+-            Build the Moving Day temple
+-          </button>
+-          <p class="moving-note">Walk the old house room by room and fight the packing. Find it in Hometown.</p>
+-        </section>
+-
+         <p class="moving-preview" aria-live="polite">
+-          <template v-if="canBuild">
+-            This builds {{ preview.quests.length }} quests and {{ preview.beasts.length }} beasts<template v-if="previewTemple"> and a {{ floorsWord }} house temple with {{ previewTemple.rooms.length }} rooms</template>.
+-          </template>
++          <template v-if="canBuild">This builds {{ preview.quests.length }} quests and {{ preview.beasts.length }} beasts.</template>
+           <template v-else>Pick a move date and at least one hero.</template>
+         </p>
+-        <p v-if="canBuild && templeFailed" class="moving-note" role="status">
+-          The temple could not be laid out for this house. Untick the temple to build the pack.
+-        </p>
+         <p v-if="error" class="moving-error" role="alert">{{ error }}</p>
+       </template>
+ 
+       <template v-else>
+         <p class="moving-summary">{{ summary }}</p>
+         <p class="moving-note">Everything else you made was kept. Reload the app so every screen shows the new quests.</p>
++        <p class="moving-note">{{ t("projectWizard.fromMoving.hint") }}</p>
++        <ion-button class="moving-tower" expand="block" data-cy="moving-to-tower" @click="toTower">
++          {{ t("projectWizard.fromMoving.action") }}
++        </ion-button>
+       </template>
+     </div>
+ 
+     <template #footer>
+       <template v-if="!summary">
+         <ion-button class="moving-cancel" :disabled="isBusy" @click.stop="close">Cancel</ion-button>
+         <ion-button class="moving-build" :disabled="!canBuild || isBusy" @click="build">
+           {{ isBusy ? "Building..." : "Build the pack" }}
+         </ion-button>
+       </template>
+@@ -154,42 +114,43 @@ import XpRpgModal from "@/components/templates/modals/XpRpgModal.vue";
+ import { play$fx } from "@/assets/fx";
+ import { useUserStore } from "@/lib/store/stores/user";
+ import backupService from "@/lib/services/core/BackupService";
+ import {
+   DEFAULT_MOVING_ROOMS,
+   MOVING_BANDS,
+   MOVING_ROOMS,
+   buildMovingPack,
+   dateKey,
+   movingBandFor,
++  movingPackBackup,
+   movingPackSummary,
+ } from "@/lib/services/core/packs/movingPack";
+ import type { MovingAnswers, MovingRole, MovingRoomId } from "@/lib/services/core/packs/movingPack";
+-import { buildMovingTemple, movingTempleBackup, movingTempleSummary } from "@/lib/services/core/packs/movingTemple";
+-import type { MovingTemple } from "@/lib/services/core/packs/movingTemple";
+-import { forgetOldHouseRun, forgetOldHouseWalks } from "@/lib/services/core/packs/movingTempleReset";
+-import debug from "@/lib/utils/debug";
++import { useCopy } from "@/hooks/useVoice";
+ 
++/**
++ * Builds the Moving House pack's quests and beasts from the family's answers. The old house is no longer built here:
++ * Moving Out is a project tower, and once the pack is in, the dialog offers to open the project wizard on it (`tower`,
++ * with the answers), which carries the family's rooms and open moving chores into the tower.
++ */
+ const props = defineProps<{ isOpen: boolean }>();
+-const emit = defineEmits<{ (event: "close"): void }>();
++const emit = defineEmits<{ (event: "close"): void; (event: "tower", answers: MovingAnswers): void }>();
+ 
++const t = useCopy();
+ const userStore = useUserStore();
+ const bands = MOVING_BANDS;
+ const rooms = MOVING_ROOMS;
+ 
+ const todayKey = dateKey(new Date());
+ const moveDate = ref(dateKey(addDays(new Date(), 14)));
+ const counts = reactive<Record<string, number>>({ ...DEFAULT_MOVING_ROOMS } as Record<string, number>);
+ const roles = reactive<Record<string, MovingRole>>({});
+-// The old house goes in with the pack unless the family turns it off
+-const wantsTemple = ref(true);
+-const floors = ref<1 | 2>(1);
+ const basement = ref(false);
+ const summary = ref("");
+ const error = ref("");
+ const isBusy = ref(false);
+ 
+ const heroes = computed(() =>
+   userStore.usersAz.map((hero: { id: string; name?: { nick?: string; first?: string; full?: string } }) => ({
+     id: String(hero.id),
+     nick: hero.name?.nick || hero.name?.first || hero.name?.full || "Hero",
+   }))
+@@ -214,66 +175,50 @@ watch(
+   { immediate: true }
+ );
+ 
+ // A basement is a way to read the storage room, so it is asked only while storage is ticked
+ const hasStorage = computed(() => (counts.storage || 0) > 0);
+ 
+ const answers = computed<MovingAnswers>(() => ({
+   moveDate: moveDate.value,
+   rooms: { ...counts },
+   heroes: heroes.value.map((hero) => ({ id: hero.id, name: hero.nick, band: roles[hero.id] ?? "kid" })),
+-  floors: floors.value,
+   basement: basement.value && hasStorage.value,
+ }));
+ 
+ const preview = computed(() => buildMovingPack(answers.value));
+-// The matrix says every setup lays out, but a setup it missed throws: the preview then counts no temple and says so
+-const previewBuild = computed((): { temple: MovingTemple | null; failed: boolean } => {
+-  if (!wantsTemple.value) return { temple: null, failed: false };
+-  try {
+-    return { temple: buildMovingTemple(preview.value, answers.value), failed: false };
+-  } catch (error) {
+-    debug.warn("[MovingHouse] the temple could not be laid out for this house", error);
+-    return { temple: null, failed: true };
+-  }
+-});
+-const previewTemple = computed(() => previewBuild.value.temple);
+-const templeFailed = computed(() => previewBuild.value.failed);
+-const floorsWord = computed(() => (previewTemple.value?.floors.includes("2F") ? "two-floor" : "one-floor"));
+ const canBuild = computed(() => /^\d{4}-\d{2}-\d{2}$/.test(moveDate.value) && preview.value.heroCount > 0);
+ 
+ const step = (room: MovingRoomId, by: number) => {
+   counts[room] = Math.max(0, (counts[room] || 0) + by);
+ };
+ const toggle = (room: MovingRoomId) => {
+   counts[room] = counts[room] > 0 ? 0 : 1;
+ };
+ 
+ const close = () => emit("close");
+ const reload = () => window.location.reload();
++const toTower = () => {
++  play$fx("select");
++  emit("tower", answers.value);
++};
+ 
+ const build = async () => {
+   const isBlocked = !canBuild.value || isBusy.value;
+   if (isBlocked) return;
+   isBusy.value = true;
+   error.value = "";
+   try {
+     const pack = buildMovingPack(answers.value);
+-    // A setup that cannot be laid out throws here, before anything is forgotten or loaded, and shows in the error line
+-    const temple = wantsTemple.value ? buildMovingTemple(pack, answers.value) : null;
+-    // The rooms of a rebuilt house moved, so no hero resumes a walk through the old plan
+-    if (temple) await forgetOldHouseWalks(userStore.usersAz.map((hero) => String(hero.id)));
+-    await backupService.restoreBackup(movingTempleBackup(pack, temple), { mode: "merge" });
+-    // The run a hero left in memory is on the old plan too: once the new house is in, it goes, so nobody resumes it
+-    if (temple) forgetOldHouseRun();
++    await backupService.restoreBackup(movingPackBackup(pack), { mode: "merge" });
+     play$fx("select");
+-    summary.value = temple ? [movingPackSummary(pack), movingTempleSummary(temple)].join("\n") : movingPackSummary(pack);
++    summary.value = movingPackSummary(pack);
+   } catch (caught) {
+     error.value = caught instanceof Error ? caught.message : String(caught);
+   } finally {
+     isBusy.value = false;
+   }
+ };
+ </script>
+ 
+ <style lang="scss" scoped>
+ .moving-body {
+diff --git a/src/app/SideMenu/XpSettings/components/PacksSettings.vue b/src/app/SideMenu/XpSettings/components/PacksSettings.vue
+index 1374fe56..617eedad 100644
+--- a/src/app/SideMenu/XpSettings/components/PacksSettings.vue
++++ b/src/app/SideMenu/XpSettings/components/PacksSettings.vue
+@@ -69,21 +69,21 @@
+             <ion-card-header>
+               <div class="pack-card__head">
+                 <i class="fad fa-box-open fa-2x icon-colors"></i>
+                 <div>
+                   <ion-card-title>Moving House</ion-card-title>
+                   <ion-card-subtitle>Families on the move</ion-card-subtitle>
+                 </div>
+               </div>
+             </ion-card-header>
+             <ion-card-content>
+-              <p>Quests for packing and moving your home, sized for each hero, with your old house as a temple.</p>
++              <p>Quests for packing and moving your home, sized for each hero, then a Moving Out tower to climb.</p>
+               <div class="pack-card__actions">
+                 <ion-button size="small" :disabled="isBusy" @click="openBuilder('moving')">Set up</ion-button>
+               </div>
+             </ion-card-content>
+           </ion-card>
+ 
+           <ion-card class="pack-card">
+             <ion-card-header>
+               <div class="pack-card__head">
+                 <i class="fad fa-dungeon fa-2x icon-colors"></i>
+@@ -116,23 +116,23 @@
+             <ion-card-content>
+               <p>Everyday chores for the rooms and pets you have, sized for each hero.</p>
+               <div class="pack-card__actions">
+                 <ion-button size="small" :disabled="isBusy" @click="openBuilder('home')">Set up</ion-button>
+               </div>
+             </ion-card-content>
+           </ion-card>
+         </div>
+       </div>
+ 
+-      <moving-house-modal :is-open="showMoving" @close="closeBuilder" />
++      <moving-house-modal :is-open="showMoving" @close="closeMoving" @tower="startMovingOut" />
+       <home-chores-modal :is-open="showHome" @close="closeBuilder" />
+-      <xp-project-wizard-modal :open="showProject" @close="closeBuilder" />
++      <xp-project-wizard-modal :open="showProject" :initial="movingDraft" @close="closeBuilder" />
+     </ion-content>
+   </ion-page>
+ </template>
+ 
+ <script setup lang="ts">
+ import { onMounted, ref } from "vue";
+ import {
+   IonButton,
+   IonButtons,
+   IonCard,
+@@ -150,58 +150,87 @@ import {
+ import { play$fx } from "@/assets/fx";
+ import XpPackCard from "@/components/molecules/PackCard/XpPackCard.vue";
+ import {
+   allowedToManagePacks,
+   confirmLoadPack,
+   confirmRemovePack,
+   exportPackFile,
+   importPackFile,
+   usePackLibrary,
+ } from "@/hooks/usePackLibrary";
++import type { MovingAnswers } from "@/lib/services/core/packs/movingPack";
+ import type { XpPack } from "@/lib/services/core/packs/packFormat";
+ import { BUILT_IN_PACKS } from "@/lib/services/core/packs/catalog";
++import { prefillMovingOut } from "@/lib/services/projects/movingOutPrefill";
++import { readMovingOutPrefill } from "@/lib/services/projects/projectService";
++import type { ProjectDraft } from "@/lib/services/projects/projectWizard";
++import debug from "@/lib/utils/debug";
+ import { useCopy } from "@/hooks/useVoice";
+ import HomeChoresModal from "./HomeChoresModal.vue";
+ import MovingHouseModal from "./MovingHouseModal.vue";
+ import XpProjectWizardModal from "./XpProjectWizardModal.vue";
+ 
+ const builtIns = BUILT_IN_PACKS;
+ const shelf = usePackLibrary();
+ const { added, isBusy, statuses, refreshPacks } = shelf;
+ const confirmLoad = (pack: XpPack) => confirmLoadPack(shelf, pack);
+ const confirmRemove = (pack: XpPack) => confirmRemovePack(shelf, pack);
+ const importFromFile = () => importPackFile(shelf);
+ const exportToFile = () => exportPackFile(shelf);
+ const t = useCopy();
+ const showMoving = ref(false);
+ const showHome = ref(false);
+ const showProject = ref(false);
++/** Moving Out from the Moving House dialog: the draft the project wizard opens on; none while it opens from its own card */
++const movingDraft = ref<ProjectDraft | undefined>(undefined);
+ 
+ onMounted(refreshPacks);
+ onIonViewWillEnter(refreshPacks);
+ 
+ /** The Moving House and Home chores packs are built from the family's answers, so they open a setup dialog; so does a family project */
+ const openBuilder = async (which: "moving" | "home" | "project") => {
+   const isPermitted = await allowedToManagePacks();
+   if (!isPermitted) return;
+   play$fx("select");
++  movingDraft.value = undefined;
+   showMoving.value = which === "moving";
+   showHome.value = which === "home";
+   showProject.value = which === "project";
+ };
+ 
++/**
++ * The Moving House dialog's tower button: the project wizard opens on Moving Out, with the rooms the family just
++ * answered and the moving chores still open on the board. A board that cannot be read opens it with the suggestions only.
++ */
++const startMovingOut = async (answers: MovingAnswers) => {
++  try {
++    movingDraft.value = await readMovingOutPrefill(answers, answers.heroes);
++  } catch (error) {
++    debug.warn("[Packs] the open moving chores could not be read", error);
++    movingDraft.value = prefillMovingOut(answers, [], answers.heroes);
++  }
++  showMoving.value = false;
++  showProject.value = true;
++};
++
+ const closeBuilder = () => {
+   showMoving.value = false;
+   showHome.value = false;
+   showProject.value = false;
+   refreshPacks();
+ };
++
++/** The Moving House dialog says it closed when it hands over to the wizard too: that must not shut the wizard it just opened, so it closes only itself */
++const closeMoving = () => {
++  showMoving.value = false;
++  refreshPacks();
++};
+ </script>
+ 
+ <style lang="scss" scoped>
+ // The gap rule of the Settings grid: each card's border is a 16px box-shadow drawn outside it, so the page pads
+ // 16px more and cards sit 48px apart; every visible gap (edges, between cards, around the heading) comes out 16px
+ .packs {
+   padding: 16px;
+ 
+ 
+   &__heading {
+diff --git a/src/app/SideMenu/XpSettings/components/XpProjectWizardModal.vue b/src/app/SideMenu/XpSettings/components/XpProjectWizardModal.vue
+index cf93b0f7..5cdecf3c 100644
+--- a/src/app/SideMenu/XpSettings/components/XpProjectWizardModal.vue
++++ b/src/app/SideMenu/XpSettings/components/XpProjectWizardModal.vue
+@@ -265,39 +265,44 @@ import XpWizardShell from "@/components/organisms/WizardShell/XpWizardShell.vue"
+ import XpAppHeader from "@/components/organisms/XpApp/XpAppHeader.vue";
+ import { useAppSkin } from "@/components/organisms/XpApp/useAppSkin";
+ import { useToast } from "@/hooks/useToast";
+ import { useCopy, useVoice } from "@/hooks/useVoice";
+ import { getProjectDb } from "@/lib/databases/ProjectDb";
+ import { MOVING_ROOMS } from "@/lib/services/core/packs/movingPack";
+ import type { MovingRoomId } from "@/lib/services/core/packs/movingPack";
+ import { FIBONACCI_STEPS, dateKey, nearestDifficulty, rewardsFor } from "@/lib/services/core/packs/packCommon";
+ import { PROJECT_TYPES, projectTypeOf } from "@/lib/services/core/packs/projects";
+ import type { ProjectTypeId } from "@/lib/services/core/packs/projects";
++import { carriedQuestIds } from "@/lib/services/projects/movingOutPrefill";
+ import { houseRoomsOf } from "@/lib/services/projects/projectChores";
+ import type { ProjectChore, ProjectHouse } from "@/lib/services/projects/projectChores";
+ import type { ProjectRecord } from "@/lib/services/projects/projectRecord";
+ import { ROOF_PHASE_ID, minimumEndOn } from "@/lib/services/projects/projectSchedule";
+-import { startProject } from "@/lib/services/projects/projectService";
++import { retireOldHouse, startProject } from "@/lib/services/projects/projectService";
+ import * as wizard from "@/lib/services/projects/projectWizard";
+ import { useUserStore } from "@/lib/store/stores/user";
+ import debug from "@/lib/utils/debug";
+ 
+ const { dayText, draftType, projectTypeIcon } = wizard;
+ 
+ /**
+  * The Start a Project wizard (docs: Project Towers, section 4): a Game Master picks a big family project, says which
+  * rooms the home has, edits the chores floor by floor, sets the last day and the family reward, and builds the tower.
+  * The chrome is the shared XpWizardShell and every rule (what each step needs, what choosing a type fills, how edits
+  * change the list, what the tower is built from) lives in projectWizard.ts; this file holds the draft and the body of
+  * each step. One project runs at a time, so with one running the wizard only says to finish or abandon it first.
++ *
++ * It can open on a draft it is handed (`initial`: Moving Out from the Moving House dialog, with the family's rooms and
++ * moving chores in place) and then starts on the house, the project being chosen. Whoever builds Moving Out retires the
++ * Old House, and the moving chores still in the list leave the board for the tower.
+  */
+-const props = defineProps<{ open: boolean; typeId?: ProjectTypeId }>();
++const props = defineProps<{ open: boolean; typeId?: ProjectTypeId; initial?: wizard.ProjectDraft }>();
+ const emit = defineEmits<{ close: [] }>();
+ 
+ const { rootClass, rootStyle } = useAppSkin("quests");
+ const t = useCopy();
+ const { voice } = useVoice();
+ const { showToast } = useToast();
+ const userStore = useUserStore();
+ 
+ const types = Object.values(PROJECT_TYPES);
+ const rooms = MOVING_ROOMS;
+@@ -309,36 +314,39 @@ const today = ref(dateKey(new Date()));
+ const draft = ref<wizard.ProjectDraft>(wizard.newProjectDraft(today.value));
+ const position = ref(0);
+ const isLoaded = ref(false);
+ const isBuilding = ref(false);
+ const running = ref<ProjectRecord | null>(null);
+ /** Each type's last cleared run, read once when the wizard opens so choosing a type needs no wait */
+ const lastRuns = ref<Partial<Record<ProjectTypeId, ProjectRecord | null>>>({});
+ 
+ let opening = 0;
+ 
++/** A draft handed in has its project already, so the wizard starts on the house; the steps before it are one Back away */
++const HOUSE_STEP = 1;
++
+ /** A read that fails reads as "nothing there": starting a project still refuses while one is running */
+ const readOrNull = async (read: () => Promise<ProjectRecord | null>): Promise<ProjectRecord | null> => {
+   try {
+     return await read();
+   } catch (error) {
+     debug.warn("[ProjectWizard] the family's projects could not be read", error);
+     return null;
+   }
+ };
+ 
+ const begin = async () => {
+   opening += 1;
+   const ticket = opening;
+   today.value = dateKey(new Date());
+-  draft.value = wizard.newProjectDraft(today.value);
+-  position.value = 0;
++  draft.value = props.initial ?? wizard.newProjectDraft(today.value);
++  position.value = props.initial ? HOUSE_STEP : 0;
+   isLoaded.value = false;
+   const db = getProjectDb();
+   const ids = types.map((kind) => kind.id);
+   const [active, ...runs] = await Promise.all([readOrNull(() => db.getActive()), ...ids.map((id) => readOrNull(() => db.lastOfType(id)))]);
+   const isStale = ticket !== opening;
+   if (isStale) return;
+   running.value = active;
+   const found: Partial<Record<ProjectTypeId, ProjectRecord | null>> = {};
+   ids.forEach((id, index) => {
+     found[id] = runs[index];
+@@ -438,28 +446,35 @@ const onAdd = (phaseId: string) => {
+ const onDrop = (id: string) => {
+   play$fx("cursor");
+   draft.value = wizard.dropChore(draft.value, id);
+ };
+ 
+ // ---- The dates and Build --------------------------------------------------------------------------------------------
+ 
+ const earliestEnd = computed(() => minimumEndOn(chosen.value?.phases.length ?? 1, today.value));
+ const windowTexts = computed(() => wizard.windowLines(draft.value, today.value, voice.value));
+ 
++/** A Moving Out tower replaces the Old House: its record goes and the moving chores now in the list leave the board (the service never throws) */
++const retireIfMovingOut = async (typeId: ProjectTypeId): Promise<void> => {
++  const isMovingOut = typeId === "moving-out";
++  if (isMovingOut) await retireOldHouse(carriedQuestIds(draft.value));
++};
++
+ const build = async () => {
+   if (isBuilding.value) return;
+   const type = chosen.value;
+   if (!type) return;
+   isBuilding.value = true;
+   try {
+     const input = wizard.towerInputOf(draft.value, { today: today.value, now: new Date(), heroes: heroes.value });
+     await startProject(input, draft.value.rewardText.trim());
++    await retireIfMovingOut(type.id);
+     play$fx("select");
+     void showToast(t("projectWizard.built", { tower: type.towerName }), 4000);
+     emit("close");
+   } catch (error) {
+     debug.warn("[ProjectWizard] the project could not be started", error);
+     play$fx("no");
+     void showToast(t("projectWizard.failed"), 4000);
+   } finally {
+     isBuilding.value = false;
+   }
+diff --git a/src/lib/services/copy/catalog/projectWizard.ts b/src/lib/services/copy/catalog/projectWizard.ts
+index fcac9436..573b6d4d 100644
+--- a/src/lib/services/copy/catalog/projectWizard.ts
++++ b/src/lib/services/copy/catalog/projectWizard.ts
+@@ -9,20 +9,28 @@ export const projectWizard = {
+   "projectWizard.title": { adventure: "Start a Project" },
+ 
+   // The Packs card that opens the wizard
+   "projectWizard.card.title": { adventure: "Family projects" },
+   "projectWizard.card.subtitle": { adventure: "Spring Cleaning, Moving Out" },
+   "projectWizard.card.body": {
+     adventure: "Turn a big job into a tower: a floor for each stage, a boss on the roof and a prize at the end.",
+   },
+   "projectWizard.card.action": { adventure: "Start a project" },
+ 
++  // The Moving House dialog, once the pack is in: Moving Out takes the moving chores into a tower
++  "projectWizard.fromMoving.hint": {
++    simple: "Want a tower for your moving chores?",
++    adventure: "Turn your moving chores into a tower, a floor for each stage.",
++    classic: "Move the moving chores into a project tower.",
++  },
++  "projectWizard.fromMoving.action": { adventure: "Build the Moving Out tower" },
++
+   // The steps: a plain title for the dot, and the guide's question (the simple voice is read aloud)
+   "projectWizard.step.type": { adventure: "The project" },
+   "projectWizard.step.house": { adventure: "The house" },
+   "projectWizard.step.chores": { adventure: "The chores" },
+   "projectWizard.step.dates": { adventure: "The dates" },
+   "projectWizard.step.build": { adventure: "Build" },
+ 
+   "projectWizard.guide.type": {
+     simple: "Pick a big project.",
+     adventure: "Which tower shall we raise?",
+diff --git a/src/lib/services/core/packs/movingTemple.ts b/src/lib/services/core/packs/movingTemple.ts
+deleted file mode 100644
+index 05aa1982..00000000
+--- a/src/lib/services/core/packs/movingTemple.ts
++++ /dev/null
+@@ -1,166 +0,0 @@
+-/**
+- * The Moving Day temple: the old house as a dungeon, built from a Moving House pack.
+- *
+- * Pure: no storage, no Vue. `buildMovingTemple(pack, answers)` asks which rooms the home has and which quests each
+- * holds (houseRooms.ts), lays them out as a floor plan (housePlanner.ts), and writes the plan as one temple record
+- * (houseRecord.ts): the porch is the entrance, every room holds the packing quests for it, the key guard keeps the
+- * junk drawer with the van keys, and the moving van is the boss behind the one door those keys open. The record is a
+- * generated temple's (`gen-` id, floors of tokens and a rooms table), so the temple screen, the music and the Game
+- * Master's temple list all know it; the solver and the audit say every house the setup can make can be finished
+- * (tests/unit/movingTemple.spec.ts).
+- *
+- * `movingTempleBackup` adds the temple to the pack's backup file, so it goes in with the pack's merge load: the same
+- * id every time, so loading it again replaces only this one record.
+- */
+-import type { Achievement } from "@/lib/databases/AchievementDb";
+-import type { TempleInterface } from "@/lib/databases/TempleDb";
+-import { questTier, templeSize, type QuestTier } from "@/lib/services/temples/questRooms";
+-import type { BackupFile } from "@/lib/services/core/BackupService";
+-import { movingPackBackup } from "./movingPack";
+-import type { MovingAnswers, MovingPack } from "./movingPack";
+-import { packEntries, plural } from "./packCommon";
+-import { houseCellsFor, type HouseCellKind, type HouseFloor } from "./movingTemple/houseRooms";
+-import { planHouse } from "./movingTemple/housePlanner";
+-import { biggestDifficulty, heldQuestIds, houseLayout } from "./movingTemple/houseRecord";
+-
+-/** The same every time, so loading the pack again replaces this temple and nothing else. The `gen-` prefix is what makes the screens know a temple that is not one of the nine. */
+-export const MOVING_TEMPLE_ID = "gen-move-house";
+-export const MOVING_TEMPLE_NAME = "The Old House";
+-
+-export type MovingRoomType = "monster" | "miniboss" | "boss";
+-
+-/** One fight room of the old house: a room of the home and the packing quests it holds */
+-export interface MovingTempleRoom {
+-  /** The cell it was built from: "kitchen", "bedroom-1" */
+-  id: string;
+-  /** The room of the home it stands for: "Kitchen", "Twelve's bedroom" */
+-  label: string;
+-  floor: HouseFloor;
+-  /** The pack quests the room holds, in the order a hero meets them */
+-  questIds: string[];
+-  /** Those quests' names, in the same order */
+-  names: string[];
+-  /** The room type in the layout: the key guard is the sealed miniboss, the van the boss, every other room an open monster room */
+-  type: MovingRoomType;
+-  /** What its biggest quest's difficulty makes it (questTier) */
+-  tier: QuestTier;
+-  /** Its biggest quest's difficulty, which sizes the room and sets its tier */
+-  difficulty: number;
+-  /** The junk drawer with the van keys sits behind this room */
+-  guardsKey: boolean;
+-}
+-
+-export interface MovingTemple {
+-  record: TempleInterface;
+-  /** The fight rooms, in the order the plan placed them */
+-  rooms: MovingTempleRoom[];
+-  /** The rooms' biggest difficulties added up; 21 is a full temple */
+-  size: number;
+-  /** The floors that were built, bottom to top */
+-  floors: HouseFloor[];
+-}
+-
+-/** The cells that are fights, and the layout type each is written as */
+-const FIGHT_TYPES: Partial<Record<HouseCellKind, MovingRoomType>> = { quest: "monster", guard: "miniboss", boss: "boss" };
+-
+-/** The fight rooms of the driveway (houseRooms.ts), which the summary gives a line of their own */
+-const DRIVEWAY_ROOMS: ReadonlySet<string> = new Set(["van", "lastLook"]);
+-
+-/** What the summary calls each floor of a two-floor house */
+-const FLOOR_NAMES: Record<HouseFloor, string> = { B1: "Basement", "1F": "Downstairs", "2F": "Upstairs" };
+-
+-/** How many of a room the answers give, the way the pack and the house read it */
+-const countOf = (count: unknown): number => Math.max(0, Math.floor(Number(count) || 0));
+-
+-/**
+- * The plan's seed: the answers that shape the house (the ticked rooms, the floors, the basement, who plays and in
+- * which band) and never the move date, so the same answers always give the same house. The basement counts only
+- * while storage is ticked, as the setup asks it.
+- */
+-const seedOf = (answers: MovingAnswers): string => {
+-  const ticked = Object.entries(answers.rooms)
+-    .map(([room, count]): [string, number] => [room, countOf(count)])
+-    .filter(([, count]) => count > 0)
+-    .sort(([a], [b]) => (a < b ? -1 : 1));
+-  const rooms = Object.fromEntries(ticked);
+-  const floors = answers.floors === 2 ? 2 : 1;
+-  const basement = answers.basement === true && countOf(rooms.storage) > 0;
+-  const heroes = answers.heroes.filter((hero) => hero.band !== "out").map((hero) => [hero.id, hero.band]);
+-  return `moving-day:${JSON.stringify({ rooms, floors, basement, heroes })}`;
+-};
+-
+-/**
+- * The old house for a pack and the answers it was built from, or null when nobody plays or the pack has no "Load
+- * the Van" quest. The same answers always give the same temple (the move date does not change it), so loading it
+- * again replaces the saved one.
+- */
+-export const buildMovingTemple = (pack: MovingPack, answers: MovingAnswers): MovingTemple | null => {
+-  const cells = houseCellsFor(pack, answers);
+-  if (!cells) return null;
+-  const seed = seedOf(answers);
+-  const plan = planHouse(cells, seed);
+-  const quests = new Map<string, Achievement>(pack.quests.map((quest) => [String(quest.id), quest]));
+-
+-  const rooms = plan.cells.flatMap(({ cell }): MovingTempleRoom[] => {
+-    const type = FIGHT_TYPES[cell.kind];
+-    if (!type) return [];
+-    const questIds = heldQuestIds(cell);
+-    const difficulty = biggestDifficulty(questIds, quests);
+-    return [{
+-      id: cell.id,
+-      label: cell.name,
+-      floor: cell.floor,
+-      questIds,
+-      names: questIds.map((id) => String(quests.get(id)?.achievementName ?? id)),
+-      type,
+-      tier: questTier(difficulty),
+-      difficulty,
+-      guardsKey: cell.kind === "guard",
+-    }];
+-  });
+-  // Every house has a key guard (the Open First Box is everyone's); without one the van could never be opened
+-  const guard = rooms.find((room) => room.guardsKey);
+-  if (!guard) return null;
+-
+-  const record: TempleInterface = {
+-    id: MOVING_TEMPLE_ID,
+-    name: MOVING_TEMPLE_NAME,
+-    customName: MOVING_TEMPLE_NAME,
+-    customDescription: `The old house, room by room. Every room holds the packing quests for it, and the key to the van is in the junk drawer behind the ${guard.label.toLowerCase()}.`,
+-    categoryIds: [],
+-    level: 1,
+-    seed,
+-    themeId: "home",
+-    element: "earth",
+-    generated: true,
+-    dungeonLayout: houseLayout(plan, quests),
+-  };
+-  const size = templeSize(rooms.map((room) => ({ difficulty: room.difficulty }))).total;
+-  return { record, rooms, size, floors: plan.floors };
+-};
+-
+-/** The pack's backup file with the temple in it: one more store for the merge load, which writes it under its own id and keeps every other temple. */
+-export const movingTempleBackup = (pack: MovingPack, temple: MovingTemple | null, now: Date = new Date()): BackupFile => {
+-  const file = movingPackBackup(pack, now);
+-  if (!temple) return file;
+-  return { ...file, stores: { ...file.stores, __temples: packEntries([temple.record]) } };
+-};
+-
+-/**
+- * The after-summary: where the temple is and what to do in it, then the rooms floor by floor (bottom to top, a
+- * one-floor house's ground floor as "Rooms") and the driveway last, each room once, in the order the plan placed them.
+- */
+-export const movingTempleSummary = (temple: MovingTemple): string => {
+-  const hasUpstairs = temple.floors.includes("2F");
+-  const guard = temple.rooms.find((room) => room.guardsKey);
+-  const keys = guard ? ` Take the van keys from the junk drawer behind the ${guard.label.toLowerCase()}, then load the van.` : "";
+-  const head = `${MOVING_TEMPLE_NAME} is open in Hometown: a ${hasUpstairs ? "two-floor" : "one-floor"} house with ${plural(temple.rooms.length, "room")} of packing, size ${temple.size}.${keys}`;
+-
+-  const floorName = (floor: HouseFloor): string => (floor === "1F" && !hasUpstairs ? "Rooms" : FLOOR_NAMES[floor]);
+-  const floorLines = temple.floors.flatMap((floor) => {
+-    const names = temple.rooms.filter((room) => room.floor === floor && !DRIVEWAY_ROOMS.has(room.id)).map((room) => room.label);
+-    return names.length ? [`${floorName(floor)}: ${names.join(", ")}`] : [];
+-  });
+-  const driveway = temple.rooms.filter((room) => DRIVEWAY_ROOMS.has(room.id)).map((room) => room.label);
+-  return [head, ...floorLines, `Driveway: ${driveway.join(", ")}`].join("\n");
+-};
+diff --git a/src/lib/services/core/packs/movingTemple/houseRecord.ts b/src/lib/services/core/packs/movingTemple/houseRecord.ts
+deleted file mode 100644
+index 8766f678..00000000
+--- a/src/lib/services/core/packs/movingTemple/houseRecord.ts
++++ /dev/null
+@@ -1,150 +0,0 @@
+-/**
+- * The Old House written as a temple layout: every placed cell of the plan becomes the room the temple screen knows,
+- * on floors of tokens with a rooms table, the way the seeded generator writes its temples.
+- *
+- * Pure: no storage, no Vue. Each room gets a token of its own (its type's letter and a counter, in reading order), so
+- * a lock on one room never locks another. The door into the locked wing is locked on the room the wing was placed
+- * beside, a flight of stairs names the floor and the cell of its twin, and the hero comes in on the porch.
+- */
+-import type { Achievement } from "@/lib/databases/AchievementDb";
+-import type { Room, RoomContent } from "@/lib/engine/core/dungeons/types";
+-import { DIRECTIONS, STEP, type Direction } from "@/lib/engine/dungeons/generator";
+-import { $__$, ____, CAMP, H__P, K___, MK__, Q__Q, SAVE, ST_D, ST_U, X__X, _00_, q__q, x__x } from "@/lib/engine/dungeons/roomTypes";
+-import type { HouseCell, HouseCellKind } from "./houseRooms";
+-import type { HousePlan, PlacedCell } from "./housePlanner";
+-
+-/** The layout a temple record keeps: the entrance as [floor index, row, col], a grid per floor, the rooms table */
+-export interface HouseLayout {
+-  entrance: number[];
+-  maze: Record<string, string[][]>;
+-  rooms: Record<string, Room>;
+-}
+-
+-/** What the camp and the heal room give back */
+-const HEAL_POINTS = 15;
+-
+-/** The cells that seal on entry; a sealed room holds one quest, since a second would throw the hero straight back in */
+-const SEALED: ReadonlySet<HouseCellKind> = new Set(["guard", "boss"]);
+-
+-/** The quests a cell's room holds: all of them in an open room, the first alone in a sealed one */
+-export const heldQuestIds = (cell: HouseCell): string[] => (SEALED.has(cell.kind) ? cell.questIds.slice(0, 1) : [...cell.questIds]);
+-
+-/** The difficulty of the biggest quest in the list: what sizes the room and sets its tier */
+-export const biggestDifficulty = (questIds: readonly string[], quests: ReadonlyMap<string, Achievement>): number =>
+-  Math.max(0, ...questIds.map((id) => Number(quests.get(id)?.difficulty) || 0));
+-
+-/** A room as it is written: the letter its token starts with, and the room itself */
+-interface Written {
+-  char: string;
+-  room: Room;
+-}
+-
+-/** What a cell's room needs beyond the cell: the size of its biggest quest, and the stairs it stands over or under */
+-interface Context {
+-  biggest: number;
+-  twin?: PlacedCell;
+-}
+-
+-/** A room of this type that carries the cell's name, so the screen can say where in the house the hero stands */
+-const named = (char: string, type: string, cell: HouseCell, content: RoomContent = {}, extra: Partial<Room> = {}): Written => ({
+-  char,
+-  room: { type, ...extra, content: { name: cell.name, ...content } },
+-});
+-
+-const dungeonChest = (char: string, dungeon: string) => (cell: HouseCell): Written => named(char, "loot", cell, { chest: "dungeon", dungeon });
+-
+-/** Stairs land on their twin: the floor it is on and its cell, so the screen never guesses */
+-const stairs = (char: string, type: string) => (cell: HouseCell, { twin }: Context): Written =>
+-  named(char, type, cell, twin ? { targetLevel: twin.cell.floor, targetCoords: { x: twin.col, y: twin.row } } : {});
+-
+-/** Each kind of cell as the room it is written as */
+-const WRITERS: Record<HouseCellKind, (cell: HouseCell, context: Context) => Written> = {
+-  entrance: (cell) => named(_00_, "entrance", cell, {}, { visited: true }),
+-  quest: (cell, { biggest }) => {
+-    const isEasy = biggest <= 1;
+-    return named(isEasy ? q__q : Q__Q, "monster", cell, { questIds: heldQuestIds(cell), difficulty: isEasy ? "easy" : "normal" });
+-  },
+-  guard: (cell) => named(x__x, "miniboss", cell, { questIds: heldQuestIds(cell), difficulty: "hard", lockOnEnter: true }),
+-  boss: (cell) =>
+-    named(X__X, "boss", cell, { questIds: heldQuestIds(cell), difficulty: "boss", lockOnEnter: true }, { locked: { master: true } }),
+-  master: (cell) => named($__$, "master", cell, { chest: "dungeon", dungeon: "Pegasus", pegasus: true }),
+-  masterKey: dungeonChest(MK__, "master-key"),
+-  key: dungeonChest(K___, "key"),
+-  map: dungeonChest($__$, "map"),
+-  compass: dungeonChest($__$, "compass"),
+-  camp: (cell) => named(CAMP, "camp", cell, { healthPoints: HEAL_POINTS }),
+-  heal: (cell) => named(H__P, "health", cell, { healthPoints: HEAL_POINTS }),
+-  save: (cell) => named(SAVE, "save", cell),
+-  stairsUp: stairs(ST_U, "stairs-up"),
+-  stairsDown: stairs(ST_D, "stairs-down"),
+-  loot: (cell) => named($__$, "loot", cell, { chest: "consumable", items: ["potion"] }),
+-};
+-
+-/** The side of one cell that faces the other, for two cells side by side on a floor */
+-const sideFacing = (from: PlacedCell, to: PlacedCell): Direction | undefined =>
+-  DIRECTIONS.find((direction) => from.row + STEP[direction][0] === to.row && from.col + STEP[direction][1] === to.col);
+-
+-/** Every flight of stairs by its cell id, paired with the one it stands over or under */
+-const twinsOf = (cells: readonly PlacedCell[]): Map<string, PlacedCell> => {
+-  const byId = new Map(cells.map((placed) => [placed.cell.id, placed]));
+-  const twins = new Map<string, PlacedCell>();
+-  for (const placed of cells) {
+-    const twin = placed.cell.twinOf ? byId.get(placed.cell.twinOf) : undefined;
+-    if (!twin) continue;
+-    twins.set(placed.cell.id, twin);
+-    twins.set(twin.cell.id, placed);
+-  }
+-  return twins;
+-};
+-
+-/**
+- * The layout of a planned house: each floor of the plan as a grid of the plan's size (the same frame on every floor,
+- * so stairs keep their cell), its rooms named in reading order, floor by floor, and the porch as the entrance.
+- */
+-export function houseLayout(plan: HousePlan, quests: ReadonlyMap<string, Achievement>): HouseLayout {
+-  const byId = new Map(plan.cells.map((placed) => [placed.cell.id, placed]));
+-  const twins = twinsOf(plan.cells);
+-  const written = new Map(
+-    plan.cells.map((placed) => {
+-      const context: Context = { biggest: biggestDifficulty(heldQuestIds(placed.cell), quests), twin: twins.get(placed.cell.id) };
+-      return [placed.cell.id, WRITERS[placed.cell.kind](placed.cell, context)];
+-    }),
+-  );
+-  /** The room written for a cell of the plan. Every placed cell was written just above, so a miss is a bug: it throws */
+-  const writtenFor = (cellId: string): Written => {
+-    const found = written.get(cellId);
+-    if (!found) throw new Error(`The house plan wrote no room for ${cellId}`);
+-    return found;
+-  };
+-
+-  // The wing's one door is locked on the side of the room it was placed beside (not always its first parent)
+-  for (const wing of plan.cells.filter((placed) => placed.cell.lockedFromParent)) {
+-    const beside = wing.via ? byId.get(wing.via) : undefined;
+-    if (!beside) continue;
+-    const side = sideFacing(beside, wing);
+-    if (!side) continue;
+-    const { room } = writtenFor(beside.cell.id);
+-    room.locked = { ...room.locked, [side]: true };
+-  }
+-
+-  const counters = new Map<string, number>();
+-  const rooms: Record<string, Room> = { [____]: { type: "wall" } };
+-  const maze: Record<string, string[][]> = {};
+-  for (const floor of plan.floors) {
+-    const grid = Array.from({ length: plan.rows }, () => Array.from({ length: plan.cols }, () => ____));
+-    const onFloor = plan.cells.filter((placed) => placed.cell.floor === floor).sort((a, b) => a.row - b.row || a.col - b.col);
+-    for (const placed of onFloor) {
+-      const { char, room } = writtenFor(placed.cell.id);
+-      const count = (counters.get(char) ?? 0) + 1;
+-      counters.set(char, count);
+-      const token = `${char}${String(count).padStart(3, "0")}`;
+-      rooms[token] = room;
+-      grid[placed.row][placed.col] = token;
+-    }
+-    maze[floor] = grid;
+-  }
+-
+-  const porch = plan.cells.find((placed) => placed.cell.kind === "entrance");
+-  const entrance = porch ? [plan.floors.indexOf(porch.cell.floor), porch.row, porch.col] : [];
+-  return { entrance, maze, rooms };
+-}
+diff --git a/src/lib/services/core/packs/movingTempleReset.ts b/src/lib/services/core/packs/movingTempleReset.ts
+deleted file mode 100644
+index 2fb06198..00000000
+--- a/src/lib/services/core/packs/movingTempleReset.ts
++++ /dev/null
+@@ -1,35 +0,0 @@
+-/**
+- * Forgetting every hero's walk through the Old House. A rebuilt house has its rooms in new places, so a saved
+- * position, a visited room or a cleared fight from the old plan would point at the wrong room; each hero starts
+- * again from the porch. This is the one helper of the Moving House pack that touches storage and the temple engine,
+- * so the temple record itself (movingTemple.ts) stays pure.
+- */
+-import { getTempleProgressDb } from "@/lib/databases/TempleProgressDb";
+-import type { TempleProgressDb } from "@/lib/databases/TempleProgressDb";
+-import { TempleSystem } from "@/lib/engine/core/dungeons/TempleSystem";
+-import debug from "@/lib/utils/debug";
+-import { MOVING_TEMPLE_ID } from "./movingTemple";
+-
+-/**
+- * Clear each hero's saved progress in the Old House. A hero whose clear fails is warned about and skipped, and
+- * never stops the others or throws: the worst a failure leaves is one hero resuming in a room that moved.
+- */
+-export const forgetOldHouseWalks = async (
+-  heroIds: readonly string[],
+-  db: Pick<TempleProgressDb, "clearProgress"> = getTempleProgressDb()
+-): Promise<void> => {
+-  const results = await Promise.allSettled(heroIds.map(async (heroId) => db.clearProgress(heroId, MOVING_TEMPLE_ID)));
+-  results.forEach((result, index) => {
+-    const didFail = result.status === "rejected";
+-    if (didFail) debug.warn(`[MovingHouse] could not forget ${heroIds[index]}'s walk through the Old House`, result.reason);
+-  });
+-};
+-
+-/**
+- * Drop the Old House run the temple engine still holds in memory, once the rebuilt house is loaded. A run outlives
+- * the temple screen, so without this the next visit would put the old run (where the hero stood, the rooms won, the
+- * chests and doors opened, the keys) on the new rooms and save it over the walk forgetOldHouseWalks cleared.
+- */
+-export const forgetOldHouseRun = (temples: Pick<TempleSystem, "forgetTempleRun"> = TempleSystem.getInstance()): void => {
+-  temples.forgetTempleRun(MOVING_TEMPLE_ID);
+-};
+diff --git a/src/lib/services/projects/movingOutPrefill.ts b/src/lib/services/projects/movingOutPrefill.ts
+new file mode 100644
+index 00000000..0a57ea0f
+--- /dev/null
++++ b/src/lib/services/projects/movingOutPrefill.ts
+@@ -0,0 +1,110 @@
++/**
++ * Moving Out from a family that already uses the Moving House pack. The wizard opens on Moving Out with the rooms from
++ * the family's last moving answers (the usual house when there are none) and the pack's chores that are still open: each
++ * becomes a custom chore in the Whole House on its floor, with its name, size, beast and assignee, so what the family
++ * has on the board moves into the tower. A floor with no open chore of the pack's keeps the type's own suggestions, so no
++ * floor is left bare, and the roof keeps its Hand Over the Keys. The pack's camp, unpack and moving day chores have no
++ * floor in the tower and are left on the board. Pure: no storage, no Vue.
++ *
++ * A carried chore's id says where it came from (`${phaseId}:custom-${questId}`), so `carriedQuestIds` can name the board
++ * chores that are still in the list when the tower is built: only those leave the board, and a chore the Game Master
++ * dropped from the list stays where it was.
++ */
++import type { Achievement } from "@/lib/databases/AchievementDb";
++import type { QuestLogEntry } from "@/lib/databases/QuestLogDb";
++import { DEFAULT_MOVING_ROOMS } from "@/lib/services/core/packs/movingPack";
++import type { MovingAnswers } from "@/lib/services/core/packs/movingPack";
++import { dateKey, nearestDifficulty } from "@/lib/services/core/packs/packCommon";
++import type { PackHero } from "@/lib/services/core/packs/packCommon";
++import { MOVING_OUT } from "@/lib/services/core/packs/projects/movingOut";
++import { WHOLE_HOUSE_ID } from "./projectChores";
++import type { ProjectChore, ProjectHouse } from "./projectChores";
++import { isPaidEntry } from "./projectProgress";
++import { ROOF_PHASE_ID } from "./projectSchedule";
++import { newProjectDraft, withType } from "./projectWizard";
++import type { ProjectDraft } from "./projectWizard";
++
++/** Every chore the Moving House pack makes has an id that starts with this (movingPack.buildMovingPack) */
++const MOVE_QUEST_PREFIX = "move-";
++
++/** A pack chore's category is `cat-move-<phase>` */
++const CATEGORY_PREFIX = "cat-move-";
++
++/** The middle of a carried chore's id; the Game Master's own chores are `${phaseId}:custom-1`, `-2`... */
++const CARRIED_MARK = "custom-";
++
++/** The floors bottom to top, the roof last */
++const FLOOR_ORDER: readonly string[] = [...MOVING_OUT.phases.map((phase) => phase.id), ROOF_PHASE_ID];
++
++const isMoveQuest = (quest: Pick<Achievement, "id">): boolean => String(quest.id).startsWith(MOVE_QUEST_PREFIX);
++
++/** The Moving Out floor a pack chore belongs to; undefined for camp, unpack, moving day and anything not the pack's */
++const floorOf = (quest: Achievement): string | undefined => {
++  const category = String(quest.categoryId ?? "");
++  const phaseId = category.startsWith(CATEGORY_PREFIX) ? category.slice(CATEGORY_PREFIX.length) : "";
++  return MOVING_OUT.phases.some((phase) => phase.id === phaseId) ? phaseId : undefined;
++};
++
++/** Quests nobody can take back: one that was paid, or whose claim waits for the Game Master (a rejected claim is open again) */
++const settledIds = (entries: readonly QuestLogEntry[]): Set<string> =>
++  new Set(entries.filter((entry) => isPaidEntry(entry) || entry.status === "pending").map((entry) => String(entry.questId)));
++
++/** The pack's chores that are still open: nobody was paid for them and none is waiting for approval */
++export const openMoveQuests = (quests: readonly Achievement[], entries: readonly QuestLogEntry[]): Achievement[] => {
++  const settled = settledIds(entries);
++  return quests.filter((quest) => isMoveQuest(quest) && !settled.has(String(quest.id)));
++};
++
++/** Of these quest ids, the ones that are still open now (the log is read again when the tower is built) */
++export const stillOpenIds = (questIds: readonly string[], entries: readonly QuestLogEntry[]): string[] => {
++  const settled = settledIds(entries);
++  return questIds.filter((id) => !settled.has(id));
++};
++
++const houseOf = (answers: MovingAnswers | null): ProjectHouse => {
++  if (!answers) return { rooms: { ...DEFAULT_MOVING_ROOMS } };
++  const hasBasement = answers.basement === true && Number(answers.rooms.storage) > 0;
++  return { rooms: { ...answers.rooms }, ...(hasBasement ? { basement: true } : {}) };
++};
++
++const choreOfQuest = (quest: Achievement, phaseId: string): ProjectChore => ({
++  id: `${phaseId}:${CARRIED_MARK}${quest.id}`,
++  phaseId,
++  roomId: WHOLE_HOUSE_ID,
++  name: quest.achievementName,
++  difficulty: nearestDifficulty(quest.difficulty),
++  assignee: (quest.assignee ?? []).map(String),
++  ...(quest.beastId ? { beastId: quest.beastId } : {}),
++  ...(quest.estimatedMinutes !== undefined ? { minutes: quest.estimatedMinutes } : {}),
++  custom: true,
++});
++
++/** The open chores that have a floor in the tower, as chores, in the order given */
++const carriedChores = (quests: readonly Achievement[]): ProjectChore[] =>
++  quests.flatMap((quest) => {
++    const phaseId = isMoveQuest(quest) ? floorOf(quest) : undefined;
++    return phaseId ? [choreOfQuest(quest, phaseId)] : [];
++  });
++
++/**
++ * The wizard's draft for Moving Out: `answers` are the family's last moving answers (null when there are none),
++ * `openQuests` the pack's chores still open (`openMoveQuests`), `heroes` who plays. Ends on the type's usual last day.
++ */
++export const prefillMovingOut = (answers: MovingAnswers | null, openQuests: readonly Achievement[], heroes: readonly PackHero[]): ProjectDraft => {
++  const today = answers?.today ?? dateKey(new Date());
++  const suggested = withType({ ...newProjectDraft(today), house: houseOf(answers) }, MOVING_OUT.id, { today, heroes, lastChores: null });
++  const carried = carriedChores(openQuests);
++  const hasCarried = (phaseId: string): boolean => carried.some((chore) => chore.phaseId === phaseId);
++  const kept = suggested.chores.filter((chore) => !hasCarried(chore.phaseId));
++  const byFloor = [...kept, ...carried].sort((a, b) => FLOOR_ORDER.indexOf(a.phaseId) - FLOOR_ORDER.indexOf(b.phaseId));
++  return { ...suggested, chores: byFloor };
++};
++
++/** The board chores still in the draft's list: the ones the tower is built from, and so the ones that leave the board */
++export const carriedQuestIds = (draft: ProjectDraft): string[] =>
++  draft.chores.flatMap((chore) => {
++    const prefix = `${chore.phaseId}:${CARRIED_MARK}`;
++    const questId = chore.id.startsWith(prefix) ? chore.id.slice(prefix.length) : "";
++    const isCarried = chore.custom === true && questId.startsWith(MOVE_QUEST_PREFIX);
++    return isCarried ? [questId] : [];
++  });
+diff --git a/src/lib/services/projects/oldHouse.ts b/src/lib/services/projects/oldHouse.ts
+new file mode 100644
+index 00000000..5feb3521
+--- /dev/null
++++ b/src/lib/services/projects/oldHouse.ts
+@@ -0,0 +1,21 @@
++/**
++ * The Old House: the Moving Day temple the Moving House pack used to build from the family's home, and when Moving Out
++ * has taken its place. Pure: the Hometown plaza asks `showsOldHouse`, the project service retires the record by id.
++ */
++import type { ProjectRecord } from "./projectRecord";
++
++/** The same every time, so loading the pack again replaced this temple and nothing else. The `gen-` prefix is what makes the screens know a temple that is not one of the nine. */
++export const OLD_HOUSE_ID = "gen-move-house";
++
++/** The project the plaza's tower stands for: the running one, else the newest cleared run (towerSpot.standingProjectOf) */
++type StandingProject = Pick<ProjectRecord, "typeId" | "status">;
++
++/**
++ * Whether the plaza still has an Old House. It needs its temple record, and it steps aside once a Moving Out tower
++ * stands (running, or cleared and kept as the trophy). A Moving Out run that was abandoned brings it back, but only while
++ * the record is still there: retiring removes it, and a record that is gone is never rebuilt.
++ */
++export const showsOldHouse = (hasRecord: boolean, standing: StandingProject | null): boolean => {
++  const isMovingOut = standing?.typeId === "moving-out" && standing.status !== "abandoned";
++  return hasRecord && !isMovingOut;
++};
+diff --git a/src/lib/services/projects/projectService.ts b/src/lib/services/projects/projectService.ts
+index e852aa47..91e7f80e 100644
+--- a/src/lib/services/projects/projectService.ts
++++ b/src/lib/services/projects/projectService.ts
+@@ -13,44 +13,49 @@
+  * paid, and wraps the call so a failure here never holds up the payment. The temple screen calls `onFloorReached` when a
+  * hero arrives on a floor (the floor wakes for the whole family), `readTower` for the clock and the stairs' lock, and
+  * `markFloorSeen` once it has told a hero a floor was cleared. A finished project is read back through `readTrophies`,
+  * `readFinish` (its credits) and `readRewardToGive` (Approvals), and told to a hero once with `markSeen`.
+  */
+ import AchievementDb, { achievementStorage, type Achievement } from "@/lib/databases/AchievementDb";
+ import { getProjectDb, type ProjectDb } from "@/lib/databases/ProjectDb";
+ import { getQuestLogDb, type QuestLogDb, type QuestLogEntry } from "@/lib/databases/QuestLogDb";
+ import { TempleDb, templeStorage } from "@/lib/databases/TempleDb";
+ import { getTempleProgressDb, type TempleProgressDb } from "@/lib/databases/TempleProgressDb";
++import type { MovingAnswers } from "@/lib/services/core/packs/movingPack";
++import type { PackHero } from "@/lib/services/core/packs/packCommon";
+ import { projectTypeOf } from "@/lib/services/core/packs/projects";
+ import { applyQuestRewards } from "@/lib/services/quests/QuestCompletionService";
+ import debug from "@/lib/utils/debug";
+ import { phaseNameOf } from "./floorClock";
++import { openMoveQuests, prefillMovingOut, stillOpenIds } from "./movingOutPrefill";
++import { OLD_HOUSE_ID } from "./oldHouse";
+ import {
+   hasSeen,
+   isPaidEntry,
+   newestCleared,
+   openQuestIds,
+   questsWokenBy,
+   rescheduleFloors,
+   settleReady,
+   wakeOnArrival,
+   withRewardGiven,
+   withSeen,
+   type ArrivalWake,
+   type ReadySettlement,
+   type SettledFloor,
+ } from "./projectProgress";
+ import { freshProjectId, isProjectQuestId } from "./projectIds";
+ import { rewardToGive, trophiesOf } from "./projectFinish";
+ import type { ProjectTowerInput } from "./projectQuests";
+ import { newProjectRecord, type ProjectRecord } from "./projectRecord";
+ import { buildProjectTower } from "./projectTower";
++import type { ProjectDraft } from "./projectWizard";
+ import { clearedFloorKeys, withFloorSeen } from "./towerView";
+ 
+ /** The databases the service reads and writes; the specs hand it ones over in-memory storage */
+ export interface ProjectStores {
+   projects: Pick<ProjectDb, "getActive" | "getAll" | "save">;
+   quests: Pick<AchievementDb, "getTasks" | "get" | "set" | "remove">;
+   log: Pick<QuestLogDb, "getEntries">;
+   temples: Pick<TempleDb, "setTemple" | "remove">;
+   /** The heroes' saved walks through a tower */
+   progress: Pick<TempleProgressDb, "getProgressForTemple" | "clearProgress">;
+@@ -295,20 +300,54 @@ export function abandonProject(stores: ProjectStores = liveStores()): Promise<vo
+     const [quests, entries] = await Promise.all([stores.quests.getTasks(), stores.log.getEntries()]);
+     const open = openQuestIds(project, quests, entries);
+     // The record goes first: a run left half taken apart must not stay active, to be settled over chores that are gone
+     await stores.projects.save({ ...project, status: "abandoned" });
+     for (const id of open) await stores.quests.remove(id);
+     await stores.temples.remove(project.templeId);
+     await forgetRuns(project.templeId, stores);
+   });
+ }
+ 
++/** What the wizard opens on for Moving Out: the board's open moving chores (and the log that says which are paid) and the family's last moving answers */
++export async function readMovingOutPrefill(answers: MovingAnswers | null, heroes: readonly PackHero[], stores: ProjectStores = liveStores()): Promise<ProjectDraft> {
++  const [quests, entries] = await Promise.all([stores.quests.getTasks(), stores.log.getEntries()]);
++  return prefillMovingOut(answers, openMoveQuests(quests, entries), heroes);
++}
++
++const sayIfFailed = (result: PromiseSettledResult<unknown>, what: string): void => {
++  const didFail = result.status === "rejected";
++  if (didFail) debug.warn(`[Projects] could not retire the Old House: ${what}`, result.reason);
++};
++
++/** The carried chores that are still open now leave the board, one by one: a chore that will not go is said and the rest still do */
++const removeCarried = async (carried: readonly string[], stores: ProjectStores): Promise<void> => {
++  const open = stillOpenIds(carried, await stores.log.getEntries());
++  const removed = await Promise.allSettled(open.map((id) => stores.quests.remove(id)));
++  removed.forEach((result, index) => sayIfFailed(result, `the chore ${open[index]}`));
++};
++
++/**
++ * Moving Out replaces the Old House: its temple record goes, so do every hero's saved walk in it and the run the engine
++ * holds, and the open moving chores the tower carried (`carried`, from carriedQuestIds) leave the board, since they live in
++ * the tower now. A carried chore that was paid or is waiting for approval by now stays, with every log entry; so do the
++ * moving chores the tower did not take. Nothing is wiped, a failure is said and never undoes the project, and with no
++ * Old House there is only the quiet.
++ */
++export function retireOldHouse(carried: readonly string[], stores: ProjectStores = liveStores()): Promise<void> {
++  return inTurn(async () => {
++    const steps = await Promise.allSettled([removeCarried(carried, stores), stores.temples.remove(OLD_HOUSE_ID)]);
++    sayIfFailed(steps[0], "its chores");
++    sayIfFailed(steps[1], "its temple");
++    await forgetRuns(OLD_HOUSE_ID, stores);
++  });
++}
++
+ /** The reward was handed over: stamps the newest cleared project whose reward was earned and not given yet */
+ export function markRewardGiven(stores: ProjectStores = liveStores()): Promise<void> {
+   return inTurn(async () => {
+     const record = rewardToGive(await stores.projects.getAll());
+     if (record) await stores.projects.save(withRewardGiven(record, new Date()));
+   });
+ }
+ 
+ /** The hero has seen the reward's reveal or the credits of the newest cleared project; once is enough */
+ export function markSeen(heroId: string, what: "reward" | "credits", stores: ProjectStores = liveStores()): Promise<void> {
+diff --git a/src/lib/utils/e2eProjectSeam.ts b/src/lib/utils/e2eProjectSeam.ts
+new file mode 100644
+index 00000000..2faf9fa9
+--- /dev/null
++++ b/src/lib/utils/e2eProjectSeam.ts
+@@ -0,0 +1,59 @@
++/**
++ * Development-only seams for the project tower walk (tests/e2e/specs/project-tower.spec.js). main.ts puts them on
++ * `window.__xp` beside restoreBackup and loginUser; a production build never loads this file. They read the running
++ * project and a temple's record, and claim a floor's chores as a hero, the way the quest book's claim does (a chore that
++ * waits for the Game Master is approved at once), so a spec can fast-forward a tower without fighting every room.
++ * Everything is loaded when it is called, so the page pays nothing for them until a spec asks.
++ */
++
++/** A copy a spec can read: the stores hand out live records */
++const plain = <T>(value: T): unknown => JSON.parse(JSON.stringify(value ?? null));
++
++export const projectTowerSeam = () => ({
++  /** The running project's record, or null */
++  getProject: async (): Promise<unknown> => {
++    const { getProjectDb } = await import("@/lib/databases/ProjectDb");
++    return plain(await getProjectDb().getActive());
++  },
++
++  /** The newest cleared project's record, or null */
++  getTrophy: async (): Promise<unknown> => {
++    const { readTrophies } = await import("@/lib/services/projects/projectService");
++    return plain((await readTrophies())[0]);
++  },
++
++  /** A temple's record from the temple store, or null */
++  getTemple: async (templeId: string): Promise<unknown> => {
++    const { TempleDb, templeStorage } = await import("@/lib/databases/TempleDb");
++    await templeStorage.create();
++    return plain(await new TempleDb(templeStorage).getTempleById(templeId));
++  },
++
++  /**
++   * Claims every chore of the running project's floor that nobody was paid for, as the hero, and approves what waits for
++   * the Game Master. Resolves with how many it claimed.
++   */
++  claimFloor: async (userId: string, floorKey: string): Promise<number> => {
++    const [{ getProjectDb }, { getQuestLogDb }, { default: AchievementDb, achievementStorage }, { approveCompletion, completeQuest }] =
++      await Promise.all([
++        import("@/lib/databases/ProjectDb"),
++        import("@/lib/databases/QuestLogDb"),
++        import("@/lib/databases/AchievementDb"),
++        import("@/lib/services/quests/QuestCompletionService"),
++      ]);
++    const project = await getProjectDb().getActive();
++    const floor = project?.floors.find((each) => each.floorKey === floorKey);
++    if (!floor) return 0;
++    const paid = new Set((await getQuestLogDb().getEntries()).filter((entry) => entry.rewardsApplied).map((entry) => String(entry.questId)));
++    const quests = new AchievementDb(achievementStorage);
++    let claimed = 0;
++    for (const questId of floor.questIds.filter((id) => !paid.has(id))) {
++      const quest = await quests.getTaskById(questId);
++      if (!quest) continue;
++      const done = await completeQuest(quest, userId, "claim");
++      if (done.awaitingApproval) await approveCompletion(done.entry.id);
++      claimed += 1;
++    }
++    return claimed;
++  },
++});
+diff --git a/src/main.ts b/src/main.ts
+index 60a8265b..577d74a8 100644
+--- a/src/main.ts
++++ b/src/main.ts
+@@ -218,31 +218,33 @@ if (process.env.NODE_ENV !== 'production') {
+ }
+ 
+ readyRouterMountApp()
+ 
+ // Refresh the temples shipped in code in this device's TempleDb before any temple opens (a Game Master's edited copy is kept)
+ import('@/lib/engine/core/dungeons/importAllTemples').then(({ ensureBuiltInTemples }) => ensureBuiltInTemples()).catch(() => undefined);
+ 
+ // E2E seam, development builds only: the Cypress suite seeds every store from a backup file and
+ // signs a hero in without driving the whole onboarding flow (tests/e2e/support/commands.js).
+ if (process.env.NODE_ENV !== 'production') {
+-  import('./lib/services/core/BackupService').then(({ backupService }) => {
++  Promise.all([import('./lib/services/core/BackupService'), import('./lib/utils/e2eProjectSeam')]).then(([{ backupService }, { projectTowerSeam }]) => {
+     (window as any).__xp = {
+       restoreBackup: (backup: unknown) => backupService.restoreBackup(backup as any),
+       // Restoring a backup is Game Master only, so a spec signs in as a throwaway Game Master first.
+       // The profile lives in memory only and the restore that follows drops it.
+       signInSeedGameMaster: () => {
+         const store = useUserStore();
+         const gm = { id: 'seed-game-master', name: { nick: 'Seed GM' }, isAdult: true, passcode: '0000' };
+         store.addUser(gm);
+         store.loginUser(gm);
+       },
+       loginUser: (userId: string) => {
+         const store = useUserStore();
+         const user = store.users[userId];
+         if (user) store.loginUser(user);
+         return Boolean(user);
+       },
+       getUser: (userId: string) => JSON.parse(JSON.stringify(useUserStore().users[userId] ?? null)),
++      // Reads and claims for the project tower walk (tests/e2e/specs/project-tower.spec.js)
++      ...projectTowerSeam(),
+     };
+   });
+ }
+diff --git a/tests/e2e/specs/moving-temple.spec.js b/tests/e2e/specs/moving-temple.spec.js
+index 9558834f..48cb5231 100644
+--- a/tests/e2e/specs/moving-temple.spec.js
++++ b/tests/e2e/specs/moving-temple.spec.js
+@@ -1,134 +1,135 @@
+-// The Moving Day temple walk-through: a Game Master builds the Moving House pack for a two-floor house with the temple
+-// option on, a hero finds The Old House on the Hometown plaza, walks in at the front porch and steps north into the front
+-// hall, reading each room's name in the temple header.
+-// Keeps a screenshot of every step at 390x844 in tests/e2e/screenshots/moving-temple.spec.js.
++// Moving Out replaces the Old House (the file keeps its old name: it used to walk the Moving Day temple the Moving House
++// dialog built, which is gone). A family that built the temple has The Old House on the Hometown plaza. The Game Master
++// builds the Moving House pack in its dialog (no temple option any more), takes the moving chores into a tower with the
++// dialog's own button, the project wizard opens on Moving Out with those chores in the list, and building it retires the
++// Old House: its temple record goes and the plaza shows the tower instead.
++// Keeps a screenshot of every step at 390x844 in tests/e2e/screenshots/moving-temple.spec.js (not committed).
+ // Run (dev server first; a server that reloads mid-run breaks the walk, so use one that does not):
+ //   pnpm vue-cli-service test:e2e --headless --browser chrome --url http://localhost:8100 --spec tests/e2e/specs/moving-temple.spec.js
+ 
+ const shot = (name) => {
+   cy.wait(600);
+   cy.screenshot(name, { capture: "viewport", overwrite: true });
+ };
+ 
+-const TEMPLE = "gen-move-house";
++const OLD_HOUSE = "gen-move-house";
++const OLD_HOUSE_SPOT = ".xp-building-model-wrapper[title='Enter The Old House']";
++const TOWER_SPOT = ".xp-building-model-wrapper[title='Enter The Moving Keep']";
+ 
+ // Cypress clears localStorage between tests; the hero has already answered the one-time ambush-alert ask
+ const quietAlerts = (win) => win.localStorage.setItem("xp.battleAlerts", "off");
+ 
+-/** Local "YYYY-MM-DD", the way the dialog's date field reads it. */
+-const localKey = (date) =>
+-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+-const inDays = (days) => {
+-  const day = new Date();
+-  day.setDate(day.getDate() + days);
+-  return localKey(day);
+-};
+-
+ /** A family of three on top of the battle fixture: Dad (Game Master), Max (9, plays as a Kid) and Pip (6, a Little). */
+ const seedFamily = () => {
+   cy.fixture("battle-backup.json").then((backup) => {
+     const max = backup.stores.__profiles[0].value;
+     const person = (id, nick, extra) => {
+       const profile = JSON.parse(JSON.stringify(max));
+       return { key: id, value: Object.assign(profile, { id, name: { full: nick, first: nick, last: "Power", middle: "", nick }, inventory: [] }, extra) };
+     };
+     const family = JSON.parse(JSON.stringify(backup));
+     family.stores.__profiles = [
+       person("gm-1", "Dad", { isAdult: true, birthday: "1984-03-02" }),
+       backup.stores.__profiles[0],
+       person("hero-2", "Pip", { isAdult: false, birthday: "2020-06-15" }),
+     ];
+-    cy.visit("/", {
+-      timeout: 300000,
+-      onBeforeLoad(win) {
+-        win.localStorage.setItem("xp.battleAlerts", "off");
+-      },
+-    });
++    cy.visit("/", { timeout: 300000, onBeforeLoad: quietAlerts });
+     cy.window({ timeout: 60000 }).should((win) => {
+       expect(win.__xp, "development seam window.__xp").to.be.an("object");
++      expect(win.__xpTemples, "development seam window.__xpTemples").to.be.an("object");
+     });
+     cy.window().then((win) => win.__xp.signInSeedGameMaster());
+     cy.window().then((win) => cy.wrap(win.__xp.restoreBackup(Cypress.withGuideSeen(family)), { timeout: 60000 }));
+-    cy.window().then((win) => {
+-      expect(win.__xp.loginUser("gm-1"), "Dad is signed in").to.eq(true);
+-    });
++    // The family built the Moving Day temple before this version: its record is in the temple store (a bare one is
++    // enough for the plaza to show the building and for Moving Out to retire it)
++    cy.window().then((win) =>
++      cy.wrap(win.__xpTemples.save({ id: OLD_HOUSE, name: "The Old House", customName: "The Old House", categoryIds: [] }), { timeout: 30000 })
++    );
++  });
++};
++
++const signIn = (userId) => {
++  cy.visit("/", { timeout: 300000, onBeforeLoad: quietAlerts });
++  cy.window({ timeout: 60000 }).should((win) => {
++    expect(win.__xp, "development seam window.__xp").to.be.an("object");
++  });
++  cy.window().then((win) => {
++    expect(win.__xp.loginUser(userId), `${userId} is signed in`).to.eq(true);
+   });
+ };
+ 
+-describe("Moving Day temple", () => {
++describe("Moving Out replaces the Old House", () => {
+   before(() => {
+     Cypress.on("uncaught:exception", (error) => !/play\(\)|AbortError|NotAllowedError/.test(error.message));
+     seedFamily();
+   });
+ 
+-  it("offers the temple in the Moving House dialog, on by default, and builds it with the pack", () => {
++  it("starts with The Old House on the Hometown plaza", () => {
++    signIn("hero-1");
++    cy.visit("/my-portal/hero-1/home-town", { timeout: 300000, onBeforeLoad: quietAlerts });
++    cy.tapToWakeAudio();
++    cy.get(OLD_HOUSE_SPOT, { timeout: 60000 }).should("be.visible");
++    cy.get(TOWER_SPOT).should("not.exist");
++    cy.wait(1200);
++    shot("01-hometown-old-house");
++  });
++
++  it("builds the pack, takes its chores into a Moving Out tower and retires the Old House", () => {
++    signIn("gm-1");
+     cy.visit("/xp-settings/packs", { timeout: 300000 });
+     cy.tapToWakeAudio();
+     cy.contains("ion-card", "Moving House", { timeout: 60000 }).then(($card) => $card[0].scrollIntoView({ block: "center" }));
+     cy.contains("ion-card", "Moving House").contains("ion-button", "Set up").click();
+     cy.get(".moving-house-modal", { timeout: 20000 }).should("be.visible");
+ 
+-    // The move is today, so every phase has opened and the rooms of the old house are awake
+-    cy.get(".moving-house-modal .moving-date").clear().type(inDays(0)).should("have.value", inDays(0));
+-
+-    // The temple option sits above the build button and is ticked
+-    cy.get(".moving-house-modal .moving-temple-check").scrollIntoView().should("be.visible").and("have.class", "is-on");
+-    cy.get(".moving-house-modal .moving-temple-check").should("have.attr", "aria-checked", "true");
+-    cy.get(".moving-house-modal .moving-preview").should("contain", "house temple with");
+-    shot("01-dialog-temple-option");
+-
+-    // Off: the preview drops the temple. On again: it is back.
+-    cy.get(".moving-house-modal .moving-temple-check").click().should("not.have.class", "is-on");
+-    cy.get(".moving-house-modal .moving-preview").should("not.contain", "temple");
+-    cy.get(".moving-house-modal .moving-temple-check").click().should("have.class", "is-on");
+-    cy.get(".moving-house-modal .moving-preview").should("contain", "house temple with");
+-
+-    // Two floors: the preview says so before the build
+-    cy.get("[data-cy=moving-floors-2]").click().should("have.attr", "aria-checked", "true");
+-    cy.get(".moving-house-modal .moving-preview").should("contain", "two-floor house temple with");
+-
++    // The old house is not built here any more: no temple option and no floors question, only the pack
++    cy.get(".moving-house-modal .moving-temple-check").should("not.exist");
++    cy.get("[data-cy=moving-floors-2]").should("not.exist");
++    cy.get(".moving-house-modal .moving-preview").scrollIntoView().should("contain", "This builds").and("not.contain", "temple");
++    shot("02-dialog-no-temple");
+     cy.get(".moving-house-modal .moving-build").should("be.visible").and("not.have.attr", "disabled");
+     cy.get(".moving-house-modal .moving-build").click();
+     cy.get(".moving-house-modal .moving-summary", { timeout: 30000 })
+       .should("be.visible")
+       .invoke("text")
+       .should("match", /^Added \d+ quests? and \d+ beasts? for 3 heroes\./);
+-    cy.get(".moving-house-modal .moving-summary").should("contain", "The Old House is open in Hometown");
+-    shot("02-summary-with-temple");
+-
+-    cy.window().then((win) => {
+-      win.__beforeReload = true;
+-    });
+-    cy.contains(".moving-house-modal ion-button", "Reload app").click();
+-    cy.window({ timeout: 60000 }).should((win) => {
+-      expect(win.__beforeReload, "a fresh page").to.eq(undefined);
+-      expect(win.__xp, "seam after reload").to.be.an("object");
++    cy.get(".moving-house-modal .moving-summary").should("not.contain", "temple");
++    shot("03-summary-with-tower-button");
++
++    // The tower button opens the project wizard on Moving Out, on the house step
++    cy.get("[data-cy=moving-to-tower]").should("be.visible").click();
++    cy.get("[data-test=step-house]", { timeout: 30000 }).should("be.visible");
++    cy.get("[data-test=room-count-bedroom]").should("have.text", "3");
++    shot("04-wizard-on-moving-out");
++    cy.get("[data-test=next]").click();
++
++    // The moving chores that were open are in the list as the Game Master's own chores, and the roof keeps its finale
++    cy.get("[data-test=chore-row][data-custom=true]", { timeout: 20000 }).should("have.length.at.least", 10);
++    cy.get("[data-test=phase-roof] [data-test=chore-row]").should("have.length", 1);
++    shot("05-wizard-chores-carried");
++    cy.get("[data-test=next]").click();
++    cy.get("[data-test=reward]").type("A night at the new house");
++    cy.get("[data-test=next]").click();
++    cy.get("[data-test=submit]").click();
++    cy.get("[data-test=submit]", { timeout: 30000 }).should("not.exist");
++
++    // The tower stands, and the Old House's record is gone
++    cy.window().then((win) => cy.wrap(win.__xp.getProject(), { timeout: 30000 })).then((record) => {
++      expect(record.typeId).to.eq("moving-out");
++      expect(record.status).to.eq("active");
++      expect(record.chores.filter((chore) => chore.custom).length, "carried chores").to.be.at.least(10);
+     });
++    cy.window().then((win) => cy.wrap(win.__xp.getTemple(OLD_HOUSE), { timeout: 30000 })).should("equal", null);
++    cy.window().then((win) => cy.wrap(win.__xp.getTemple("gen-project-moving-out"), { timeout: 30000 })).should("not.equal", null);
+   });
+ 
+-  it("puts The Old House on the Hometown plaza for a hero and walks in", () => {
+-    cy.window().then((win) => {
+-      expect(win.__xp.loginUser("hero-1"), "Max is signed in").to.eq(true);
+-    });
++  it("puts the Moving Out tower where The Old House stood", () => {
++    signIn("hero-1");
+     cy.visit("/my-portal/hero-1/home-town", { timeout: 300000, onBeforeLoad: quietAlerts });
+     cy.tapToWakeAudio();
+-    cy.get(".xp-building-model-wrapper[title='Enter The Old House']", { timeout: 60000 }).should("be.visible");
++    cy.get(TOWER_SPOT, { timeout: 60000 }).should("be.visible");
++    cy.get(OLD_HOUSE_SPOT).should("not.exist");
+     cy.wait(1200);
+-    shot("03-hometown-old-house");
+-    cy.get(".xp-building-model-wrapper[title='Enter The Old House']").click();
+-
+-    cy.location("pathname", { timeout: 30000 }).should("eq", `/temple/${TEMPLE}/hero-1`);
+-    // The front porch: the temple header names the room, and the hall lies north
+-    cy.get("ion-fab ion-fab-button", { timeout: 60000 }).should("exist");
+-    cy.get("[data-cy=temple-room-name]", { timeout: 60000 }).should("have.text", "Front porch");
+-    cy.wait(1500);
+-    shot("04-front-door");
+-
+-    // One step north, into the front hall
+-    // (ion-fab keeps its place as classes, not attributes; the temple page is the one shown, an earlier page may linger)
+-    cy.get(".temple-grounds-engine:not(.ion-page-hidden) ion-fab.fab-vertical-top.fab-horizontal-center ion-fab-button").click();
+-    cy.get("[data-cy=temple-room-name]", { timeout: 20000 }).should("have.text", "Front hall");
+-    cy.wait(1500);
+-    shot("05-front-hall");
++    shot("06-hometown-moving-keep");
+   });
+ });
+diff --git a/tests/e2e/specs/project-tower.spec.js b/tests/e2e/specs/project-tower.spec.js
+new file mode 100644
+index 00000000..c19d286c
+--- /dev/null
++++ b/tests/e2e/specs/project-tower.spec.js
+@@ -0,0 +1,306 @@
++// Project Towers, a whole project from the Game Master's first tap to the trophy on the plaza. Dad (Game Master) starts
++// Spring Cleaning in the wizard with two rooms and the suggested chores; Max (a hero) stands in the tower's header with
++// the x2 offer, walks to the stairs and finds them shut, does every 1F chore (through the window.__xp seam, which claims
++// them the way the quest book does), is told "Floor cleared!" and climbs to 2F; the rest of the tower is fast-forwarded
++// the same way, and the roof's victory plays the credits and shows the trophy in Hometown.
++// Keeps a screenshot of every step at 390x844 in tests/e2e/screenshots/project-tower.spec.js (not committed).
++// Run (this worktree's own dev server on :8123; the shared :8100 serves another checkout's files, and a server that
++// reloads mid-run breaks the walk):
++//   pnpm vue-cli-service serve --port 8123
++//   pnpm vue-cli-service test:e2e --headless --browser chrome --url http://localhost:8123 --spec tests/e2e/specs/project-tower.spec.js
++
++const GM = "gm-1";
++const HERO = "hero-1";
++const TOWER = "gen-project-spring-cleaning";
++/** The temple page that is shown (an earlier page may linger under it) */
++const PAGE = ".temple-grounds-engine:not(.ion-page-hidden)";
++/** The four move buttons, by where ion-fab puts them (the map's own fab sits bottom-left, the room's in the middle) */
++const ARROW = {
++  north: `${PAGE} ion-fab.fab-vertical-top.fab-horizontal-center ion-fab-button`,
++  south: `${PAGE} ion-fab.fab-vertical-bottom.fab-horizontal-center ion-fab-button`,
++  east: `${PAGE} ion-fab.fab-vertical-center.fab-horizontal-end ion-fab-button`,
++  west: `${PAGE} ion-fab.fab-vertical-center.fab-horizontal-start ion-fab-button`,
++};
++/** What one step in each direction does to [row, col] */
++const STEP = { north: [-1, 0], south: [1, 0], east: [0, 1], west: [0, -1] };
++
++// Cypress clears localStorage between tests; the hero has already answered the one-time ambush-alert ask
++const quietAlerts = (win) => win.localStorage.setItem("xp.battleAlerts", "off");
++
++const routerOf = (win) => win.document.querySelector("#app").__vue_app__.config.globalProperties.$router;
++/** Goes to a page without reloading the app, so the hero's run in the tower stays where it is */
++const go = (path) => cy.window().then((win) => routerOf(win).push(path));
++
++// Animations stay on: the credits roll and the prompts are CSS animations, which a still would otherwise jump to their end
++const shot = (name) => {
++  cy.wait(600);
++  cy.screenshot(name, { capture: "viewport", overwrite: true, disableTimersAndAnimations: false });
++};
++
++/** Opens the app so the seam exists, then signs the person in; a later visit keeps them signed in */
++const signIn = (userId) => {
++  cy.visit("/", { timeout: 300000, onBeforeLoad: quietAlerts });
++  cy.window({ timeout: 60000 }).should((win) => {
++    expect(win.__xp, "development seam window.__xp").to.be.an("object");
++  });
++  cy.window().then((win) => {
++    expect(win.__xp.loginUser(userId), `${userId} is signed in`).to.eq(true);
++  });
++};
++
++/** The running project, as the record holds it */
++const project = () => cy.window().then((win) => cy.wrap(win.__xp.getProject(), { timeout: 30000 }));
++
++/** Every chore of the floor, done by the hero (what a long day of battles would do) */
++const claimFloor = (floorKey) => cy.window().then((win) => cy.wrap(win.__xp.claimFloor(HERO, floorKey), { timeout: 120000 }));
++
++/** A room of the floor is somewhere to stand unless it is a wall or a void; the record's rooms table says which */
++const isOpen = (record, floor, [row, col]) => {
++  const { maze, rooms } = record.dungeonLayout;
++  const token = maze[floor][row] && maze[floor][row][col];
++  const room = token && rooms[token];
++  return Boolean(room) && !["wall", "void"].includes(room.type);
++};
++
++/** The moves of the shortest walk from one room of the floor to another, as directions */
++const pathOf = (record, floor, from, to) => {
++  const seen = new Set([from.join(",")]);
++  const queue = [{ at: from, moves: [] }];
++  while (queue.length) {
++    const { at, moves } = queue.shift();
++    if (at.join(",") === to.join(",")) return moves;
++    Object.entries(STEP).forEach(([direction, [dRow, dCol]]) => {
++      const next = [at[0] + dRow, at[1] + dCol];
++      if (seen.has(next.join(",")) || !isOpen(record, floor, next)) return;
++      seen.add(next.join(","));
++      queue.push({ at: next, moves: [...moves, direction] });
++    });
++  }
++  throw new Error(`no way from ${from} to ${to} on ${floor}`);
++};
++
++/** Where the stairs up of 1F are, read off the tower's record: [row, col] */
++const stairsOf = (record) => {
++  const { maze, rooms } = record.dungeonLayout;
++  const isStairs = (token) => rooms[token] && rooms[token].type === "stairs-up";
++  const row = maze["1F"].findIndex((cells) => cells.some(isStairs));
++  expect(row, "1F has stairs up").to.be.at.least(0);
++  return [row, maze["1F"][row].findIndex(isStairs)];
++};
++
++/** Where the hero stands, as the engine holds the run (the development seam window.__xpTemples.state); retries until it is */
++const expectAt = (level, [row, col]) => {
++  cy.window({ timeout: 30000 }).should((win) => {
++    const run = win.__xpTemples.state(TOWER);
++    expect(run, "a run in the tower").to.be.an("object");
++    expect(`${run.currentLevel} (${run.currentPosition.join(",")})`, "where the hero stands").to.eq(`${level} (${row},${col})`);
++  });
++};
++
++/** A boss or guardian's banner covers the room for a moment: tap it away when it is up */
++const dismissBannerIfUp = () => {
++  cy.get("body").then(($body) => {
++    const banner = $body.find("[data-cy=boss-banner]")[0];
++    if (banner) banner.click();
++  });
++};
++
++/** One step with the arrow control; the hero lands in the next room */
++const walk = (level, from, moves) => {
++  let at = from;
++  moves.forEach((direction) => {
++    cy.get(ARROW[direction], { timeout: 30000 }).click({ force: true });
++    at = [at[0] + STEP[direction][0], at[1] + STEP[direction][1]];
++    expectAt(level, at);
++    cy.wait(700);
++    dismissBannerIfUp();
++  });
++};
++
++/** The room's sheet (the beast, or the room itself): the hero taps the fab in the middle */
++const openSheet = () => {
++  cy.wait(1500);
++  dismissBannerIfUp();
++  cy.get(`${PAGE} .xp-monster-model-wrapper, ${PAGE} #room-action ion-fab-button`, { timeout: 60000 }).first().click({ force: true });
++  cy.get(`${PAGE} [data-cy=choice-reveal]`, { timeout: 20000 }).should("be.visible");
++  cy.wait(800);
++};
++
++/** Reads the reveal prompt a line at a time (a tap finishes a line that is typing, the next turns the page) until `text` shows */
++const readPromptTo = (text) => {
++  for (let tap = 0; tap < 5; tap += 1) {
++    cy.get("[data-cy=reveal-text]", { timeout: 30000 }).then(($line) => {
++      if (!$line.text().includes(text)) $line[0].click();
++    });
++    cy.wait(900);
++  }
++  cy.get("[data-cy=reveal-text]").should("contain", text);
++};
++
++/** Skips to the last line of the reveal prompt, where its choices open */
++const skipToLastLine = () => {
++  cy.get("body").then(($body) => {
++    const skip = $body.find("[data-cy=reveal-skip]")[0];
++    if (skip) skip.click();
++  });
++};
++
++/** Taps the reveal prompt's Onward, when there is one up */
++const onwardIfAsked = () => {
++  cy.wait(2000);
++  cy.get("body").then(($body) => {
++    const onward = $body.find("[data-cy=reveal-choice-onward]")[0];
++    if (onward) onward.click();
++  });
++};
++
++describe("a Project Tower, from the wizard to the trophy", () => {
++  before(() => {
++    Cypress.on("uncaught:exception", (error) => !/play\(\)|AbortError|NotAllowedError/.test(error.message));
++  });
++
++  it("the Game Master starts Spring Cleaning with two rooms and the suggested chores", () => {
++    cy.seedWorld("family/family-backup.json", GM);
++    cy.visit("/xp-settings/packs", { timeout: 300000 });
++    cy.tapToWakeAudio();
++    cy.get("[data-cy=packs-project]", { timeout: 60000 }).scrollToCenter().click();
++
++    // 1. The project
++    cy.get("[data-test=type-spring-cleaning]", { timeout: 30000 }).click();
++    shot("01-project-step");
++    cy.get("[data-test=next]").click();
++
++    // 2. The house: a kitchen and one bedroom, nothing else
++    ["bedroom", "bedroom", "bathroom", "bathroom"].forEach((room) => cy.get(`[data-test=room-less-${room}]`).click());
++    ["living", "dining", "laundry", "storage", "garage", "yard"].forEach((room) => cy.get(`[data-test=room-toggle-${room}]`).click());
++    cy.get("[data-test=room-count-bedroom]").should("have.text", "1");
++    cy.get("[data-test=room-toggle-kitchen]").should("have.class", "is-on");
++    shot("02-house-step");
++    cy.get("[data-test=next]").click();
++
++    // 3. The chores: the suggested list, floor by floor, with the roof's finale
++    cy.get("[data-test=phase-declutter] [data-test=chore-row]").should("have.length.at.least", 1);
++    cy.get("[data-test=phase-roof] [data-test=chore-row]").should("have.length", 1);
++    shot("03-chores-step");
++    cy.get("[data-test=next]").click();
++
++    // 4. The dates and the family reward, then Build
++    cy.get("[data-test=reward]").type("Pizza night");
++    cy.get("[data-test=next]").click();
++    shot("04-build-step");
++    cy.get("[data-test=submit]").click();
++    cy.get("[data-test=submit]", { timeout: 30000 }).should("not.exist");
++
++    project().then((record) => {
++      expect(record.typeId).to.eq("spring-cleaning");
++      expect(record.status).to.eq("active");
++      expect(record.templeId).to.eq(TOWER);
++      expect(record.reward.text).to.eq("Pizza night");
++      const rooms = Object.entries(record.house.rooms).filter(([, count]) => count > 0);
++      expect(rooms, "two rooms").to.have.length(2);
++      expect(record.chores.length, "the suggested chores").to.be.greaterThan(4);
++    });
++  });
++
++  it("the hero sees the x2 offer, finds the stairs shut, clears 1F, is told so and climbs to 2F", () => {
++    signIn(HERO);
++    cy.visit(`/temple/${TOWER}/${HERO}`, { timeout: 300000, onBeforeLoad: quietAlerts });
++    cy.tapToWakeAudio();
++
++    // The header clock names the floor, and clearing it today earns double
++    cy.get("[data-cy=temple-floor-clock-line]", { timeout: 60000 }).should("contain", "Declutter");
++    cy.get("[data-cy=temple-floor-offer]", { timeout: 30000 }).should("be.visible").and("contain", "×2");
++    shot("05-floor-clock-and-offer");
++
++    cy.window().then((win) => cy.wrap(win.__xp.getTemple(TOWER), { timeout: 30000 })).then((record) => {
++      // The hero walks from the front door to the stairs
++      const [, row, col] = record.dungeonLayout.entrance;
++      const door = [row, col];
++      const stairs = stairsOf(record);
++      expectAt("1F", door);
++      walk("1F", door, pathOf(record, "1F", door, stairs));
++      shot("06-at-the-stairs");
++
++      // The stairs wait for the floor: the hero is told what bars the way and is offered no Climb
++      openSheet();
++      cy.get(`${PAGE} [data-cy=choice-subtitle]`).should("contain", "Clear every chore on this floor to climb");
++      cy.get(`${PAGE} [data-cy=choice-reveal]`).should("not.contain", "Climb");
++      shot("07-stairs-shut");
++      cy.get(`${PAGE} [data-cy=choice-reveal]`).type("{esc}");
++      cy.get(`${PAGE} [data-cy=choice-reveal]`, { timeout: 20000 }).should("not.exist");
++
++      // Every chore of 1F is done; the hero is told on coming back to the tower, standing where they were
++      claimFloor("1F").should("be.greaterThan", 0);
++      go(`/my-portal/${HERO}/home-town`);
++      cy.wait(1500);
++      go(`/temple/${TOWER}/${HERO}`);
++      cy.get("[data-cy=reveal-prompt]", { timeout: 60000 }).should("contain", "Floor cleared!");
++      readPromptTo("×2");
++      shot("08-floor-cleared");
++      cy.get("[data-cy=reveal-choice-onward]", { timeout: 20000 }).should("not.be.disabled").click();
++      expectAt("1F", stairs);
++
++      // The stairs are open now: Climb takes the hero to 2F, where the next phase is on the clock
++      openSheet();
++      cy.contains(`${PAGE} [data-cy=choice-reveal] [data-cy^=choice-]`, "Climb", { timeout: 20000 }).click();
++      cy.window({ timeout: 30000 }).should((win) => {
++        expect(win.__xpTemples.state(TOWER).currentLevel, "the hero stands on").to.eq("2F");
++      });
++      onwardIfAsked();
++      cy.get("[data-cy=temple-floor-clock-line]", { timeout: 30000 }).should("contain", "Deep Clean");
++      shot("09-on-2F");
++    });
++
++    project().then((record) => {
++      const first = record.floors.find((floor) => floor.floorKey === "1F");
++      expect(first.clearedAt, "1F is settled").to.be.a("string");
++      expect(first.multiplier, "the early bonus").to.eq(2);
++      const second = record.floors.find((floor) => floor.floorKey === "2F");
++      expect(second.wokenAt, "2F is awake").to.be.a("string");
++    });
++  });
++
++  it("the rest is fast-forwarded; the roof's victory plays the credits and the trophy stands in Hometown", () => {
++    signIn(HERO);
++
++    // Floor after floor, up to the roof (each settled floor wakes the next)
++    project().then((record) => {
++      record.floors
++        .map((floor) => floor.floorKey)
++        .filter((key) => key !== "1F")
++        .forEach((key) => claimFloor(key).should("be.greaterThan", 0));
++    });
++    cy.window().then((win) => cy.wrap(win.__xp.getProject(), { timeout: 30000 })).should("equal", null);
++    cy.window().then((win) => cy.wrap(win.__xp.getTrophy(), { timeout: 30000 })).then((trophy) => {
++      expect(trophy.status).to.eq("cleared");
++      expect(trophy.reward.text).to.eq("Pizza night");
++    });
++
++    // Back on the plaza the hero is told what the family earned, then the credits roll
++    cy.visit(`/my-portal/${HERO}/home-town`, { timeout: 300000, onBeforeLoad: quietAlerts });
++    cy.tapToWakeAudio();
++    cy.get("[data-cy=reveal-prompt]", { timeout: 90000 }).should("contain", "Family reward unlocked!");
++    readPromptTo("Pizza night");
++    shot("10-family-reward");
++    skipToLastLine();
++    cy.get("[data-cy=reveal-choice-onward]", { timeout: 30000 }).should("not.be.disabled").click();
++
++    cy.get("[data-test=credits]", { timeout: 60000 }).should("be.visible");
++    shot("11-credits-heroes");
++    // The makers roll by in their time: the names only, with their roles
++    cy.contains("[data-test=credits-maker]", "Xopher Pollard aka XP", { timeout: 120000 }).should("be.visible");
++    cy.get("[data-test=credits]").invoke("text").should("not.match", /\b(age|aged|born|years? old)\b|\b\d{1,2} years\b/i);
++    shot("12-credits-makers");
++    cy.get("[data-test=credits-skip]").click();
++    cy.get("[data-test=credits]", { timeout: 20000 }).should("not.exist");
++
++    // The cleared tower stays on the plaza as the trophy; a tap opens it
++    cy.get(".xp-building-model-wrapper[title='Enter The Spring Spire']", { timeout: 60000 }).should("be.visible");
++    cy.wait(1200);
++    shot("13-hometown-trophy");
++    cy.get(".xp-building-model-wrapper[title='Enter The Spring Spire']").click();
++    cy.get("[data-test=trophy]", { timeout: 20000 }).should("be.visible").and("contain", "The Spring Spire").and("contain", "Pizza night");
++    cy.get("[data-test=trophy-floor]").should("have.length.at.least", 4);
++    shot("14-trophy-sheet");
++  });
++});
+diff --git a/tests/unit/HomeTown.spec.ts b/tests/unit/HomeTown.spec.ts
+index 4a847886..50b854fd 100644
+--- a/tests/unit/HomeTown.spec.ts
++++ b/tests/unit/HomeTown.spec.ts
+@@ -90,20 +90,76 @@ const projectOf = (status: ProjectRecord["status"], id = "spring-cleaning-2027-0
+   startOn: "2027-04-01",
+   endOn: "2027-04-10",
+   house: { rooms: { kitchen: 1 } },
+   floors: [{ floorKey: "1F", phaseId: "declutter", window: { phaseId: "declutter", opensOn: "2027-04-01", dueOn: "2027-04-05" }, questIds: ["pq-a"], wokenAt: "2027-04-01T09:00:00.000Z" }],
+   chores: [],
+   reward: { text: "Pizza night", seenBy: [] },
+   creditsSeenBy: [],
+   ...(status === "cleared" ? { clearedAt: "2027-04-08T20:00:00.000Z" } : {}),
+ });
+ 
++describe("HomeTown's Old House", () => {
++  const movingOutOf = (status: ProjectRecord["status"]): ProjectRecord => ({ ...projectOf(status, "moving-out-2027-04-01"), typeId: "moving-out" });
++
++  const townWithOldHouse = () => {
++    const wrapper = mountTown();
++    (wrapper.vm as any).hasOldHouse = true;
++    return wrapper;
++  };
++
++  beforeEach(() => {
++    setActivePinia(createPinia());
++    running.mockReset();
++    trophies.mockReset();
++    running.mockResolvedValue(null);
++    trophies.mockResolvedValue([]);
++  });
++
++  it("stands while the family has its temple record and no tower", async () => {
++    const wrapper = townWithOldHouse();
++
++    await (wrapper.vm as any).findTower();
++
++    expect((wrapper.vm as any).isOldHouseShown).toBe(true);
++  });
++
++  it("is not on the plaza without its temple record", async () => {
++    const wrapper = mountTown();
++
++    await (wrapper.vm as any).findTower();
++
++    expect((wrapper.vm as any).isOldHouseShown).toBe(false);
++  });
++
++  it("steps aside for a Moving Out tower, running or kept as the trophy", async () => {
++    running.mockResolvedValue({ project: movingOutOf("active"), cleared: [] });
++    const building = townWithOldHouse();
++    await (building.vm as any).findTower();
++    expect((building.vm as any).isOldHouseShown).toBe(false);
++
++    running.mockResolvedValue(null);
++    trophies.mockResolvedValue([movingOutOf("cleared")]);
++    const trophy = townWithOldHouse();
++    await (trophy.vm as any).findTower();
++    expect((trophy.vm as any).isOldHouseShown).toBe(false);
++  });
++
++  it("stays beside another kind of tower", async () => {
++    running.mockResolvedValue({ project: projectOf("active"), cleared: [] });
++    const wrapper = townWithOldHouse();
++
++    await (wrapper.vm as any).findTower();
++
++    expect((wrapper.vm as any).isOldHouseShown).toBe(true);
++  });
++});
++
+ describe("HomeTown's project tower", () => {
+   beforeEach(() => {
+     setActivePinia(createPinia());
+     mockRoute.params.userId = "hero-1";
+     running.mockReset();
+     trophies.mockReset();
+     running.mockResolvedValue(null);
+     trophies.mockResolvedValue([]);
+   });
+ 
+diff --git a/tests/unit/XpProjectWizardMovingOut.spec.ts b/tests/unit/XpProjectWizardMovingOut.spec.ts
+new file mode 100644
+index 00000000..692261db
+--- /dev/null
++++ b/tests/unit/XpProjectWizardMovingOut.spec.ts
+@@ -0,0 +1,194 @@
++import { flushPromises, mount } from "@vue/test-utils";
++import { addDays } from "date-fns";
++import { createPinia, setActivePinia } from "pinia";
++import XpProjectWizardModal from "@/app/SideMenu/XpSettings/components/XpProjectWizardModal.vue";
++import { getProjectDb } from "@/lib/databases/ProjectDb";
++import { buildMovingPack } from "@/lib/services/core/packs/movingPack";
++import { dateKey } from "@/lib/services/core/packs/packCommon";
++import { carriedQuestIds, prefillMovingOut } from "@/lib/services/projects/movingOutPrefill";
++import { retireOldHouse, startProject } from "@/lib/services/projects/projectService";
++import { useUserStore } from "@/lib/store/stores/user";
++import { answers } from "./movingHouseFixtures";
++
++/**
++ * Moving Out from the Moving House dialog: the wizard opens on the draft it is given (the house step, the family's rooms
++ * and moving chores in place), and building Moving Out retires the Old House with the board chores still in the list.
++ * The same stubs as XpProjectWizardModal.spec.ts: the Ionic frame, the project service and the project database.
++ */
++
++jest.mock("@/hooks/useToast", () => ({ __esModule: true, useToast: () => ({ showToast: jest.fn() }) }));
++jest.mock("@/assets/fx", () => ({ __esModule: true, play$fx: jest.fn(), default: {} }));
++jest.mock("@/lib/engine/audio/speech", () => ({
++  __esModule: true,
++  speak: jest.fn(() => true),
++  stop: jest.fn(),
++  hasReadingVoice: () => false,
++  onReadingVoiceChange: () => () => undefined,
++}));
++jest.mock("@/lib/services/projects/projectService", () => ({ __esModule: true, startProject: jest.fn(), retireOldHouse: jest.fn() }));
++jest.mock("@/lib/databases/ProjectDb", () => ({ __esModule: true, getProjectDb: jest.fn() }));
++jest.mock("@/lib/api", () => ({ __esModule: true, default: { get: jest.fn() } }));
++jest.mock("@/lib/databases/ProfileDb", () => ({ __esModule: true, ProfileDb: class { setProfile() { return Promise.resolve(); } }, default: class {} }));
++jest.mock("@/lib/databases/profileStorage", () => ({ __esModule: true, profileStorage: {}, default: {} }));
++jest.mock("@/lib/services/gp/GPService", () => ({ getGPService: () => ({ syncGP: jest.fn() }) }));
++jest.mock("@/lib/services/notifications/notify", () => ({ notify: jest.fn() }));
++
++const start = startProject as jest.Mock;
++const retire = retireOldHouse as jest.Mock;
++const projectDb = { getActive: jest.fn(), lastOfType: jest.fn() };
++const slot = { template: "<div><slot /></div>" };
++const stubs = {
++  IonModal: { props: ["isOpen"], template: "<div class='modal-stub'><slot /></div>" },
++  IonHeader: slot,
++  IonToolbar: slot,
++  IonFooter: slot,
++  IonContent: slot,
++  XpCloseButton: { template: "<button class='close-stub' data-test='wizard-close'></button>" },
++  XpSpeakButton: { props: ["text"], template: "<button class='speak-stub' :data-text='text'></button>" },
++};
++
++const FAMILY = [
++  { id: "mom", name: "Mom", band: "grownup" as const },
++  { id: "kai", name: "Kai", band: "kid" as const },
++  { id: "lia", name: "Lia", band: "little" as const },
++];
++// The dialog leaves `today` out, so the draft ends on the type's usual day counted from the real today, as the wizard does
++const GIVEN = answers({ heroes: FAMILY, today: undefined, moveDate: dateKey(addDays(new Date(), 40)) });
++const QUESTS = buildMovingPack(GIVEN).quests;
++const prefill = () => prefillMovingOut(GIVEN, QUESTS, FAMILY);
++
++const aged = (years: number): string => `${new Date().getFullYear() - years}-01-01`;
++
++const mountWizard = async (props: Record<string, unknown>) => {
++  localStorage.clear();
++  setActivePinia(createPinia());
++  const store = useUserStore();
++  store.addUser({ id: "mom", isAdult: true, birthday: aged(30), name: { first: "Mom", nick: "Mom" } } as never);
++  store.addUser({ id: "kai", isAdult: false, birthday: aged(12), name: { first: "Kai", nick: "Kai" } } as never);
++  store.addUser({ id: "lia", isAdult: false, birthday: aged(6), name: { first: "Lia", nick: "Lia" } } as never);
++  store.loginUser(store.users.mom);
++  const wrapper = mount(XpProjectWizardModal, { props, global: { stubs } });
++  await flushPromises();
++  return wrapper;
++};
++
++type Wizard = Awaited<ReturnType<typeof mountWizard>>;
++
++const tap = async (wrapper: Wizard, test: string) => {
++  await wrapper.get(`[data-test="${test}"]`).trigger("click");
++  await flushPromises();
++};
++
++/** From the project step, with a type picked, to the end: the house and the chores are taken as they come */
++const buildFromType = async (wrapper: Wizard) => {
++  await tap(wrapper, "next");
++  await buildFromHouse(wrapper);
++};
++
++/** From the house step to the end: through the chores and the dates (a reward is asked there) to the build step, then Build */
++const buildFromHouse = async (wrapper: Wizard) => {
++  await tap(wrapper, "next");
++  await tap(wrapper, "next");
++  await wrapper.get('[data-test="reward"]').setValue("Pizza night");
++  await flushPromises();
++  await tap(wrapper, "next");
++  await tap(wrapper, "submit");
++};
++
++beforeEach(() => {
++  start.mockReset();
++  start.mockResolvedValue({ id: "ok" });
++  retire.mockReset();
++  retire.mockResolvedValue(undefined);
++  projectDb.getActive.mockReset();
++  projectDb.getActive.mockResolvedValue(null);
++  projectDb.lastOfType.mockReset();
++  projectDb.lastOfType.mockResolvedValue(null);
++  (getProjectDb as jest.Mock).mockReturnValue(projectDb);
++});
++
++describe("the wizard opened with a draft", () => {
++  it("opens on the house step of Moving Out, with the family's rooms and moving chores in place", async () => {
++    const draft = prefill();
++    const wrapper = await mountWizard({ open: true, initial: draft });
++
++    expect(wrapper.get(".xp-app-header__meta").text()).toBe("2 / 5");
++    expect(wrapper.find('[data-test="step-house"]').exists()).toBe(true);
++    await tap(wrapper, "next");
++    expect(wrapper.findAll('[data-test="chore-row"]')).toHaveLength(draft.chores.length);
++  });
++
++  it("starts from the draft each time it opens, and from an empty one when it opens without", async () => {
++    const wrapper = await mountWizard({ open: true, initial: prefill() });
++    await wrapper.setProps({ open: false, initial: undefined });
++    await wrapper.setProps({ open: true });
++    await flushPromises();
++
++    expect(wrapper.get(".xp-app-header__meta").text()).toBe("1 / 5");
++    expect(wrapper.get('[data-test="next"]').attributes("disabled")).toBeDefined();
++  });
++});
++
++describe("building Moving Out retires the Old House", () => {
++  it("builds Moving Out from the draft and retires it with the board chores that are in the tower", async () => {
++    const draft = prefill();
++    const wrapper = await mountWizard({ open: true, initial: draft });
++
++    await buildFromHouse(wrapper);
++
++    expect(start).toHaveBeenCalledTimes(1);
++    expect(start.mock.calls[0][0].type.id).toBe("moving-out");
++    expect(retire).toHaveBeenCalledTimes(1);
++    expect(retire.mock.calls[0][0].sort()).toEqual(carriedQuestIds(draft).sort());
++    expect(retire.mock.calls[0][0].length).toBeGreaterThan(10);
++    expect(wrapper.emitted("close")).toHaveLength(1);
++  });
++
++  it("leaves a chore the Game Master dropped from the list on the board", async () => {
++    const draft = prefill();
++    const wrapper = await mountWizard({ open: true, initial: draft });
++    await tap(wrapper, "next");
++    const dropped = draft.chores[0];
++    await wrapper.get('[data-test="chore-drop"]').trigger("click");
++    await flushPromises();
++    await tap(wrapper, "next");
++    await wrapper.get('[data-test="reward"]').setValue("Pizza night");
++    await flushPromises();
++    await tap(wrapper, "next");
++    await tap(wrapper, "submit");
++
++    const kept = retire.mock.calls[0][0] as string[];
++    expect(dropped.id).toContain("custom-move-");
++    expect(kept).not.toContain(dropped.id.split("custom-")[1]);
++    expect(kept).toHaveLength(carriedQuestIds(draft).length - 1);
++  });
++
++  it("retires it when Moving Out is built from its own card too, with nothing to take off the board", async () => {
++    const wrapper = await mountWizard({ open: true });
++    await tap(wrapper, "type-moving-out");
++
++    await buildFromType(wrapper);
++
++    expect(retire).toHaveBeenCalledWith([]);
++  });
++
++  it("leaves the Old House alone when another kind of project is built", async () => {
++    const wrapper = await mountWizard({ open: true });
++    await tap(wrapper, "type-spring-cleaning");
++
++    await buildFromType(wrapper);
++
++    expect(start).toHaveBeenCalledTimes(1);
++    expect(retire).not.toHaveBeenCalled();
++  });
++
++  it("does not retire it when the tower could not be built", async () => {
++    start.mockRejectedValue(new Error("boom"));
++    const wrapper = await mountWizard({ open: true, initial: prefill() });
++
++    await buildFromHouse(wrapper);
++
++    expect(retire).not.toHaveBeenCalled();
++    expect(wrapper.emitted("close")).toBeUndefined();
++  });
++});
+diff --git a/tests/unit/movingOutPrefill.spec.ts b/tests/unit/movingOutPrefill.spec.ts
+new file mode 100644
+index 00000000..f099b4b6
+--- /dev/null
++++ b/tests/unit/movingOutPrefill.spec.ts
+@@ -0,0 +1,356 @@
++/**
++ * Moving Out replaces the Old House. The wizard opens on Moving Out from the family's moving answers and their open
++ * moving chores (movingOutPrefill.ts); building the tower retires the Old House (projectService.retireOldHouse): its
++ * temple record, the heroes' walks in it and the open chores the tower carried go, every paid or waiting chore and the
++ * whole log stay; and the Hometown spot hides once a Moving Out project stands (oldHouse.ts).
++ */
++import { addDays } from "date-fns";
++import AchievementDb, { type Achievement } from "@/lib/databases/AchievementDb";
++import { QuestLogDb, type QuestLogEntry } from "@/lib/databases/QuestLogDb";
++import { TempleDb } from "@/lib/databases/TempleDb";
++import { TempleProgressDb } from "@/lib/databases/TempleProgressDb";
++import { DEFAULT_MOVING_ROOMS, buildMovingPack } from "@/lib/services/core/packs/movingPack";
++import { dateKey, nearestDifficulty, parseLocalDate } from "@/lib/services/core/packs/packCommon";
++import { MOVING_OUT } from "@/lib/services/core/packs/projects/movingOut";
++import { carriedQuestIds, openMoveQuests, prefillMovingOut } from "@/lib/services/projects/movingOutPrefill";
++import { OLD_HOUSE_ID, showsOldHouse } from "@/lib/services/projects/oldHouse";
++import { suggestChores } from "@/lib/services/projects/projectChores";
++import { ROOF_PHASE_ID } from "@/lib/services/projects/projectSchedule";
++import { readMovingOutPrefill, retireOldHouse } from "@/lib/services/projects/projectService";
++import { buildProjectTower } from "@/lib/services/projects/projectTower";
++import { towerInputOf } from "@/lib/services/projects/projectWizard";
++import { SIX, TWELVE, answers } from "./movingHouseFixtures";
++
++jest.mock("@/lib/services/quests/QuestCompletionService", () => ({ applyQuestRewards: jest.fn() }));
++
++const GIVEN = answers();
++const TODAY = GIVEN.today!;
++const HEROES = GIVEN.heroes;
++const PACK = buildMovingPack(GIVEN);
++const OUT_PHASES = MOVING_OUT.phases.map((phase) => phase.id);
++
++const phaseOf = (quest: Achievement): string => quest.categoryId.replace("cat-move-", "");
++const inPhases = (phases: readonly string[]) => PACK.quests.filter((quest) => phases.includes(phaseOf(quest)));
++/** The pack's quests the tower takes in, and the ones it leaves on the board */
++const TOWER_QUESTS = inPhases(OUT_PHASES);
++const BOARD_QUESTS = PACK.quests.filter((quest) => !OUT_PHASES.includes(phaseOf(quest)));
++
++const choreIdOf = (quest: Achievement): string => `${phaseOf(quest)}:custom-${quest.id}`;
++const ids = (quests: readonly Achievement[]): string[] => quests.map((quest) => String(quest.id)).sort();
++
++describe("prefillMovingOut", () => {
++  it("opens on Moving Out with the rooms and the basement the family answered", () => {
++    const rooms = { kitchen: 1, bedroom: 2, storage: 1 };
++    const draft = prefillMovingOut({ ...GIVEN, rooms, basement: true }, [], HEROES);
++
++    expect(draft.typeId).toBe("moving-out");
++    expect(draft.house.rooms).toEqual(rooms);
++    expect(draft.house.basement).toBe(true);
++    expect(draft.endOn).toBe(dateKey(addDays(parseLocalDate(TODAY), MOVING_OUT.defaultDays)));
++  });
++
++  it("counts a basement only while storage is ticked, and never changes the answers it was given", () => {
++    const given = { ...GIVEN, rooms: { kitchen: 1 }, basement: true };
++    const draft = prefillMovingOut(given, [], HEROES);
++    draft.house.rooms.kitchen = 9;
++
++    expect(draft.house.basement).not.toBe(true);
++    expect(given.rooms).toEqual({ kitchen: 1 });
++  });
++
++  it("takes the usual house when there are no answers", () => {
++    const draft = prefillMovingOut(null, [], HEROES);
++
++    expect(draft.typeId).toBe("moving-out");
++    expect(draft.house.rooms).toEqual(DEFAULT_MOVING_ROOMS);
++    expect(draft.endOn).toBe(dateKey(addDays(new Date(), MOVING_OUT.defaultDays)));
++  });
++
++  it("is the type's own suggestions for the house while no moving chore is open", () => {
++    const draft = prefillMovingOut(GIVEN, [], HEROES);
++
++    expect(draft.chores).toEqual(suggestChores(MOVING_OUT, draft.house, HEROES));
++    expect(draft.chores.some((chore) => chore.custom)).toBe(false);
++  });
++
++  it("turns each open moving chore into a custom chore on its phase, keeping its name, size, beast and assignee", () => {
++    const draft = prefillMovingOut(GIVEN, TOWER_QUESTS, HEROES);
++
++    expect(TOWER_QUESTS.length).toBeGreaterThan(10);
++    for (const quest of TOWER_QUESTS) {
++      const chore = draft.chores.find((each) => each.id === choreIdOf(quest));
++      expect(chore).toMatchObject({
++        phaseId: phaseOf(quest),
++        roomId: "house",
++        name: quest.achievementName,
++        difficulty: nearestDifficulty(quest.difficulty),
++        assignee: quest.assignee,
++        beastId: quest.beastId,
++        minutes: quest.estimatedMinutes,
++        custom: true,
++      });
++    }
++  });
++
++  it("leaves out the camp, unpack and moving day chores, which stay on the board", () => {
++    const draft = prefillMovingOut(GIVEN, PACK.quests, HEROES);
++
++    const phases = new Set(BOARD_QUESTS.map(phaseOf));
++    expect(["camp", "unpack"].every((phase) => phases.has(phase))).toBe(true);
++    expect(carriedQuestIds(draft).sort()).toEqual(ids(TOWER_QUESTS));
++  });
++
++  it("lists only the open chores on a floor that has some, and keeps the suggestions on one that has none", () => {
++    const declutter = inPhases(["declutter"]);
++    const draft = prefillMovingOut(GIVEN, declutter, HEROES);
++    const suggested = suggestChores(MOVING_OUT, draft.house, HEROES);
++
++    const onDeclutter = draft.chores.filter((chore) => chore.phaseId === "declutter");
++    expect(onDeclutter.map((chore) => chore.id)).toEqual(declutter.map(choreIdOf));
++    for (const phase of ["quiet", "living", "last", ROOF_PHASE_ID]) {
++      expect(draft.chores.filter((chore) => chore.phaseId === phase)).toEqual(suggested.filter((chore) => chore.phaseId === phase));
++    }
++  });
++
++  it("keeps the floors in order with the one finale last", () => {
++    const draft = prefillMovingOut(GIVEN, [...TOWER_QUESTS].reverse(), HEROES);
++
++    const order = [...OUT_PHASES, ROOF_PHASE_ID];
++    const ranks = draft.chores.map((chore) => order.indexOf(chore.phaseId));
++    expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
++    expect(draft.chores.filter((chore) => chore.phaseId === ROOF_PHASE_ID)).toHaveLength(1);
++    expect(draft.chores[draft.chores.length - 1].name).toBe("Hand Over the Keys");
++  });
++
++  it("ignores a chore that is not the pack's, or sits on a floor the tower does not have", () => {
++    const own = { ...TOWER_QUESTS[0], id: "my-own-chore" };
++    const stray = { ...TOWER_QUESTS[0], id: "move-stray", categoryId: "cat-move-nowhere" };
++    const draft = prefillMovingOut(GIVEN, [own, stray], HEROES);
++
++    expect(carriedQuestIds(draft)).toEqual([]);
++    expect(draft.chores).toEqual(suggestChores(MOVING_OUT, draft.house, HEROES));
++  });
++
++  it.each([
++    ["the whole pack open", PACK.quests],
++    ["only the little one's chores open", PACK.quests.filter((quest) => quest.assignee.every((id) => id === SIX.id))],
++    ["only the kid's chores open", PACK.quests.filter((quest) => quest.assignee.every((id) => id === TWELVE.id))],
++  ])("makes a draft the wizard builds a tower from: %s", (_label, open) => {
++    const draft = prefillMovingOut(GIVEN, open, HEROES);
++
++    const input = towerInputOf(draft, { today: TODAY, now: new Date(2026, 9, 1, 9), heroes: HEROES });
++    expect(() => buildProjectTower(input)).not.toThrow();
++  });
++});
++
++const entry = (questId: string, extra: Partial<QuestLogEntry>): QuestLogEntry =>
++  ({ id: `log-${questId}`, questId, userId: "dad", status: "approved", rewardsApplied: true, ...extra }) as QuestLogEntry;
++
++describe("openMoveQuests", () => {
++  const [paid, waiting, rejected, open] = TOWER_QUESTS;
++  const log = [
++    entry(String(paid.id), {}),
++    entry(String(waiting.id), { status: "pending", rewardsApplied: false }),
++    entry(String(rejected.id), { status: "rejected", rewardsApplied: false }),
++  ];
++
++  it("keeps the pack's chores nobody was paid for and nobody is waiting on", () => {
++    const quests = openMoveQuests([...PACK.quests, { ...paid, id: "my-own-chore" }], log);
++
++    expect(quests.map((quest) => String(quest.id))).not.toContain(String(paid.id));
++    expect(quests.map((quest) => String(quest.id))).not.toContain(String(waiting.id));
++    expect(quests.map((quest) => String(quest.id))).toEqual(expect.arrayContaining([String(rejected.id), String(open.id)]));
++    expect(quests.map((quest) => String(quest.id))).not.toContain("my-own-chore");
++  });
++
++  it("is every move chore when the log is empty", () => {
++    expect(ids(openMoveQuests(PACK.quests, []))).toEqual(ids(PACK.quests));
++  });
++});
++
++describe("carriedQuestIds", () => {
++  it("names the board chores still in the list, and not the ones the Game Master dropped or made", () => {
++    const draft = prefillMovingOut(GIVEN, TOWER_QUESTS, HEROES);
++    const [dropped, ...kept] = TOWER_QUESTS;
++    const edited = {
++      ...draft,
++      chores: [
++        ...draft.chores.filter((chore) => chore.id !== choreIdOf(dropped)),
++        { id: "declutter:custom-1", phaseId: "declutter", roomId: "house", name: "Their own", difficulty: 3, assignee: [], custom: true },
++      ],
++    };
++
++    expect(carriedQuestIds(edited).sort()).toEqual(ids(kept));
++  });
++});
++
++// ---------------------------------------------------------------------------------------------------------------
++// Retiring the Old House
++
++const fakeStorage = () => {
++  const data = new Map<string, unknown>();
++  const storage = {
++    create: async () => storage,
++    get: async (key: string) => (data.has(key) ? data.get(key) : null),
++    set: async (key: string, value: unknown) => {
++      data.set(key, value);
++    },
++    remove: async (key: string) => {
++      data.delete(key);
++    },
++    keys: async () => Array.from(data.keys()),
++    clear: async () => data.clear(),
++  };
++  return storage;
++};
++
++const OTHER_TEMPLE = "wind-temple";
++
++let stores: {
++  projects: never;
++  quests: AchievementDb;
++  log: QuestLogDb;
++  temples: TempleDb;
++  progress: TempleProgressDb;
++  engine: { forgetTempleRun: jest.Mock };
++};
++
++const present = async (quest: Achievement): Promise<boolean> => (await stores.quests.getTasks()).some((each) => each.id === quest.id);
++
++const pay = (quest: Achievement, status: "approved" | "pending") =>
++  stores.log.logCompletion({
++    questId: String(quest.id),
++    questName: quest.achievementName,
++    userId: "dad",
++    status,
++    source: "claim",
++    rewards: { xp: quest.xp, gp: quest.gp, ap: quest.ap },
++    rewardsApplied: status === "approved",
++  });
++
++beforeEach(async () => {
++  stores = {
++    projects: undefined as never,
++    quests: new AchievementDb(fakeStorage() as never),
++    log: new QuestLogDb(fakeStorage() as never),
++    temples: new TempleDb(fakeStorage() as never),
++    progress: new TempleProgressDb(fakeStorage() as never),
++    engine: { forgetTempleRun: jest.fn() },
++  };
++  for (const quest of PACK.quests) await stores.quests.set(String(quest.id), quest);
++  await stores.temples.setTemple({ id: OLD_HOUSE_ID, name: "The Old House" } as never);
++  await stores.temples.setTemple({ id: OTHER_TEMPLE, name: "Wind" } as never);
++  await stores.progress.saveProgress({ userId: "twelve", templeId: OLD_HOUSE_ID } as never);
++  await stores.progress.saveProgress({ userId: "six", templeId: OLD_HOUSE_ID } as never);
++  await stores.progress.saveProgress({ userId: "twelve", templeId: OTHER_TEMPLE } as never);
++});
++
++describe("readMovingOutPrefill", () => {
++  it("reads the board and the log: a chore that was paid is not carried into the tower", async () => {
++    const [paid] = TOWER_QUESTS;
++    await pay(paid, "approved");
++
++    const draft = await readMovingOutPrefill(GIVEN, HEROES, stores as never);
++
++    expect(draft.house.rooms).toEqual(GIVEN.rooms);
++    expect(carriedQuestIds(draft)).not.toContain(String(paid.id));
++    expect(carriedQuestIds(draft)).toHaveLength(TOWER_QUESTS.length - 1);
++  });
++});
++
++describe("retireOldHouse", () => {
++  const carried = ids(TOWER_QUESTS);
++
++  it("removes the Old House temple record and no other temple", async () => {
++    await retireOldHouse(carried, stores as never);
++
++    expect(await stores.temples.getTempleById(OLD_HOUSE_ID)).toBeNull();
++    expect(await stores.temples.getTempleById(OTHER_TEMPLE)).not.toBeNull();
++  });
++
++  it("forgets every hero's saved walk in it and the run the engine holds, and no other temple's", async () => {
++    await retireOldHouse(carried, stores as never);
++
++    expect(await stores.progress.getProgressForTemple(OLD_HOUSE_ID)).toEqual([]);
++    expect(await stores.progress.getProgress("twelve", OTHER_TEMPLE)).not.toBeNull();
++    expect(stores.engine.forgetTempleRun).toHaveBeenCalledWith(OLD_HOUSE_ID);
++  });
++
++  it("takes the open chores the tower carried off the board, and keeps the camp, unpack and moving day ones", async () => {
++    await retireOldHouse(carried, stores as never);
++
++    for (const quest of TOWER_QUESTS) expect(await present(quest)).toBe(false);
++    for (const quest of BOARD_QUESTS) expect(await present(quest)).toBe(true);
++  });
++
++  it("keeps a chore that was paid or is waiting for approval since the tower was planned, and the whole log", async () => {
++    const [paid, waiting, ...rest] = TOWER_QUESTS;
++    await pay(paid, "approved");
++    await pay(waiting, "pending");
++    const before = await stores.log.getEntries();
++
++    await retireOldHouse(carried, stores as never);
++
++    expect(await present(paid)).toBe(true);
++    expect(await present(waiting)).toBe(true);
++    for (const quest of rest) expect(await present(quest)).toBe(false);
++    expect(await stores.log.getEntries()).toEqual(before);
++  });
++
++  it("takes nothing off the board when the tower carried nothing", async () => {
++    await retireOldHouse([], stores as never);
++
++    expect((await stores.quests.getTasks()).length).toBe(PACK.quests.length);
++    expect(await stores.temples.getTempleById(OLD_HOUSE_ID)).toBeNull();
++  });
++
++  it("is quiet when there is no Old House", async () => {
++    await stores.temples.remove(OLD_HOUSE_ID);
++
++    await expect(retireOldHouse([], stores as never)).resolves.toBeUndefined();
++  });
++
++  it("keeps going when one chore cannot be removed: the rest and the temple still go, and it never throws", async () => {
++    const stuck = String(TOWER_QUESTS[0].id);
++    const remove = stores.quests.remove.bind(stores.quests);
++    jest.spyOn(stores.quests, "remove").mockImplementation(async (id: string) => {
++      if (id === stuck) throw new Error("storage is full");
++      return remove(id);
++    });
++
++    await expect(retireOldHouse(carried, stores as never)).resolves.toBeUndefined();
++
++    expect(await present(TOWER_QUESTS[0])).toBe(true);
++    expect(await present(TOWER_QUESTS[1])).toBe(false);
++    expect(await stores.temples.getTempleById(OLD_HOUSE_ID)).toBeNull();
++  });
++});
++
++// ---------------------------------------------------------------------------------------------------------------
++// The Hometown spot
++
++describe("showsOldHouse", () => {
++  const standing = (typeId: string, status: string) => ({ typeId, status }) as never;
++
++  it("shows the Old House while the family has its temple record and no tower", () => {
++    expect(showsOldHouse(true, null)).toBe(true);
++  });
++
++  it("shows nothing without a record", () => {
++    expect(showsOldHouse(false, null)).toBe(false);
++  });
++
++  it("hides once the active or the last cleared project is Moving Out", () => {
++    expect(showsOldHouse(true, standing("moving-out", "active"))).toBe(false);
++    expect(showsOldHouse(true, standing("moving-out", "cleared"))).toBe(false);
++  });
++
++  it("stays for another kind of project", () => {
++    expect(showsOldHouse(true, standing("spring-cleaning", "active"))).toBe(true);
++  });
++
++  it("comes back after an abandoned Moving Out run only while the record is still there", () => {
++    expect(showsOldHouse(true, standing("moving-out", "abandoned"))).toBe(true);
++    expect(showsOldHouse(false, standing("moving-out", "abandoned"))).toBe(false);
++  });
++});
+diff --git a/tests/unit/movingTemple.spec.ts b/tests/unit/movingTemple.spec.ts
+deleted file mode 100644
+index d0b8702f..00000000
+--- a/tests/unit/movingTemple.spec.ts
++++ /dev/null
+@@ -1,496 +0,0 @@
+-/**
+- * The Old House temple record: the Moving House pack's floor plan turned into the temple the game loads (tokens, a
+- * rooms table, the locked wing, the stairs, the entrance). A matrix of homes and families proves the solver and the
+- * audit accept every house, and the record rides in the pack's merge load under an id that is the same every time.
+- */
+-import {
+-  DEFAULT_MOVING_ROOMS,
+-  buildMovingPack,
+-  movingPackBackup,
+-} from "@/lib/services/core/packs/movingPack";
+-import type { MovingAnswers } from "@/lib/services/core/packs/movingPack";
+-import {
+-  MOVING_TEMPLE_ID,
+-  buildMovingTemple,
+-  movingTempleBackup,
+-  movingTempleSummary,
+-} from "@/lib/services/core/packs/movingTemple";
+-import type { MovingTemple } from "@/lib/services/core/packs/movingTemple";
+-import { houseCellsFor, type HouseFloor } from "@/lib/services/core/packs/movingTemple/houseRooms";
+-import { auditTemple } from "@/lib/services/temples/templeAudit";
+-import { questTier } from "@/lib/services/temples/questRooms";
+-import { buildTempleGraph, solveTemple, type GraphRoom, type TempleGraph } from "@/lib/engine/dungeons/generator";
+-import { registerTempleRecord } from "@/lib/engine/core/dungeons/TempleAdapter";
+-import { DungeonManager } from "@/lib/engine/core/dungeons/DungeonManager";
+-import { BackupService } from "@/lib/services/core/BackupService";
+-import type { BackupStorage, BackupStoreDef } from "@/lib/services/core/BackupService";
+-import type { Room } from "@/lib/engine/core/dungeons/types";
+-import { FAMILIES, PARENT, ROOM_SETS, SIX, TWELVE, answers } from "./movingHouseFixtures";
+-
+-jest.mock("@/lib/databases/AbilitiesDb", () => ({ __esModule: true, abilitiesStorage: { sentinel: "abilities" } }));
+-jest.mock("@/lib/databases/AccessoriesDb", () => ({
+-  __esModule: true,
+-  accessoriesStorage: { sentinel: "accessories" },
+-  AccessoryType: { RealLife: "real", Virtual: "virtual" },
+-  Rarity: { Common: 0, Uncommon: 1, Rare: 2, Epic: 3, Legendary: 4 },
+-}));
+-jest.mock("@/lib/databases/AchievementDb", () => ({
+-  __esModule: true,
+-  achievementStorage: { sentinel: "achievements" },
+-  achievementCategoryStorage: { sentinel: "achievementCategories" },
+-}));
+-jest.mock("@/lib/databases/BestiaryDb", () => ({ __esModule: true, beastStorage: { sentinel: "beasts" } }));
+-jest.mock("@/lib/databases/ChatDb", () => ({ __esModule: true, chatStorage: { sentinel: "chat" } }));
+-jest.mock("@/lib/databases/DosDontsDb", () => ({ __esModule: true, dosDontsStorage: { sentinel: "dosDonts" } }));
+-jest.mock("@/lib/databases/PackLibraryDb", () => ({ __esModule: true, packLibraryStorage: { sentinel: "packs" } }));
+-jest.mock("@/lib/databases/profileStorage", () => ({ __esModule: true, profileStorage: { sentinel: "profiles" } }));
+-jest.mock("@/lib/databases/PurchaseLogDb", () => ({ __esModule: true, purchaseLogStorage: { sentinel: "purchaseLog" } }));
+-jest.mock("@/lib/databases/QuestLogDb", () => ({ __esModule: true, questLogStorage: { sentinel: "questLog" } }));
+-jest.mock("@/lib/databases/ShopsDb", () => ({
+-  __esModule: true,
+-  shopStorage: { sentinel: "shops" },
+-  ShopItemType: { Ability: 0, Accessory: 1 },
+-}));
+-jest.mock("@/lib/databases/TempleDb", () => ({ __esModule: true, templeStorage: { sentinel: "temples" } }));
+-jest.mock("@/lib/databases/TempleProgressDb", () => ({ __esModule: true, templeProgressStorage: { sentinel: "templeProgress" } }));
+-jest.mock("@/lib/services/core/StorageService", () => ({ __esModule: true, default: { saveProfiles: jest.fn() } }));
+-jest.mock("@/router/_Guards/gm.guard", () => ({ __esModule: true, canManageFamily: () => true, RESTORE_GM_ONLY_MESSAGE: "GM only" }));
+-jest.mock("@/lib/store/stores/user", () => ({ __esModule: true, useUserStore: () => ({ loadUsers: jest.fn() }) }));
+-
+-const UNPACK = "cat-move-unpack";
+-
+-/** The floors of a house, bottom to top */
+-const FLOOR_ORDER: HouseFloor[] = ["B1", "1F", "2F"];
+-
+-const templeFor = (extra: Partial<MovingAnswers> = {}) => {
+-  const given = answers(extra);
+-  const pack = buildMovingPack(given);
+-  return { given, pack, temple: buildMovingTemple(pack, given)! };
+-};
+-
+-/** The room table entry for a maze cell: the floor, the row and the column of the shared frame */
+-const roomAt = (temple: MovingTemple, floor: string, row: number, col: number): Room => {
+-  const layout = temple.record.dungeonLayout!;
+-  const maze = layout.maze as Record<string, string[][]>;
+-  return layout.rooms[maze[floor][row][col]];
+-};
+-
+-/** The room of the graph with this name in the house */
+-const graphRoomNamed = (graph: TempleGraph, name: string): GraphRoom => {
+-  const found = [...graph.rooms.values()].find((room) => room.room.content?.name === name);
+-  if (!found) throw new Error(`no room named ${name}`);
+-  return found;
+-};
+-
+-/** The names of the rooms a room has a walking door into */
+-const neighboursOf = (graph: TempleGraph, room: GraphRoom): string[] =>
+-  (graph.out.get(room.key) ?? [])
+-    .filter((door) => door.kind === "door")
+-    .map((door) => String(graph.rooms.get(door.to)!.room.content?.name))
+-    .sort();
+-
+-/** The token and the room table entry of the room with this name */
+-const recordNamed = (temple: MovingTemple, name: string): { token: string; room: Room } => {
+-  const entry = Object.entries(temple.record.dungeonLayout!.rooms).find(([, room]) => room.content?.name === name);
+-  if (!entry) throw new Error(`no room named ${name}`);
+-  return { token: entry[0], room: entry[1] };
+-};
+-
+-// ---------------------------------------------------------------------------------------------------------------
+-// The matrix: floors x basement x ticked rooms x families
+-
+-const MATRIX: [string, Partial<MovingAnswers>][] = ([1, 2] as const).flatMap((floors) =>
+-  [false, true].flatMap((basement) =>
+-    ROOM_SETS.flatMap(([roomsLabel, rooms]) =>
+-      FAMILIES.map(([familyLabel, heroes]): [string, Partial<MovingAnswers>] => [
+-        `${floors} floor${floors > 1 ? "s" : ""}${basement ? " and a basement" : ""}, ${roomsLabel}, ${familyLabel}`,
+-        { floors, basement, rooms, heroes },
+-      ]),
+-    ),
+-  ),
+-);
+-
+-describe("every house the setup can make", () => {
+-  const built = new Map<string, ReturnType<typeof templeFor> & { graph: TempleGraph }>();
+-  const houseOf = (label: string, extra: Partial<MovingAnswers>) => {
+-    if (!built.has(label)) {
+-      const house = templeFor(extra);
+-      built.set(label, { ...house, graph: buildTempleGraph(house.temple.record.dungeonLayout!) });
+-    }
+-    return built.get(label)!;
+-  };
+-
+-  it.each(MATRIX)("%s: can be finished, and the audit passes", (label, extra) => {
+-    const { temple } = houseOf(label, extra);
+-    const solved = solveTemple(temple.record.dungeonLayout!);
+-    expect(solved.reasons).toEqual([]);
+-    expect(solved.solvable).toBe(true);
+-    expect(auditTemple(temple.record).passed).toBe(true);
+-  });
+-
+-  it.each(MATRIX)("%s: lists its floors bottom to top, each within 9x9, and enters on the porch", (label, extra) => {
+-    const { temple } = houseOf(label, extra);
+-    const layout = temple.record.dungeonLayout!;
+-    const maze = layout.maze as Record<string, string[][]>;
+-    expect(Object.keys(maze)).toEqual(temple.floors);
+-    expect(FLOOR_ORDER.filter((floor) => temple.floors.includes(floor))).toEqual(temple.floors);
+-    for (const grid of Object.values(maze)) {
+-      expect(grid.length).toBeLessThanOrEqual(9);
+-      for (const line of grid) expect(line.length).toBeLessThanOrEqual(9);
+-    }
+-    const [floorIndex, row, col] = layout.entrance;
+-    expect(temple.floors[floorIndex]).toBe("1F");
+-    expect(roomAt(temple, "1F", row, col)).toEqual({ type: "entrance", visited: true, content: { name: "Front porch" } });
+-  });
+-
+-  it.each(MATRIX)("%s: seals only the key guard and the van, each on one quest", (label, extra) => {
+-    const { temple, graph } = houseOf(label, extra);
+-    const sealed = [...graph.rooms.values()].filter((room) => room.room.content?.lockOnEnter);
+-    expect(sealed.map((room) => room.kind).sort()).toEqual(["boss", "miniboss"]);
+-    const guard = temple.rooms.find((room) => room.guardsKey)!;
+-    expect(sealed.find((room) => room.kind === "miniboss")!.room.content!.questIds).toEqual(guard.questIds);
+-    expect(guard.questIds).toHaveLength(1);
+-    expect(sealed.find((room) => room.kind === "boss")!.room.content!.questIds).toEqual(["move-load-van"]);
+-  });
+-
+-  it.each(MATRIX)("%s: holds every old-house quest of the pack in exactly one room, and no unpack quest", (label, extra) => {
+-    const { pack, graph } = houseOf(label, extra);
+-    const questById = new Map(pack.quests.map((quest) => [String(quest.id), quest]));
+-    const held = [...graph.rooms.values()].flatMap((room) => (room.room.content?.questIds ?? []) as string[]);
+-    for (const id of held) {
+-      expect(questById.has(id)).toBe(true);
+-      expect(questById.get(id)!.categoryId).not.toBe(UNPACK);
+-    }
+-    const oldHouse = pack.quests.filter((quest) => quest.categoryId !== UNPACK).map((quest) => String(quest.id));
+-    expect([...held].sort()).toEqual(oldHouse.sort());
+-  });
+-
+-  it.each(MATRIX)("%s: locks the one door into the quiet wing, from the room it was placed beside", (label, extra) => {
+-    const { given, pack, graph } = houseOf(label, extra);
+-    const wing = houseCellsFor(pack, given)!.find((cell) => cell.lockedFromParent);
+-    const lockedDoors = graph.doors.filter((door) => door.lock === "small");
+-    const keyChests = [...graph.rooms.values()].filter((room) => room.smallKeys > 0);
+-    if (!wing) {
+-      expect(lockedDoors).toEqual([]);
+-      expect(keyChests).toEqual([]);
+-      return;
+-    }
+-    const wingRoom = graphRoomNamed(graph, wing.name);
+-    const doorsIn = graph.doors.filter((door) => door.to === wingRoom.key && door.kind === "door");
+-    expect(doorsIn.map((door) => door.lock)).toEqual(["small"]);
+-    expect(lockedDoors).toEqual(doorsIn);
+-    expect(keyChests.map((room) => room.room.content?.name)).toEqual(["Under the couch cushions"]);
+-  });
+-
+-  it.each(MATRIX)("%s: sends every flight of stairs to its twin on the next floor", (label, extra) => {
+-    const { temple, graph } = houseOf(label, extra);
+-    const flights = [...graph.rooms.values()].filter((room) => room.kind === "stairs-up" || room.kind === "stairs-down");
+-    expect(flights).toHaveLength(2 * (temple.floors.length - 1));
+-    for (const stairs of flights) {
+-      const { targetLevel, targetCoords } = stairs.room.content!;
+-      const step = stairs.kind === "stairs-up" ? 1 : -1;
+-      expect(temple.floors.indexOf(targetLevel as HouseFloor) - temple.floors.indexOf(stairs.ref.floor as HouseFloor)).toBe(step);
+-      expect(targetCoords).toEqual({ x: stairs.ref.col, y: stairs.ref.row });
+-      const twin = graph.rooms.get(`${targetLevel}:${stairs.ref.row},${stairs.ref.col}`)!;
+-      expect(twin.kind).toBe(stairs.kind === "stairs-up" ? "stairs-down" : "stairs-up");
+-      expect(twin.room.content!.targetLevel).toBe(stairs.ref.floor);
+-    }
+-  });
+-
+-  it.each(MATRIX)("%s: gives every room a token of its own, the generator's way", (label, extra) => {
+-    const { temple } = houseOf(label, extra);
+-    const layout = temple.record.dungeonLayout!;
+-    const cells = Object.values(layout.maze as Record<string, string[][]>).flat(2).filter((token) => token !== "_");
+-    expect(new Set(cells).size).toBe(cells.length);
+-    expect(Object.keys(layout.rooms).sort()).toEqual(["_", ...cells].sort());
+-    for (const token of cells) expect(token).toMatch(/^[A-Za-z0-9]\d{3}$/);
+-    expect(layout.rooms._).toEqual({ type: "wall" });
+-  });
+-});
+-
+-// ---------------------------------------------------------------------------------------------------------------
+-// One house up close
+-
+-describe("the default home on two floors", () => {
+-  const { given, pack, temple } = templeFor({ floors: 2 });
+-  const graph = buildTempleGraph(temple.record.dungeonLayout!);
+-  const questById = new Map(pack.quests.map((quest) => [String(quest.id), quest]));
+-
+-  it("is one temple under an id that is the same every time", () => {
+-    expect(MOVING_TEMPLE_ID).toBe("gen-move-house");
+-    expect(temple.record).toMatchObject({
+-      id: MOVING_TEMPLE_ID,
+-      name: "The Old House",
+-      customName: "The Old House",
+-      themeId: "home",
+-      element: "earth",
+-      generated: true,
+-      categoryIds: [],
+-      level: 1,
+-    });
+-    expect(temple.floors).toEqual(["1F", "2F"]);
+-  });
+-
+-  it("names the key guard in the description", () => {
+-    expect(temple.record.customDescription).toBe(
+-      "The old house, room by room. Every room holds the packing quests for it, and the key to the van is in the junk drawer behind the kitchen.",
+-    );
+-  });
+-
+-  it("gives each hero a quest in at least three rooms", () => {
+-    for (const hero of given.heroes) {
+-      const theirs = temple.rooms.filter((room) => room.questIds.some((id) => questById.get(id)!.assignee.includes(hero.id)));
+-      expect(theirs.length).toBeGreaterThanOrEqual(3);
+-    }
+-  });
+-
+-  it("runs the driveway off the porch: the van, then Last look, then the keys", () => {
+-    expect(neighboursOf(graph, graphRoomNamed(graph, "The moving van"))).toEqual(["Front porch", "Last look"]);
+-    expect(neighboursOf(graph, graphRoomNamed(graph, "Last look"))).toEqual(["Keys to the New House", "The moving van"]);
+-    expect(neighboursOf(graph, graphRoomNamed(graph, "Keys to the New House"))).toEqual(["Last look"]);
+-  });
+-
+-  it("keeps the junk drawer behind the kitchen alone", () => {
+-    expect(neighboursOf(graph, graphRoomNamed(graph, "Junk drawer"))).toEqual(["Kitchen"]);
+-  });
+-
+-  it("lists the quest, guard and boss rooms in plan order, each at its biggest quest", () => {
+-    expect(temple.rooms.map((room) => room.id)).toEqual([
+-      "van", "lastLook", "hall", "living", "dining", "pantry", "kitchen", "garage", "laundry", "yard", "bath", "storage",
+-      "bedroom-main", "bedroom-1", "bedroom-2",
+-    ]);
+-    expect(temple.rooms.find((room) => room.id === "kitchen")).toEqual({
+-      id: "kitchen",
+-      label: "Kitchen",
+-      floor: "1F",
+-      questIds: ["move-dishes"],
+-      names: ["Wrap the Dishes and Pans"],
+-      type: "miniboss",
+-      tier: "boss",
+-      difficulty: 13,
+-      guardsKey: true,
+-    });
+-    expect(temple.rooms.find((room) => room.id === "van")).toMatchObject({ type: "boss", label: "The moving van", difficulty: 13, guardsKey: false });
+-    for (const room of temple.rooms) {
+-      const difficulties = room.questIds.map((id) => Number(questById.get(id)!.difficulty));
+-      expect(room.difficulty).toBe(Math.max(...difficulties));
+-      expect(room.tier).toBe(questTier(room.difficulty));
+-      expect(room.names).toEqual(room.questIds.map((id) => questById.get(id)!.achievementName));
+-      if (room.id !== "van" && !room.guardsKey) expect(room.type).toBe("monster");
+-    }
+-    expect(temple.size).toBe(temple.rooms.reduce((sum, room) => sum + room.difficulty, 0));
+-  });
+-
+-  it("lists the rooms floor by floor in the after-summary", () => {
+-    const lines = movingTempleSummary(temple).split("\n");
+-    expect(lines).toEqual([
+-      `The Old House is open in Hometown: a two-floor house with ${temple.rooms.length} rooms of packing, size ${temple.size}. Take the van keys from the junk drawer behind the kitchen, then load the van.`,
+-      "Downstairs: Front hall, Living room, Dining room, Pantry, Kitchen, Garage, Laundry room, Back yard, Bathroom, Storage room",
+-      "Upstairs: Dad's bedroom, Twelve's bedroom, Six's bedroom",
+-      "Driveway: The moving van, Last look",
+-    ]);
+-  });
+-
+-  it("registers with the engine the way a saved temple does, and still passes the audit", () => {
+-    const dungeon = registerTempleRecord(MOVING_TEMPLE_ID, temple.record, { force: true })!;
+-    expect(dungeon).toBeDefined();
+-    expect(DungeonManager.getInstance().getDungeon(MOVING_TEMPLE_ID)).toBeDefined();
+-    expect(auditTemple({ dungeonLayout: { maze: dungeon.maze, rooms: dungeon.rooms as any } }).passed).toBe(true);
+-  });
+-});
+-
+-describe("the cells as rooms", () => {
+-  const { temple } = templeFor({ floors: 2, basement: true, rooms: { ...DEFAULT_MOVING_ROOMS, office: 1 } });
+-
+-  it("writes each kind of cell as the room the temple screen knows", () => {
+-    const expected: [string, string, Room][] = [
+-      ["Front porch", "E", { type: "entrance", visited: true, content: { name: "Front porch" } }],
+-      ["Kitchen", "b", { type: "miniboss", content: { name: "Kitchen", questIds: ["move-dishes"], difficulty: "hard", lockOnEnter: true } }],
+-      ["The moving van", "B", {
+-        type: "boss", content: { name: "The moving van", questIds: ["move-load-van"], difficulty: "boss", lockOnEnter: true }, locked: { master: true },
+-      }],
+-      ["Keys to the New House", "O", { type: "master", content: { name: "Keys to the New House", chest: "dungeon", dungeon: "Pegasus", pegasus: true } }],
+-      ["Junk drawer", "K", { type: "loot", content: { name: "Junk drawer", chest: "dungeon", dungeon: "master-key" } }],
+-      ["Under the couch cushions", "k", { type: "loot", content: { name: "Under the couch cushions", chest: "dungeon", dungeon: "key" } }],
+-      ["Coat closet", "O", { type: "loot", content: { name: "Coat closet", chest: "dungeon", dungeon: "map" } }],
+-      ["China cabinet", "O", { type: "loot", content: { name: "China cabinet", chest: "dungeon", dungeon: "compass" } }],
+-      ["Sleeping bags", "C", { type: "camp", content: { name: "Sleeping bags", healthPoints: 15 } }],
+-      ["Medicine cabinet", "H", { type: "health", content: { name: "Medicine cabinet", healthPoints: 15 } }],
+-      ["Upstairs hall", "V", { type: "save", content: { name: "Upstairs hall" } }],
+-      ["Forgotten box", "O", { type: "loot", content: { name: "Forgotten box", chest: "consumable", items: ["potion"] } }],
+-      ["Home office", "S", { type: "monster", content: { name: "Home office", questIds: ["move-office", "move-paperwork"], difficulty: "normal" } }],
+-    ];
+-    for (const [name, char, room] of expected) {
+-      const found = recordNamed(temple, name);
+-      expect(found.room).toEqual(name === "Under the couch cushions" ? { ...room, locked: { west: true } } : room);
+-      expect(found.token[0]).toBe(char);
+-    }
+-  });
+-
+-  it("locks the door into the wing on the room it was placed beside, which need not be its first parent", () => {
+-    // The basement stairs hang off the front hall, but no side of the hall touched nothing else, so the plan put them by the couch
+-    const graph = buildTempleGraph(temple.record.dungeonLayout!);
+-    const stairs = graphRoomNamed(graph, "Basement stairs");
+-    const doorsIn = graph.doors.filter((door) => door.to === stairs.key && door.kind === "door");
+-    expect(doorsIn).toHaveLength(1);
+-    expect(doorsIn[0]).toMatchObject({ lock: "small", direction: "west" });
+-    expect(graph.rooms.get(doorsIn[0].from)!.room.content!.name).toBe("Under the couch cushions");
+-    const locked = Object.values(temple.record.dungeonLayout!.rooms).filter((room) => room.locked);
+-    expect(locked.map((room) => [room.content!.name, room.locked])).toEqual([
+-      ["Under the couch cushions", { west: true }],
+-      ["The moving van", { master: true }],
+-    ]);
+-  });
+-
+-  it("writes the stairs with the floor and the cell of their twin", () => {
+-    const up = recordNamed(temple, "Stairs up");
+-    const landing = recordNamed(temple, "Landing");
+-    expect(up.token[0]).toBe("U");
+-    expect(landing.token[0]).toBe("D");
+-    expect(up.room).toMatchObject({ type: "stairs-up", content: { targetLevel: "2F" } });
+-    expect(landing.room).toMatchObject({ type: "stairs-down", content: { targetLevel: "1F" } });
+-    expect(up.room.content!.targetCoords).toEqual(landing.room.content!.targetCoords);
+-    const down = recordNamed(temple, "Basement stairs");
+-    const basement = recordNamed(temple, "Basement");
+-    expect(down.room).toMatchObject({ type: "stairs-down", content: { targetLevel: "B1" } });
+-    expect(basement.room).toMatchObject({ type: "stairs-up", content: { targetLevel: "1F" } });
+-    expect(temple.record.dungeonLayout!.entrance[0]).toBe(1);
+-  });
+-
+-  it("writes a room of small chores as an easy fight", () => {
+-    const { temple: six } = templeFor({ heroes: [SIX] });
+-    const bathroom = recordNamed(six, "Bathroom");
+-    expect(bathroom.room).toEqual({ type: "monster", content: { name: "Bathroom", questIds: ["move-daily-teeth"], difficulty: "easy" } });
+-    expect(bathroom.token[0]).toBe("s");
+-  });
+-
+-  it("names the garage, then the packing pile, as the key guard when there is no kitchen", () => {
+-    const garage = templeFor({ rooms: { garage: 1 } }).temple;
+-    expect(garage.rooms.find((room) => room.guardsKey)).toMatchObject({ id: "garage", questIds: ["move-garage"] });
+-    expect(garage.record.customDescription).toMatch(/in the junk drawer behind the garage\.$/);
+-    const bare = templeFor({ rooms: {} }).temple;
+-    expect(bare.rooms.find((room) => room.guardsKey)).toMatchObject({ id: "packingPile", questIds: ["move-open-first"] });
+-    expect(movingTempleSummary(bare)).toContain("Take the van keys from the junk drawer behind the packing pile, then load the van.");
+-  });
+-});
+-
+-describe("the summary of other houses", () => {
+-  it("lists a one-floor house as Rooms, with the basement on a line of its own", () => {
+-    const { temple } = templeFor({ basement: true });
+-    const lines = movingTempleSummary(temple).split("\n");
+-    expect(lines[0]).toMatch(/^The Old House is open in Hometown: a one-floor house with \d+ rooms of packing, size \d+\. /);
+-    expect(lines.slice(1)).toEqual([
+-      "Basement: Storage",
+-      "Rooms: Front hall, Living room, Dining room, Pantry, Kitchen, Garage, Laundry room, Back yard, Bathroom, Dad's bedroom, Twelve's bedroom, Six's bedroom",
+-      "Driveway: The moving van, Last look",
+-    ]);
+-  });
+-});
+-
+-describe("loading the temple", () => {
+-  it("is the same every time for the same answers, whatever the move date", () => {
+-    const given = answers({ floors: 2, basement: true });
+-    const later = { ...given, moveDate: "2027-02-01" };
+-    expect(buildMovingTemple(buildMovingPack(later), later)).toEqual(buildMovingTemple(buildMovingPack(given), given));
+-    expect(templeFor().temple).toEqual(templeFor().temple);
+-  });
+-
+-  it("seeds the plan with the answers that shape the house, never the date", () => {
+-    const { temple } = templeFor({ heroes: [PARENT, { id: "baby", name: "Baby", band: "out" }, TWELVE, SIX] });
+-    expect(temple.record.seed).toBe(
+-      'moving-day:{"rooms":{"bathroom":2,"bedroom":3,"dining":1,"garage":1,"kitchen":1,"laundry":1,"living":1,"storage":1,"yard":1},' +
+-        '"floors":1,"basement":false,"heroes":[["dad","grownup"],["twelve","kid"],["six","little"]]}',
+-    );
+-  });
+-
+-  it("builds nothing when no hero plays", () => {
+-    const given = answers({ heroes: [] });
+-    expect(buildMovingTemple(buildMovingPack(given), given)).toBeNull();
+-    const out = answers({ heroes: [{ ...PARENT, band: "out" }] });
+-    expect(buildMovingTemple(buildMovingPack(out), out)).toBeNull();
+-  });
+-
+-  it("rides in the pack's backup file under __temples, beside the pack's own stores", () => {
+-    const given = answers();
+-    const pack = buildMovingPack(given);
+-    const temple = buildMovingTemple(pack, given)!;
+-    const now = new Date("2026-10-01T00:00:00Z");
+-    const file = movingTempleBackup(pack, temple, now);
+-    expect(Object.keys(file.stores).sort()).toEqual(["__achievementCategories", "__achievements", "__beasts", "__temples"]);
+-    expect(file.stores.__temples).toEqual([{ key: MOVING_TEMPLE_ID, value: temple.record }]);
+-    expect(file.stores.__achievements).toEqual(movingPackBackup(pack, now).stores.__achievements);
+-    expect(movingTempleBackup(pack, null, now)).toEqual(movingPackBackup(pack, now));
+-  });
+-
+-  class FakeStorage {
+-    readonly data = new Map<string, unknown>();
+-    constructor(seed: Record<string, unknown> = {}) {
+-      Object.entries(seed).forEach(([key, value]) => this.data.set(key, value));
+-    }
+-    async create() {
+-      return this;
+-    }
+-    async forEach(callback: (value: unknown, key: string, index: number) => unknown) {
+-      let index = 0;
+-      for (const [key, value] of Array.from(this.data.entries())) {
+-        if (callback(JSON.parse(JSON.stringify(value)), key, index++) !== undefined) return;
+-      }
+-    }
+-    async set(key: string, value: unknown) {
+-      this.data.set(key, JSON.parse(JSON.stringify(value)));
+-    }
+-    async clear() {
+-      this.data.clear();
+-    }
+-    asStorage() {
+-      return this as unknown as BackupStorage;
+-    }
+-  }
+-
+-  const gmTemple = { id: "gen-our-attic", name: "Our Attic", dungeonLayout: { entrance: [0, 0], maze: [["E"]], rooms: { E: { type: "entrance" } } } };
+-  const shippedTemple = { id: "wind-temple", name: "Wind Temple" };
+-  const progress = { id: "hero-1|gen-move-house", clearedRooms: ["1F:2,3"] };
+-  const familyQuest = { id: "quest-the-kids-made", achievementName: "Feed the dragon" };
+-
+-  const makeWorld = () => {
+-    const fakes = {
+-      __achievementCategories: new FakeStorage(),
+-      __beasts: new FakeStorage(),
+-      __achievements: new FakeStorage({ [familyQuest.id]: familyQuest }),
+-      __temples: new FakeStorage({ [gmTemple.id]: gmTemple, [shippedTemple.id]: shippedTemple }),
+-      __templeProgress: new FakeStorage({ [progress.id]: progress }),
+-    };
+-    const defs: BackupStoreDef[] = Object.entries(fakes).map(([name, fake]) => ({ name, label: name, storage: fake.asStorage() }));
+-    return { fakes, service: new BackupService(defs, jest.fn(async () => undefined), () => true) };
+-  };
+-
+-  it("merges: the Game Master's temples, hero progress and every family record stay, and a reload replaces only the old house", async () => {
+-    const { fakes, service } = makeWorld();
+-    const given = answers();
+-    const pack = buildMovingPack(given);
+-    const temple = buildMovingTemple(pack, given)!;
+-
+-    await service.restoreBackup(movingTempleBackup(pack, temple), { mode: "merge" });
+-    expect(fakes.__temples.data.get(MOVING_TEMPLE_ID)).toEqual(temple.record);
+-    expect(fakes.__temples.data.get(gmTemple.id)).toEqual(gmTemple);
+-    expect(fakes.__temples.data.get(shippedTemple.id)).toEqual(shippedTemple);
+-    expect(fakes.__temples.data.size).toBe(3);
+-    expect(fakes.__templeProgress.data.get(progress.id)).toEqual(progress);
+-    expect(fakes.__achievements.data.get(familyQuest.id)).toEqual(familyQuest);
+-
+-    // the Game Master edits the old house, then loads the same answers again: only that record goes back
+-    fakes.__temples.data.set(MOVING_TEMPLE_ID, { ...temple.record, customName: "Edited" });
+-    await service.restoreBackup(movingTempleBackup(pack, buildMovingTemple(pack, given), new Date()), { mode: "merge" });
+-    expect((fakes.__temples.data.get(MOVING_TEMPLE_ID) as { customName: string }).customName).toBe("The Old House");
+-    expect(fakes.__temples.data.size).toBe(3);
+-    expect(fakes.__temples.data.get(gmTemple.id)).toEqual(gmTemple);
+-    expect(fakes.__templeProgress.data.get(progress.id)).toEqual(progress);
+-  });
+-
+-  it("does not touch the temples when the family leaves the option off", async () => {
+-    const { fakes, service } = makeWorld();
+-    const pack = buildMovingPack(answers());
+-    await service.restoreBackup(movingPackBackup(pack), { mode: "merge" });
+-    expect([...fakes.__temples.data.keys()].sort()).toEqual([gmTemple.id, shippedTemple.id].sort());
+-  });
+-});
+diff --git a/tests/unit/movingTempleReset.spec.ts b/tests/unit/movingTempleReset.spec.ts
+deleted file mode 100644
+index abeb3239..00000000
+--- a/tests/unit/movingTempleReset.spec.ts
++++ /dev/null
+@@ -1,65 +0,0 @@
+-/**
+- * Rebuilding the Old House moves its rooms, so every hero's saved walk through it is forgotten first: one clear per
+- * hero for the temple's id, and a hero whose clear fails never stops the others. Once the new house is loaded, the run
+- * a hero left in memory is dropped too (TempleQuestRooms.spec proves the engine side: the next visit starts afresh).
+- */
+-import { MOVING_TEMPLE_ID } from "@/lib/services/core/packs/movingTemple";
+-import { forgetOldHouseRun, forgetOldHouseWalks } from "@/lib/services/core/packs/movingTempleReset";
+-import debug from "@/lib/utils/debug";
+-
+-const mockForgetTempleRun = jest.fn();
+-jest.mock("@/lib/engine/core/dungeons/TempleSystem", () => ({
+-  __esModule: true,
+-  TempleSystem: { getInstance: () => ({ forgetTempleRun: mockForgetTempleRun }) },
+-}));
+-jest.mock("@/lib/databases/TempleProgressDb", () => ({ __esModule: true, getTempleProgressDb: jest.fn() }));
+-jest.mock("@/lib/utils/debug", () => ({ __esModule: true, default: { log: jest.fn(), error: jest.fn(), warn: jest.fn(), info: jest.fn() } }));
+-
+-describe("forgetOldHouseWalks", () => {
+-  beforeEach(() => jest.clearAllMocks());
+-
+-  it("clears each hero's walk through the Old House once", async () => {
+-    const db = { clearProgress: jest.fn().mockResolvedValue(undefined) };
+-    await forgetOldHouseWalks(["dad", "twelve", "out-kid"], db);
+-
+-    expect(db.clearProgress).toHaveBeenCalledTimes(3);
+-    for (const hero of ["dad", "twelve", "out-kid"]) {
+-      expect(db.clearProgress).toHaveBeenCalledWith(hero, MOVING_TEMPLE_ID);
+-    }
+-    expect(MOVING_TEMPLE_ID).toBe("gen-move-house");
+-  });
+-
+-  it("keeps clearing the others when one hero's clear fails, and says so without throwing", async () => {
+-    const db = {
+-      clearProgress: jest.fn().mockImplementation(async (hero: string) => {
+-        if (hero === "twelve") throw new Error("storage is full");
+-      }),
+-    };
+-
+-    await expect(forgetOldHouseWalks(["dad", "twelve", "out-kid"], db)).resolves.toBeUndefined();
+-    expect(db.clearProgress).toHaveBeenCalledTimes(3);
+-    expect(debug.warn).toHaveBeenCalledTimes(1);
+-  });
+-
+-  it("does nothing for a family with no heroes", async () => {
+-    const db = { clearProgress: jest.fn() };
+-    await expect(forgetOldHouseWalks([], db)).resolves.toBeUndefined();
+-    expect(db.clearProgress).not.toHaveBeenCalled();
+-  });
+-});
+-
+-describe("forgetOldHouseRun", () => {
+-  beforeEach(() => jest.clearAllMocks());
+-
+-  it("drops the Old House run held in memory, and no other temple's", () => {
+-    const temples = { forgetTempleRun: jest.fn() };
+-    forgetOldHouseRun(temples);
+-    expect(temples.forgetTempleRun).toHaveBeenCalledTimes(1);
+-    expect(temples.forgetTempleRun).toHaveBeenCalledWith(MOVING_TEMPLE_ID);
+-  });
+-
+-  it("asks the app's temple system when it is given none", () => {
+-    forgetOldHouseRun();
+-    expect(mockForgetTempleRun).toHaveBeenCalledWith(MOVING_TEMPLE_ID);
+-  });
+-});

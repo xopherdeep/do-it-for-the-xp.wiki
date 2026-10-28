@@ -1,0 +1,3900 @@
+# Review package: 10038fbe..60cce69c
+
+## Commits
+60cce69c feat(projects): the tower in play: floor clock, bonus offer, Hometown tower (project towers T10)
+
+## Files changed
+ src/app/Console/MyPortal/HomeTown/HomeTown.ts      |  31 ++-
+ src/app/Console/MyPortal/HomeTown/HomeTown.vue     |   7 +
+ .../HomeTown/components/ProjectTowerSheet.vue      | 237 ++++++++++++++++
+ .../HomeTown/components/_ProjectTowerSheet.scss    | 208 ++++++++++++++
+ .../MyPortal/HomeTown/components/towerSpot.ts      |  35 +++
+ src/app/Console/TempleGrounds/TempleGrounds.ts     |  11 +-
+ src/app/Console/TempleGrounds/TempleGrounds.vue    |   5 +
+ .../TempleGrounds/components/TempleFloorClock.vue  |  51 ++++
+ .../TempleGrounds/templeGrounds/useProjectTower.ts | 134 +++++++++
+ .../TempleGrounds/templeGrounds/useRoomOutcomes.ts |  11 +-
+ .../organisms/BuildingModel/XpBuildingModel.vue    |   8 +-
+ .../BuildingModel/__tests__/buildingVoxel.spec.ts  |  56 +++-
+ .../BuildingModel/voxel/buildingShapes.ts          |  72 +++++
+ src/lib/services/copy/catalog/index.ts             |   5 +-
+ src/lib/services/copy/catalog/projectTower.ts      | 115 ++++++++
+ src/lib/services/projects/floorClock.ts            | 100 +++++++
+ src/lib/services/projects/projectIds.ts            |  12 +
+ src/lib/services/projects/projectProgress.ts       |  20 ++
+ src/lib/services/projects/projectRecord.ts         |   2 +
+ src/lib/services/projects/projectService.ts        | 120 +++++++-
+ src/lib/services/projects/towerPrompts.ts          |  39 +++
+ src/lib/services/projects/towerView.ts             |  78 ++++++
+ tests/unit/ProjectTowerSheet.spec.ts               | 307 +++++++++++++++++++++
+ tests/unit/TempleGroundsModules.spec.ts            | 216 ++++++++++++++-
+ tests/unit/TowerFloorLock.spec.ts                  | 134 +++++++++
+ tests/unit/TowerKeyGuard.spec.ts                   | 106 +++++++
+ tests/unit/floorClock.spec.ts                      | 160 +++++++++++
+ tests/unit/projectIds.spec.ts                      |  32 +++
+ tests/unit/projectProgress.spec.ts                 |  37 +++
+ tests/unit/projectService.spec.ts                  | 198 ++++++++++++-
+ tests/unit/towerPrompts.spec.ts                    |  70 +++++
+ tests/unit/towerSpot.spec.ts                       |  69 +++++
+ tests/unit/towerView.spec.ts                       | 180 ++++++++++++
+ 33 files changed, 2841 insertions(+), 25 deletions(-)
+
+## Diff
+diff --git a/src/app/Console/MyPortal/HomeTown/HomeTown.ts b/src/app/Console/MyPortal/HomeTown/HomeTown.ts
+index 8590dc1c..54925008 100644
+--- a/src/app/Console/MyPortal/HomeTown/HomeTown.ts
++++ b/src/app/Console/MyPortal/HomeTown/HomeTown.ts
+@@ -1,24 +1,29 @@
+ import { defineComponent as dC } from "vue";
+ import { arrowBack } from "ionicons/icons";
+ import { computed, ref } from "vue";
+ import { TempleDb, templeStorage } from "@/lib/databases/TempleDb";
+ import { MOVING_TEMPLE_ID } from "@/lib/services/core/packs/movingTemple";
++import type { ProjectRecord } from "@/lib/services/projects/projectRecord";
++import { readTower } from "@/lib/services/projects/projectService";
++import { useVoice } from "@/hooks/useVoice";
+ import debug from "@/lib/utils/debug";
+ import { useRoute, useRouter } from "vue-router";
+ import { useUserStore } from "@/lib/store/stores/user";
+ import { useUserActions } from "@/hooks/useUserActions";
+ import { IonPage, IonContent, IonCard, IonCardHeader, IonCardTitle, IonModal, onIonViewDidEnter } from "@ionic/vue";
++import ProjectTowerSheet from "./components/ProjectTowerSheet.vue";
++import { towerSpotOf } from "./components/towerSpot";
+ 
+ export default dC({
+   name: "home-town",
+-  components: { IonPage, IonContent, IonCard, IonCardHeader, IonCardTitle, IonModal },
++  components: { IonPage, IonContent, IonCard, IonCardHeader, IonCardTitle, IonModal, ProjectTowerSheet },
+ 
+   setup() {
+     const userStore = useUserStore();
+     const router = useRouter();
+     const route = useRoute();
+     const { setActions } = useUserActions();
+ 
+     const userId = computed(() => String(route.params.userId));
+     const user = computed(() => userStore.getUserById(userId.value));
+ 
+@@ -95,26 +100,50 @@ export default dC({
+         // No temple store (private mode): the town just has no old house
+         debug.warn("[HomeTown] could not look for the old house", error);
+         hasOldHouse.value = false;
+       }
+     };
+ 
+     const enterOldHouse = () => {
+       router.push({ name: "temple", params: { userId: userId.value, temple: MOVING_TEMPLE_ID } });
+     };
+ 
++    // The family's project tower stands on the plaza while a project is running; a tap opens its sheet
++    const { voice } = useVoice();
++    const tower = ref<ProjectRecord | null>(null);
++    const isTowerOpen = ref(false);
++    const towerSpot = computed(() => (tower.value ? towerSpotOf(tower.value, voice.value) : null));
++    const findTower = async (): Promise<void> => {
++      try {
++        tower.value = (await readTower())?.project ?? null;
++      } catch (error) {
++        debug.warn("[HomeTown] could not look for the project tower", error);
++        tower.value = null;
++      }
++    };
++    const enterTower = () => {
++      isTowerOpen.value = false;
++      const templeId = tower.value?.templeId;
++      if (templeId) router.push({ name: "temple", params: { userId: userId.value, temple: templeId } });
++    };
++
+     onIonViewDidEnter(() => {
+       setActions("home-town", userActions);
+       void findOldHouse();
++      void findTower();
+     })
+ 
+     return {
+       user,
+       userId,
+       arrowBack,
+       userActions,
+       hasOldHouse,
+       enterOldHouse,
++      towerSpot,
++      isTowerOpen,
++      findTower,
++      enterTower,
+     };
+   },
+ });
+ 
+diff --git a/src/app/Console/MyPortal/HomeTown/HomeTown.vue b/src/app/Console/MyPortal/HomeTown/HomeTown.vue
+index 2323bf9d..1412c770 100644
+--- a/src/app/Console/MyPortal/HomeTown/HomeTown.vue
++++ b/src/app/Console/MyPortal/HomeTown/HomeTown.vue
+@@ -35,20 +35,24 @@
+         </xp-draggable-spot>
+ 
+         <xp-draggable-spot screen="home-town" spot-id="hero-home" :default-x="24" :default-y="74">
+           <xp-building-model building-id="hero-home" label="Hero's Home" :size="115" />
+         </xp-draggable-spot>
+ 
+         <xp-draggable-spot v-if="hasOldHouse" screen="home-town" spot-id="old-house" :default-x="50" :default-y="72">
+           <xp-building-model building-id="old-house" label="The Old House" sublabel="Fight the packing" :size="100" @click="enterOldHouse" />
+         </xp-draggable-spot>
+ 
++        <xp-draggable-spot v-if="towerSpot" screen="home-town" spot-id="project-tower" :default-x="50" :default-y="46">
++          <xp-building-model :building-id="towerSpot.sceneId" :label="towerSpot.label" :sublabel="towerSpot.cue" :size="105" @click="isTowerOpen = true" />
++        </xp-draggable-spot>
++
+         <xp-draggable-spot screen="home-town" spot-id="hotel" :default-x="76" :default-y="74">
+           <xp-building-model building-id="hotel" label="Hotel" :size="115" />
+         </xp-draggable-spot>
+       </div>
+ 
+       <ion-modal trigger="adventure-time"
+         :breakpoints="[.9]"
+         :initialBreakpoint=".9"
+     >
+       <ion-card>
+@@ -106,15 +110,18 @@
+       <ion-card>
+         <ion-card-header>
+           <ion-card-title>
+             <i class="fad fa-treasure-chest fa-2x ion-float-right"></i>
+           Storage
+           </ion-card-title>
+         </ion-card-header>
+       </ion-card>
+     </ion-modal>
+     </ion-content>
++
++    <!-- The project tower: where the family is on it, and the Game Master's two controls -->
++    <project-tower-sheet :open="isTowerOpen" @close="isTowerOpen = false" @enter="enterTower" @changed="findTower" @abandoned="findTower" />
+   </ion-page>
+ </template>
+ 
+ <script lang="ts" src="./HomeTown.ts" />
+ <style lang="scss" src="./_HomeTown.scss" scoped />
+diff --git a/src/app/Console/MyPortal/HomeTown/components/ProjectTowerSheet.vue b/src/app/Console/MyPortal/HomeTown/components/ProjectTowerSheet.vue
+new file mode 100644
+index 00000000..adf9a6de
+--- /dev/null
++++ b/src/app/Console/MyPortal/HomeTown/components/ProjectTowerSheet.vue
+@@ -0,0 +1,237 @@
++<template>
++  <ion-modal :is-open="open" class="tower-sheet" :class="rootClass" :style="rootStyle" @didDismiss="emit('close')">
++    <ion-header>
++      <ion-toolbar>
++        <xp-app-header :title="title" icon="dungeon" data-test="sheet-title">
++          <template #end><xp-close-button size="lg" color="light" aria-label="Close" data-test="sheet-close" @click="emit('close')" /></template>
++        </xp-app-header>
++      </ion-toolbar>
++    </ion-header>
++
++    <ion-content :scroll-y="true">
++      <p v-if="view === 'loading'" class="pt-loading" aria-busy="true"><i class="fad fa-spinner fa-spin" aria-hidden="true"></i></p>
++
++      <!-- The tower is standing: where the family is on it, and every floor -->
++      <section v-else-if="clock" class="pt-section" data-test="tower">
++        <article class="pt-current" data-test="current-floor">
++          <span class="pt-current__label">{{ t("projectTower.sheet.current") }}</span>
++          <h2 class="pt-current__name">{{ clock.floorKey }} &middot; {{ clock.name }}</h2>
++          <p class="pt-clock" :data-state="clock.state" data-test="floor-clock">{{ clock.line }}</p>
++          <p v-if="clock.offer" class="pt-offer" data-test="bonus-offer"><i class="fad fa-sparkles" aria-hidden="true"></i> {{ clock.offer }}</p>
++          <p class="pt-ends">{{ t("projectTower.sheet.endsOn", { date: endsText }) }}</p>
++        </article>
++
++        <h3 class="pt-sub">{{ t("projectTower.sheet.floors") }}</h3>
++        <ol class="pt-floors">
++          <li v-for="row in rows" :key="row.floorKey" class="pt-floor" :data-state="row.state" data-test="floor-row">
++            <i :class="['fad', STATE_ICONS[row.state]]" aria-hidden="true"></i>
++            <span class="pt-floor__key">{{ row.floorKey }}</span>
++            <span class="pt-floor__name">{{ row.name }}</span>
++            <span class="pt-floor__state">{{ t(`projectTower.state.${row.state}`) }}</span>
++          </li>
++        </ol>
++      </section>
++
++      <!-- No tower is standing. The trophy of the last cleared run takes this slot (Task 11); until then, a plain line -->
++      <slot v-else name="empty">
++        <p class="pt-empty" data-test="empty">{{ t("projectTower.sheet.empty") }}</p>
++      </slot>
++    </ion-content>
++
++    <!-- The actions sit at the bottom, in thumb reach; the Game Master's two come after the one everyone has -->
++    <ion-footer v-if="clock">
++      <div class="xp-app-bar pt-bar">
++        <div v-if="isEditingEnd" class="pt-end" data-test="end-editor">
++          <label class="pt-field">
++            <span class="pt-field__label">{{ t("projectTower.sheet.endLabel") }}</span>
++            <input v-model="endOn" type="date" class="pt-date" :min="today" :aria-label="t('projectTower.sheet.endLabel')" data-test="end-date" />
++          </label>
++          <button type="button" class="xp-app-btn" data-test="end-move" @click="moveEnd">{{ t("projectTower.sheet.endMove") }}</button>
++          <p v-if="endProblem" class="pt-problem" role="alert" data-test="end-problem">{{ endProblem }}</p>
++        </div>
++        <div class="pt-actions">
++          <button type="button" class="xp-app-btn pt-actions__enter" data-test="enter" @click="emit('enter')">
++            <i class="fad fa-dungeon" aria-hidden="true"></i>
++            {{ t("projectTower.sheet.enter") }}
++          </button>
++          <template v-if="isGameMaster">
++            <button type="button" class="xp-app-btn xp-app-btn--ghost" data-test="move-end" @click="toggleEnd">
++              <i class="fad fa-calendar-alt" aria-hidden="true"></i>
++              {{ t("projectTower.sheet.moveEnd") }}
++            </button>
++            <button type="button" class="xp-app-btn xp-app-btn--ghost pt-actions__abandon" data-test="abandon" @click="abandon">
++              <i class="fad fa-flag" aria-hidden="true"></i>
++              {{ t("projectTower.sheet.abandon") }}
++            </button>
++          </template>
++        </div>
++      </div>
++    </ion-footer>
++
++    <!-- The Game Master's confirm: the game's own prompt, never a native alert -->
++    <xp-reveal-prompt :prompt="prompt" @respond="submitAnswer" />
++  </ion-modal>
++</template>
++
++<script setup lang="ts">
++import { computed, ref, watch } from "vue";
++import { IonContent, IonFooter, IonHeader, IonModal, IonToolbar } from "@ionic/vue";
++import { play$fx } from "@/assets/fx";
++import XpCloseButton from "@/components/atoms/CloseButton/XpCloseButton.vue";
++import { useRevealPrompt } from "@/components/organisms/RevealPrompt/useRevealPrompt";
++import XpRevealPrompt from "@/components/organisms/RevealPrompt/XpRevealPrompt.vue";
++import XpAppHeader from "@/components/organisms/XpApp/XpAppHeader.vue";
++import { useAppSkin } from "@/components/organisms/XpApp/useAppSkin";
++import { useToast } from "@/hooks/useToast";
++import { useCopy, useVoice } from "@/hooks/useVoice";
++import { dateKey } from "@/lib/services/core/packs/packCommon";
++import { projectTypeOf } from "@/lib/services/core/packs/projects";
++import { floorClockView } from "@/lib/services/projects/floorClock";
++import { abandonProject, extendProject, readTower, settleReadyFloors } from "@/lib/services/projects/projectService";
++import type { TowerSnapshot } from "@/lib/services/projects/projectService";
++import { dayText } from "@/lib/services/projects/projectWizard";
++import { abandonPrompt } from "@/lib/services/projects/towerPrompts";
++import { currentFloorOf, endDateProblem, floorRowsOf } from "@/lib/services/projects/towerView";
++import debug from "@/lib/utils/debug";
++import { canAccessGameMaster } from "@/router/_Guards/gm.guard";
++
++/**
++ * The tower's spot in Hometown opens this sheet: the tower's name, the floor the family is on with its clock and bonus
++ * offer, and every floor. A Game Master also gets "Move the end date" (a day no earlier than today, then extendProject)
++ * and "Abandon project" (the game's own confirm, then abandonProject). The rules are projectService, floorClock and
++ * towerView; this holds what is on screen. With no tower standing it shows the `empty` slot, where Task 11's trophy goes.
++ */
++const props = defineProps<{ open: boolean }>();
++const emit = defineEmits(["close", "enter", "changed", "abandoned"]);
++
++const { rootClass, rootStyle } = useAppSkin("quests");
++const t = useCopy();
++const { voice } = useVoice();
++const { showToast } = useToast();
++const { prompt, showPrompt, submitAnswer } = useRevealPrompt();
++
++const STATE_ICONS = { cleared: "fa-check-circle", open: "fa-door-open", asleep: "fa-moon" } as const;
++
++const today = ref(dateKey(new Date()));
++const snapshot = ref<TowerSnapshot | null>(null);
++const isLoaded = ref(false);
++const isGameMaster = ref(false);
++const isEditingEnd = ref(false);
++const endOn = ref(today.value);
++const endProblem = ref("");
++
++let opening = 0;
++
++// ---- Reading the tower ---------------------------------------------------------------------------------------------------
++
++/** A floor that cannot be settled now is retried the next time anything asks: the sheet opens all the same */
++const settleQuietly = async (): Promise<void> => {
++  try {
++    await settleReadyFloors();
++  } catch (error) {
++    debug.warn("[ProjectTower] the floors could not be settled", error);
++  }
++};
++
++const readQuietly = async (): Promise<TowerSnapshot | null> => {
++  try {
++    return await readTower();
++  } catch (error) {
++    debug.warn("[ProjectTower] the tower could not be read", error);
++    return null;
++  }
++};
++
++const begin = async () => {
++  opening += 1;
++  const ticket = opening;
++  today.value = dateKey(new Date());
++  isLoaded.value = false;
++  isEditingEnd.value = false;
++  endProblem.value = "";
++  isGameMaster.value = canAccessGameMaster();
++  await settleQuietly();
++  const read = await readQuietly();
++  const isStale = ticket !== opening;
++  if (isStale) return;
++  snapshot.value = read;
++  endOn.value = read?.project.endOn ?? today.value;
++  isLoaded.value = true;
++};
++
++watch(
++  () => props.open,
++  (isOpen) => {
++    if (isOpen) void begin();
++  },
++  { immediate: true }
++);
++
++const view = computed(() => (isLoaded.value ? "ready" : "loading"));
++const project = computed(() => snapshot.value?.project ?? null);
++const title = computed(() => (project.value ? (projectTypeOf(project.value.typeId)?.towerName ?? project.value.typeId) : t("projectTower.sheet.title")));
++const clock = computed(() => {
++  const running = project.value;
++  const floor = running ? currentFloorOf(running) : undefined;
++  const hasNothingToShow = !running || !floor || !isLoaded.value;
++  if (hasNothingToShow) return null;
++  return floorClockView(running, floor.floorKey, today.value, voice.value);
++});
++const rows = computed(() => (project.value ? floorRowsOf(project.value) : []));
++const endsText = computed(() => (project.value ? dayText(project.value.endOn) : ""));
++
++// ---- The Game Master's controls ------------------------------------------------------------------------------------------
++
++const toggleEnd = () => {
++  isEditingEnd.value = !isEditingEnd.value;
++  endProblem.value = "";
++};
++
++const refuse = (line: string) => {
++  endProblem.value = line;
++  play$fx("no");
++};
++
++const moveEnd = async () => {
++  const problem = endDateProblem(endOn.value, today.value);
++  const isRefused = problem !== null;
++  if (isRefused) {
++    refuse(t(problem === "past" ? "projectTower.sheet.endPast" : "projectTower.sheet.endInvalid"));
++    return;
++  }
++  try {
++    await extendProject(endOn.value, today.value);
++  } catch (error) {
++    debug.warn("[ProjectTower] the end date could not be moved", error);
++    refuse(t("projectTower.sheet.endRefused"));
++    return;
++  }
++  endProblem.value = "";
++  isEditingEnd.value = false;
++  snapshot.value = await readQuietly();
++  play$fx("select");
++  void showToast(t("projectTower.sheet.endMoved", { date: dayText(endOn.value) }), 3000);
++  emit("changed");
++};
++
++const abandon = async () => {
++  const towerName = title.value;
++  const answer = await showPrompt(abandonPrompt(towerName, voice.value));
++  const isConfirmed = answer === "yes";
++  if (!isConfirmed) return;
++  try {
++    await abandonProject();
++  } catch (error) {
++    debug.warn("[ProjectTower] the project could not be abandoned", error);
++    play$fx("no");
++    void showToast(t("projectTower.sheet.abandonFailed"), 4000);
++    return;
++  }
++  play$fx("select");
++  void showToast(t("projectTower.sheet.abandoned", { tower: towerName }), 4000);
++  emit("abandoned");
++  emit("close");
++};
++</script>
++
++<style lang="scss" scoped src="./_ProjectTowerSheet.scss" />
+diff --git a/src/app/Console/MyPortal/HomeTown/components/_ProjectTowerSheet.scss b/src/app/Console/MyPortal/HomeTown/components/_ProjectTowerSheet.scss
+new file mode 100644
+index 00000000..f55788a4
+--- /dev/null
++++ b/src/app/Console/MyPortal/HomeTown/components/_ProjectTowerSheet.scss
+@@ -0,0 +1,208 @@
++// The Hometown tower sheet: a full-screen app sheet in the kit's tokens (both skins, Retro and Modern). What the family
++// reads sits above; the actions sit in the bar at the bottom, in thumb reach.
++.tower-sheet {
++  background: transparent;
++  --background: var(--xp-app-bg);
++  --box-shadow: none;
++  --width: 100%;
++  --height: 100%;
++  --border-radius: 0;
++
++  &::part(content) {
++    max-width: 700px;
++    margin: 0 auto;
++    background: var(--xp-app-bg);
++  }
++}
++
++.pt-loading,
++.pt-empty {
++  padding: 32px 16px;
++  color: var(--xp-app-text-dim);
++  text-align: center;
++}
++
++.pt-section {
++  padding: 12px;
++}
++
++.pt-sub {
++  margin: 18px 2px 8px;
++  color: var(--xp-app-text);
++  font-family: var(--xp-app-font-title);
++  font-size: 1rem;
++  text-transform: var(--xp-app-title-transform);
++}
++
++// ---- The floor the family is on ---------------------------------------------------------------------------------
++
++.pt-current {
++  display: grid;
++  gap: 6px;
++  padding: 14px;
++  background: var(--xp-app-surface);
++  border: var(--xp-app-section-border);
++  border-radius: var(--xp-app-radius-section);
++  color: var(--xp-app-text);
++
++  &__label {
++    color: var(--xp-app-text-dim);
++    font-size: 0.8rem;
++    text-transform: var(--xp-app-title-transform);
++  }
++
++  &__name {
++    margin: 0;
++    color: var(--xp-app-accent);
++    font-family: var(--xp-app-font-title);
++    font-size: 1.3rem;
++    text-transform: var(--xp-app-title-transform);
++  }
++}
++
++.pt-clock,
++.pt-offer,
++.pt-ends {
++  margin: 0;
++  font-size: 0.95rem;
++}
++
++.pt-clock {
++  &[data-state="late"] {
++    color: var(--gs-danger, var(--xp-app-text));
++  }
++
++  &[data-state="today"] {
++    color: var(--xp-app-accent);
++  }
++
++  &[data-state="cleared"] {
++    color: var(--gs-good, var(--xp-app-text));
++  }
++}
++
++.pt-offer {
++  display: flex;
++  align-items: center;
++  gap: 6px;
++  color: var(--xp-app-accent);
++
++  i {
++    --fa-primary-color: var(--xp-app-accent);
++  }
++}
++
++.pt-ends {
++  color: var(--xp-app-text-dim);
++}
++
++// ---- Every floor ------------------------------------------------------------------------------------------------
++
++.pt-floors {
++  display: grid;
++  gap: 6px;
++  margin: 0;
++  padding: 0;
++  list-style: none;
++}
++
++.pt-floor {
++  display: grid;
++  grid-template-columns: 24px 40px minmax(0, 1fr) auto;
++  align-items: center;
++  gap: 8px;
++  padding: 10px 12px;
++  background: var(--xp-app-surface);
++  border: var(--xp-app-section-border);
++  border-radius: var(--xp-app-radius-tile);
++  color: var(--xp-app-text);
++
++  &__key {
++    font-family: var(--xp-app-font-title);
++    text-transform: var(--xp-app-title-transform);
++  }
++
++  &__name {
++    overflow: hidden;
++    text-overflow: ellipsis;
++    white-space: nowrap;
++  }
++
++  &__state {
++    color: var(--xp-app-text-dim);
++    font-size: 0.8rem;
++    text-transform: var(--xp-app-title-transform);
++  }
++
++  &[data-state="cleared"] i {
++    color: var(--gs-good, var(--xp-app-accent));
++  }
++
++  &[data-state="open"] {
++    border-color: var(--xp-app-accent);
++  }
++
++  &[data-state="asleep"] {
++    opacity: 0.6;
++  }
++}
++
++// ---- The bar at the bottom --------------------------------------------------------------------------------------
++
++.pt-bar {
++  gap: 10px;
++}
++
++.pt-actions {
++  display: flex;
++  flex-wrap: wrap;
++  gap: 8px;
++
++  &__enter {
++    flex: 1 1 100%;
++    min-height: 44px;
++  }
++
++  button {
++    flex: 1 1 0;
++    min-height: 44px;
++  }
++
++  &__abandon {
++    color: var(--gs-danger, var(--xp-app-text));
++  }
++}
++
++.pt-end {
++  display: grid;
++  grid-template-columns: minmax(0, 1fr) auto;
++  align-items: end;
++  gap: 8px;
++}
++
++.pt-field {
++  display: grid;
++  gap: 4px;
++
++  &__label {
++    color: var(--xp-app-text-dim);
++    font-size: 0.8rem;
++  }
++}
++
++.pt-date {
++  min-height: 44px;
++  padding: 0 10px;
++  background: var(--xp-app-surface);
++  border: var(--xp-app-section-border);
++  border-radius: var(--xp-app-radius-control);
++  color: var(--xp-app-text);
++  font-family: var(--xp-app-font-body);
++}
++
++.pt-problem {
++  grid-column: 1 / -1;
++  margin: 0;
++  color: var(--gs-danger, var(--xp-app-text));
++  font-size: 0.85rem;
++}
+diff --git a/src/app/Console/MyPortal/HomeTown/components/towerSpot.ts b/src/app/Console/MyPortal/HomeTown/components/towerSpot.ts
+new file mode 100644
+index 00000000..f501253d
+--- /dev/null
++++ b/src/app/Console/MyPortal/HomeTown/components/towerSpot.ts
+@@ -0,0 +1,35 @@
++/**
++ * The tower's spot on the Hometown plaza (HomeTown.vue): the name under the building, the cue under the name and the
++ * voxel scene that draws it. Pure: the running project and the voice go in; the screen only places what comes out.
++ */
++import { projectTowerSceneId } from "@/components/organisms/BuildingModel/voxel/buildingShapes";
++import { copyFor } from "@/lib/services/copy/copy";
++import type { Voice } from "@/lib/services/copy/voices";
++import { projectTypeOf } from "@/lib/services/core/packs/projects";
++import { phaseNameOf } from "@/lib/services/projects/floorClock";
++import type { ProjectRecord } from "@/lib/services/projects/projectRecord";
++import { ROOF_PHASE_ID } from "@/lib/services/projects/projectSchedule";
++import { currentFloorOf } from "@/lib/services/projects/towerView";
++
++export interface TowerSpot {
++  /** The building scene: the floor count and the element's colours (buildingShapes.projectTowerSceneId) */
++  sceneId: string;
++  /** The tower's name, "The Spring Spire" */
++  label: string;
++  /** Where the family is on it, "Now on 2F: Deep Clean"; empty for a record with no floors */
++  cue: string;
++}
++
++const FALLBACK_NAME = "Project tower";
++const FALLBACK_ELEMENT = "wind";
++
++export const towerSpotOf = (project: ProjectRecord, voice: Voice): TowerSpot => {
++  const type = projectTypeOf(project.typeId);
++  const phaseCount = project.floors.filter((floor) => floor.phaseId !== ROOF_PHASE_ID).length;
++  const floor = currentFloorOf(project);
++  return {
++    sceneId: projectTowerSceneId(phaseCount, type?.element ?? FALLBACK_ELEMENT),
++    label: type?.towerName ?? FALLBACK_NAME,
++    cue: floor ? copyFor("projectTower.spot.cue", voice, { floor: floor.floorKey, phase: phaseNameOf(project.typeId, floor) }) : "",
++  };
++};
+diff --git a/src/app/Console/TempleGrounds/TempleGrounds.ts b/src/app/Console/TempleGrounds/TempleGrounds.ts
+index 5db74f87..29d0e15e 100644
+--- a/src/app/Console/TempleGrounds/TempleGrounds.ts
++++ b/src/app/Console/TempleGrounds/TempleGrounds.ts
+@@ -20,35 +20,37 @@ import { useUserStore } from '@/lib/store/stores/user';
+ import WeatherFX from '@/components/organisms/WeatherFX/WeatherFX.vue';
+ import TempleFloor from './TempleFloor.vue';
+ import TempleWalls from './TempleWalls.vue';
+ import TempleChestReveal from './components/TempleChestReveal.vue';
+ import TempleChoiceReveal from './components/TempleChoiceReveal.vue';
+ import TempleDoorReveal from './components/TempleDoorReveal.vue';
+ import TempleWallReveal from './components/TempleWallReveal.vue';
+ import TemplePegasusReveal from './components/TemplePegasusReveal.vue';
+ import TempleLoading from './components/TempleLoading.vue';
+ import TempleBossBanner from './components/TempleBossBanner.vue';
++import TempleFloorClock from './components/TempleFloorClock.vue';
+ import TempleItemFanfare from './components/TempleItemFanfare.vue';
+ import TempleRoomArrival from './components/TempleRoomArrival.vue';
+ import XpMonsterModel from '@/components/organisms/MonsterModel/XpMonsterModel.vue';
+ import XpDungeonRoomModel from '@/components/organisms/DungeonRoomModel/XpDungeonRoomModel.vue';
+ import { play$fx } from "@/assets/fx"
+ import { useToast } from '@/hooks/useToast';
+ import { TempleSystem } from '@/lib/engine/core/dungeons/TempleSystem';
+ import { useEquipmentItems, type EquipmentItem } from '@/app/Console/MyPortal/UserHud/components/equipment/EquipmentItems';
+ import { readExits } from '@/lib/services/temples/RoomInteractions';
+ import { useItem as useEquippedItem } from '@/lib/services/temples/ItemUse';
+ import { getTempleWorldLocation, useTempleMeta } from './templeGrounds/useTempleMeta';
+ import { useTempleLayout } from './templeGrounds/useTempleLayout';
+ import { useTempleEntry } from './templeGrounds/useTempleEntry';
+ import { useChestReveal, useChoiceReveal, useDoorReveal, useDropReveal, usePegasusReveal, useWallReveal } from './templeGrounds/templeReveals';
+ import { useRoomBeast } from './templeGrounds/useRoomBeast';
++import { useProjectTower } from './templeGrounds/useProjectTower';
+ import { useRoomOutcomes } from './templeGrounds/useRoomOutcomes';
+ import { useTempleMovement } from './templeGrounds/useTempleMovement';
+ import { useTemplePreload } from './templeGrounds/useTemplePreload';
+ import { useBossEntrance } from './templeGrounds/useBossEntrance';
+ import { useRoomArrival } from './templeGrounds/useRoomArrival';
+ import { useItemFanfare } from './templeGrounds/useItemFanfare';
+ import { mapCellIconOf } from './templeGrounds/mapCellIcon';
+ 
+ // Route params arrive as strings ("0" included). Only a complete, numeric x/y pair is a start position.
+ const isBlankParam = (value: unknown): boolean => value === undefined || value === null || value === '';
+@@ -76,20 +78,21 @@ export default defineComponent({
+     'weather-fx': WeatherFX,
+     'temple-floor': TempleFloor,
+     'temple-walls': TempleWalls,
+     'temple-chest-reveal': TempleChestReveal,
+     'temple-choice-reveal': TempleChoiceReveal,
+     'temple-door-reveal': TempleDoorReveal,
+     'temple-wall-reveal': TempleWallReveal,
+     'temple-pegasus-reveal': TemplePegasusReveal,
+     'temple-loading': TempleLoading,
+     'temple-boss-banner': TempleBossBanner,
++    'temple-floor-clock': TempleFloorClock,
+     'temple-item-fanfare': TempleItemFanfare,
+     'temple-room-arrival': TempleRoomArrival,
+     XpVitalsBar,
+     XpPurseBar,
+     XpEquipmentModal,
+     XpWorldMapModal,
+     UserProfileModal,
+     XpBottomNav,
+     XpMonsterModel,
+     XpDungeonRoomModel,
+@@ -274,20 +277,22 @@ export default defineComponent({
+       isGenerated,
+       templeElement
+     });
+ 
+     // A boss or guardian still waiting in the room the hero walks into: the room dims and a banner names it
+     const bossEntranceDeps = { currentRoom, currentPosition, currentLevel, isCombatRoomCleared, activeMonster };
+     // Each step to the next room: dust streams past the other way; a key, map or compass found is held overhead
+     const itemFanfare = useItemFanfare();
+     const roomDrama = { ...useBossEntrance(bossEntranceDeps), ...useRoomArrival(currentPosition), ...itemFanfare };
+ 
++    // A project tower in play (wakes floors for the family, header clock, stairs lock, Floor cleared!); inert for other temples
++    const tower = useProjectTower({ temple: props.temple, heroId: progressHeroId, whenOpened, currentLevel, templeSystem });
+     // What rooms and items do: fights, chests, riddles, shops, teleports, traps, the way out
+     const { isShaking, getLiveContext: liveContext, applyOutcome, handleArrival: arrive, showRoomActions } = useRoomOutcomes({
+       props,
+       userStore,
+       router,
+       progressHeroId,
+       templeSystem,
+       currentPosition,
+       currentLevel,
+       showTempleMessage,
+@@ -297,21 +302,22 @@ export default defineComponent({
+       showFanfare: itemFanfare.showFanfare,
+       updateBg,
+       leaveTemple,
+       showTempleCleared,
+       showChestContentsDialog,
+       showEmptyChest,
+       showDropReveal,
+       openChoiceReveal,
+       beastCard,
+       activeMonster,
+-      templeElement
++      templeElement,
++      isFloorCleared: tower.isFloorCleared
+     });
+ 
+     // The hero's hands, shared with the portal; the Area tab opens the equipment to change them
+     const { equipment, leftHandItem, rightHandItem, setHandItem: clickItem } = useHeroEquipment(String(props.userId || userStore.currentUser.id));
+ 
+     // The live item definitions: the copy stored on the profile has no click. The composable needs the
+     // router and the game store; where those are missing the navigation items simply have no click.
+     let itemCatalog: EquipmentItem[] = [];
+     try {
+       itemCatalog = useEquipmentItems().specialItems;
+@@ -477,21 +483,22 @@ export default defineComponent({
+       isProfileOpen,
+       isPegasusOpen,
+       openEquipment,
+       templeShortName,
+       useHand,
+       isShaking,
+       showVoxelMonster,
+       activeMonster,
+       // The prompt that tells the hero a floor's beasts stirred
+       floorWakePrompt,
+-      answerFloorWake
++      answerFloorWake,
++      ...tower
+     };
+   },
+   computed: {
+     currentBgImage() {
+       const [row, col] = this.currentPosition;
+       try {
+         return require(`@/assets/images/backgrounds/${this.temple}/[${row},${col}].webp`);
+       } catch {
+         return '';
+       }
+diff --git a/src/app/Console/TempleGrounds/TempleGrounds.vue b/src/app/Console/TempleGrounds/TempleGrounds.vue
+index d91acbf6..4a72e3bc 100644
+--- a/src/app/Console/TempleGrounds/TempleGrounds.vue
++++ b/src/app/Console/TempleGrounds/TempleGrounds.vue
+@@ -42,20 +42,22 @@
+             :disabled="true"
+             v-if="hasCompass"
+           >
+             <i class="fad fa-walking fa-2x mr-2" />
+             <ion-title>x{{ currentPosition[1] + 1 }} y{{ currentPosition[0] + 1 }}</ion-title>
+           </ion-button>
+         </ion-buttons>
+         <!-- Where in the house the hero stands: the room's name, when it has one -->
+         <ion-title v-if="currentRoom?.content?.name" class="temple-room-name" data-cy="temple-room-name">{{ currentRoom.content.name }}</ion-title>
+       </ion-toolbar>
++      <!-- A project tower: how long this floor has, and the offer to clear it early for a bigger bonus -->
++      <temple-floor-clock v-if="floorClock" :clock="floorClock" />
+     </ion-header>
+     <ion-content
+       ref="gameArea"
+       :style="{
+         overflow: 'hidden',
+   position: 'relative'
+ }"
+       id="game-area"
+       :class="{ 'temple-shake': isShaking }"
+       @touchstart.passive="onTouchStart"
+@@ -372,20 +374,23 @@
+     <temple-pegasus-reveal
+       :open="isPegasusRevealOpen"
+       :pegasus="pegasusShown"
+       :reward="pegasusReward"
+       :level-up="pegasusLevelUp"
+       @done="finishTempleCleared"
+     />
+ 
+     <!-- The beasts of a floor stirred as the hero arrived on it: the game's own prompt, never a native alert -->
+     <xp-reveal-prompt :prompt="floorWakePrompt" @respond="answerFloorWake" />
++
++    <!-- A floor of a project tower was cleared: Floor cleared!, with the early bonus when there was one -->
++    <xp-reveal-prompt :prompt="towerPrompt" @respond="answerTowerPrompt" />
+   </ion-page>
+ </template>
+ <script lang="ts" src="./TempleGrounds.ts" />
+ <style lang="scss">
+ // The small-key counter in the header: the number rolls in from above when a key is spent and from below when one is
+ // picked up, with a flash of red or green, then settles
+ .temple-key-count {
+   display: inline-block;
+ 
+   &.is-down {
+diff --git a/src/app/Console/TempleGrounds/components/TempleFloorClock.vue b/src/app/Console/TempleGrounds/components/TempleFloorClock.vue
+new file mode 100644
+index 00000000..3ed91506
+--- /dev/null
++++ b/src/app/Console/TempleGrounds/components/TempleFloorClock.vue
+@@ -0,0 +1,51 @@
++<template>
++  <div class="floor-clock" :class="`is-${clock.state}`" role="status" data-cy="temple-floor-clock">
++    <span class="floor-clock__line" data-cy="temple-floor-clock-line">{{ clock.line }}</span>
++    <span v-if="clock.offer" class="floor-clock__offer" data-cy="temple-floor-offer">{{ clock.offer }}</span>
++  </div>
++</template>
++
++<script setup lang="ts">
++import type { PropType } from 'vue';
++import type { FloorClockView } from '@/lib/services/projects/floorClock';
++
++/**
++ * A project tower's floor clock, in the temple's header under the room's name: how long the floor the hero stands on has
++ * ("Deep Clean: due Sat, 3 days left") and, while clearing it today would earn more than x1, the offer to do so. The
++ * words come from the copy catalogue in the hero's voice (floorClock.ts); this only sets them on the header.
++ */
++defineProps({ clock: { type: Object as PropType<FloorClockView>, required: true } });
++</script>
++
++<style lang="scss" scoped>
++.floor-clock {
++  display: flex;
++  flex-wrap: wrap;
++  align-items: baseline;
++  justify-content: center;
++  gap: 2px 12px;
++  padding: 3px 8px;
++  background: var(--gs-window, rgba(0, 0, 0, 0.7));
++  color: var(--gs-text, inherit);
++  font-family: 'StatusPlz', monospace;
++  font-size: 0.8rem;
++  line-height: 1.25;
++  text-align: center;
++
++  &.is-today &__line {
++    color: var(--gs-accent, inherit);
++  }
++
++  &.is-late &__line {
++    color: var(--gs-danger, inherit);
++  }
++
++  &.is-cleared &__line {
++    color: var(--gs-good, inherit);
++  }
++
++  &__offer {
++    color: var(--gs-accent, inherit);
++  }
++}
++</style>
+diff --git a/src/app/Console/TempleGrounds/templeGrounds/useProjectTower.ts b/src/app/Console/TempleGrounds/templeGrounds/useProjectTower.ts
+new file mode 100644
+index 00000000..d1afdffe
+--- /dev/null
++++ b/src/app/Console/TempleGrounds/templeGrounds/useProjectTower.ts
+@@ -0,0 +1,134 @@
++import { computed, ref, watch, type Ref } from 'vue';
++import { onIonViewDidEnter } from '@ionic/vue';
++import { useRevealPrompt } from '@/components/organisms/RevealPrompt/useRevealPrompt';
++import { useVoice } from '@/hooks/useVoice';
++import type { TempleSystem } from '@/lib/engine/core/dungeons/TempleSystem';
++import { dateKey } from '@/lib/services/core/packs/packCommon';
++import { floorClockView, phaseNameOf } from '@/lib/services/projects/floorClock';
++import { markFloorSeen, onFloorReached, readTower, type TowerSnapshot } from '@/lib/services/projects/projectService';
++import { PROJECT_TEMPLE_PREFIX } from '@/lib/services/projects/projectTower';
++import { floorClearedPrompt } from '@/lib/services/projects/towerPrompts';
++import { unseenClearedFloors } from '@/lib/services/projects/towerView';
++import debug from '@/lib/utils/debug';
++
++/** What the temple screen hands over: the temple, the hero walking in, the floor they stand on and the engine */
++export interface ProjectTowerParts {
++  temple: string;
++  /** The hero whose progress is kept here; none when nobody is signed in */
++  heroId: string | undefined;
++  /** Settles once the temple's saved layout was read; true when the temple opened */
++  whenOpened: Promise<boolean>;
++  /** The floor the hero stands on: reaching another floor wakes it for the family */
++  currentLevel: Ref<string>;
++  templeSystem: Pick<TempleSystem, 'whenProgressReady' | 'refreshQuestRooms'>;
++}
++
++/**
++ * A project tower in play (docs: Project Towers, section 5). Reaching a floor wakes it for the whole family and settles
++ * what is ready, the floor clock and the early-finish offer follow the hero up, the stairs climb only from a floor that
++ * reads cleared, and a floor cleared since the hero last looked is told once in the game's own prompt ("Floor cleared!").
++ * Every refresh takes its turn, so an arrival and a page shown again never settle or tell twice. Inert for every temple
++ * that is not a project tower: nothing is read, woken or watched, and `isFloorCleared` answers undefined (no lock).
++ */
++export const useProjectTower = (parts: ProjectTowerParts) => {
++  const { temple, heroId, whenOpened, currentLevel, templeSystem } = parts;
++  const isTower = temple.startsWith(PROJECT_TEMPLE_PREFIX);
++  const { voice } = useVoice();
++  const celebration = useRevealPrompt();
++
++  const snapshot = ref<TowerSnapshot | null>(null);
++  /** The tower was read at least once: until then its stairs stay shut, and a failed read keeps them so */
++  const isRead = ref(false);
++  const today = ref(dateKey(new Date()));
++
++  /** The clock of the floor the hero stands on; none for another temple or before the tower is read */
++  const floorClock = computed(() => {
++    const read = snapshot.value;
++    const hasNoClock = !isTower || !read;
++    if (hasNoClock) return null;
++    return floorClockView(read.project, currentLevel.value, today.value, voice.value);
++  });
++
++  /**
++   * Whether the stairs of this floor may climb: true when every chore of the floor was done (or no project is running any
++   * more), false while it is not or the tower is not read yet; undefined for another temple, which never uses the lock.
++   */
++  const isFloorCleared = (level: string): boolean | undefined => {
++    if (!isTower) return undefined;
++    if (!isRead.value) return false;
++    const read = snapshot.value;
++    return read ? read.cleared.includes(level) : true;
++  };
++
++  /** Wakes the floor the hero is on and settles what is ready; a failure is said, and the tower is read all the same */
++  const reachFloor = async (): Promise<void> => {
++    try {
++      await onFloorReached(currentLevel.value, new Date());
++    } catch (error) {
++      debug.warn('[TempleGrounds] the floor could not be woken', error);
++    }
++  };
++
++  /**
++   * The rooms read the hero's board again. The run read it when it opened, and the chores of a floor woken since (by this
++   * arrival, or by the last chore paid in a battle) are on it now: a room whose beast slept must fight.
++   */
++  const readBoardAgain = async (): Promise<void> => {
++    try {
++      await templeSystem.refreshQuestRooms(temple);
++    } catch (error) {
++      debug.warn('[TempleGrounds] the rooms could not read the board again', error);
++    }
++  };
++
++  const readAgain = async (): Promise<void> => {
++    try {
++      snapshot.value = await readTower();
++      isRead.value = true;
++      today.value = dateKey(new Date());
++    } catch (error) {
++      debug.warn('[TempleGrounds] the tower could not be read', error);
++    }
++  };
++
++  /** Each cleared floor the hero has not been told about, lowest first; marked told as it shows, so it is never shown twice */
++  const celebrate = async (): Promise<void> => {
++    const read = snapshot.value;
++    const hasNobodyToTell = !read || !heroId;
++    if (hasNobodyToTell) return;
++    for (const floor of unseenClearedFloors(read.project, heroId)) {
++      try {
++        await markFloorSeen(heroId, floor.floorKey);
++        await celebration.showPrompt(floorClearedPrompt(floor, phaseNameOf(read.project.typeId, floor), voice.value));
++      } catch (error) {
++        debug.warn('[TempleGrounds] the cleared floor could not be told', error);
++      }
++    }
++  };
++
++  const reachAndRead = async (): Promise<void> => {
++    const isOpened = await whenOpened;
++    if (!isOpened) return;
++    await templeSystem.whenProgressReady(temple);
++    await reachFloor();
++    await readBoardAgain();
++    await readAgain();
++    await celebrate();
++  };
++
++  let turn: Promise<void> = Promise.resolve();
++  const refresh = (): Promise<void> => {
++    const run = turn.then(reachAndRead);
++    turn = run.catch(() => undefined);
++    return run.catch((error: unknown) => debug.warn('[TempleGrounds] the tower could not be refreshed', error));
++  };
++
++  if (isTower) {
++    // Each time the page is shown (the first, and after a battle or another screen): chores may have been done since
++    onIonViewDidEnter(() => void refresh());
++    // Arriving on another floor (stairs, a pit, a teleport, a run resumed there)
++    watch(currentLevel, () => void refresh());
++  }
++
++  return { floorClock, isFloorCleared, towerPrompt: celebration.prompt, answerTowerPrompt: celebration.submitAnswer };
++};
+diff --git a/src/app/Console/TempleGrounds/templeGrounds/useRoomOutcomes.ts b/src/app/Console/TempleGrounds/templeGrounds/useRoomOutcomes.ts
+index a3e0c6a4..aa36a913 100644
+--- a/src/app/Console/TempleGrounds/templeGrounds/useRoomOutcomes.ts
++++ b/src/app/Console/TempleGrounds/templeGrounds/useRoomOutcomes.ts
+@@ -44,20 +44,22 @@ export interface RoomOutcomeDeps
+   leaveTemple: () => void;
+   showTempleCleared: ReturnType<typeof usePegasusReveal>['showTempleCleared'];
+   showChestContentsDialog: ReturnType<typeof useChestReveal>['showChestContentsDialog'];
+   showEmptyChest: ReturnType<typeof useChestReveal>['showEmptyChest'];
+   /** A beaten beast's drop comes up in the chest reveal, ticked, to be taken whole */
+   showDropReveal: ReturnType<typeof useDropReveal>['showDropReveal'];
+   openChoiceReveal: ReturnType<typeof useChoiceReveal>['openChoiceReveal'];
+   beastCard: ReturnType<typeof useRoomBeast>['getBeastCard'];
+   activeMonster: ReturnType<typeof useRoomBeast>['activeMonster'];
+   templeElement?: { value: string } | string;
++  /** Whether the stairs of a floor may climb: answered by a project tower (useProjectTower), undefined by every other temple */
++  isFloorCleared?: (level: string) => boolean | undefined;
+ }
+ 
+ /** How long the temple holds the "carried to the Hospital" line before the Hospital screen takes over */
+ const CARRIED_TO_HOSPITAL_MS = 1800;
+ 
+ /** The room the hero stands in, with the context its actions run in */
+ interface LiveRoom {
+   ctx: RoomContext;
+   room: any;
+ }
+@@ -87,21 +89,22 @@ export const useRoomOutcomes = (deps: RoomOutcomeDeps) => {
+     showFanfare,
+     updateBg,
+     leaveTemple,
+     showTempleCleared,
+     showChestContentsDialog,
+     showEmptyChest,
+     showDropReveal,
+     openChoiceReveal,
+     beastCard,
+     activeMonster,
+-    templeElement
++    templeElement,
++    isFloorCleared
+   } = deps;
+ 
+   // Hand the hero to the battle screen for the combat room they stand in
+   const startFight = () => {
+     const heroId = props.userId || userStore.currentUser.id;
+     if (!heroId) {
+       showTempleMessage('Choose a profile first');
+       return;
+     }
+     const [row, col] = currentPosition.value;
+@@ -123,27 +126,31 @@ export const useRoomOutcomes = (deps: RoomOutcomeDeps) => {
+ 
+   /**
+    * Where the hero stands right now, read from the temple itself: the refs of useTemple only catch up
+    * on the next tick, and a trap has to know the room the hero just walked into.
+    */
+   const liveContext = (): LiveRoom | null => {
+     const state = templeSystem.getTempleState(props.temple);
+     const room = templeSystem.getCurrentRoom(props.temple);
+     const hasNoLiveRoom = !state || !room || !progressHeroId;
+     if (hasNoLiveRoom) return null;
++    // A project tower's stairs climb from a floor whose chores are done; the other temples carry no such field
++    const floorCleared = isFloorCleared?.(state.currentLevel);
++    const hasFloorLock = floorCleared !== undefined;
+     return {
+       room,
+       ctx: {
+         userId: String(progressHeroId),
+         templeId: props.temple,
+         level: state.currentLevel,
+-        position: [state.currentPosition[0], state.currentPosition[1]]
++        position: [state.currentPosition[0], state.currentPosition[1]],
++        ...(hasFloorLock ? { floorCleared } : {})
+       }
+     };
+   };
+ 
+   // A riddle on the wall: pick an answer from the choices
+   const showRiddleAlert = async (riddle: Riddle, room: any, ctx: RoomContext) => {
+     openChoiceReveal({
+       kind: 'riddle',
+       title: 'The Glyphs',
+       body: riddle.question,
+diff --git a/src/components/organisms/BuildingModel/XpBuildingModel.vue b/src/components/organisms/BuildingModel/XpBuildingModel.vue
+index 002ae33a..4a7c2546 100644
+--- a/src/components/organisms/BuildingModel/XpBuildingModel.vue
++++ b/src/components/organisms/BuildingModel/XpBuildingModel.vue
+@@ -128,20 +128,23 @@ export default defineComponent({
+     });
+ 
+     const isUnlocked = computed(() => {
+       if (!isPegasus.value) return true;
+       if (!pegasus.value) return true;
+       const userId = (route.params.userId as string) || userStore.currentUser?.id;
+       const user = (userId ? userStore.getUserById(userId) : null) ?? userStore.currentUser;
+       return Boolean(user?.stats?.pegasi?.[pegasus.value.index]);
+     });
+ 
++    // A project tower (HomeTown's tower spot): its scene id carries the floor count and the element; the caller opens its sheet
++    const isTower = computed(() => props.buildingId.startsWith("project-tower"));
++
+     const isHotel = computed(() => {
+       const isNamedHotel = props.buildingId === "hotel";
+       const isSuffixHotel = props.buildingId.endsWith("-hotel");
+       return isNamedHotel || isSuffixHotel;
+     });
+ 
+     const sceneBuildingId = computed(() => {
+       if (!isPegasus.value) {
+         return isHotel.value ? "hotel" : props.buildingId;
+       }
+@@ -173,21 +176,21 @@ export default defineComponent({
+         "home-workbench",
+         "craft-item",
+         "home-kitchen",
+         "cook-food",
+         "home-bed",
+         "bed",
+         "home-door",
+         "front-door",
+         "world-plains",
+         "plains",
+-      ].includes(props.buildingId) && !isPegasus.value && !isHotel.value;
++      ].includes(props.buildingId) && !isPegasus.value && !isHotel.value && !isTower.value;
+     });
+ 
+     const displayName = computed(() => {
+       const label = props.label;
+       if (label) return label;
+       if (isPegasus.value) {
+         const stablePegasus = pegasus.value;
+         const isPegasusAwake = isUnlocked.value && stablePegasus;
+         if (isPegasusAwake) {
+           return stablePegasus.name;
+@@ -266,21 +269,22 @@ export default defineComponent({
+       aimAtDoor();
+       try {
+         play$fx("select");
+       } catch (error) {
+         // audio optional
+         debug.warn("[XpBuildingModel] select sound failed", error);
+       }
+       emit("click", props.buildingId);
+ 
+       const userId = route.params.userId;
+-      if (!userId) return;
++      const hasNowhereToGo = !userId || isTower.value;
++      if (hasNowhereToGo) return;
+ 
+       if (isPegasus.value) {
+         router.push({ name: "world-map", params: { userId } });
+         return;
+       }
+ 
+       switch (props.buildingId) {
+         case "hero-home":
+         case "my-home":
+           router.push({ name: "my-home", params: { userId } });
+diff --git a/src/components/organisms/BuildingModel/__tests__/buildingVoxel.spec.ts b/src/components/organisms/BuildingModel/__tests__/buildingVoxel.spec.ts
+index feab3eab..ce72bb77 100644
+--- a/src/components/organisms/BuildingModel/__tests__/buildingVoxel.spec.ts
++++ b/src/components/organisms/BuildingModel/__tests__/buildingVoxel.spec.ts
+@@ -1,27 +1,28 @@
+-import { buildBuildingMeshData, getBuildingBoxes } from "../voxel/buildingShapes";
++import { PROJECT_TOWER_THEMES, buildBuildingMeshData, getBuildingBoxes, projectTowerSceneId } from "../voxel/buildingShapes";
+ 
+ describe("buildingShapes: voxel geometries for Hometown and Land shops", () => {
+   const hometownBuildings = [
+     "hero-home",
+     "my-home",
+     "old-house",
+     "hometown-market",
+     "shop",
+     "hospital",
+     "hotel",
+     "bank",
+     "town-hall",
+     "home-town",
+     "hometown",
+     "world-plains",
+     "plains",
++    "project-tower",
+   ];
+ 
+   const landShops = [
+     "pegasus",
+     "pegasus-ranch",
+     "wrecked-ship",
+     "hermits-tent",
+     "crystal-caverns",
+     "pond-of-life",
+     "witchs-hut",
+@@ -93,16 +94,69 @@ describe("buildingShapes: voxel geometries for Hometown and Land shops", () => {
+     const top = Math.max(...boxes.map((box) => box.y + box.h));
+     const widest = Math.max(...boxes.map((box) => Math.max(Math.abs(box.x), Math.abs(box.x + box.w))));
+     const balloon = boxes.filter((box) => box.y >= 8);
+     const wagon = boxes.filter((box) => box.y + box.h <= 6);
+     expect(balloon.length).toBeGreaterThanOrEqual(6);
+     expect(wagon.length).toBeGreaterThanOrEqual(10);
+     expect(top).toBeLessThanOrEqual(16);
+     expect(widest).toBeLessThanOrEqual(8);
+   });
+ 
++  describe("the project tower: a narrow stack of the floor count, then a roof", () => {
++    const topOf = (id: string) => Math.max(...getBuildingBoxes(id).map((box) => box.y + box.h));
++    const wallsOf = (floors: number, element = "wind") => getBuildingBoxes(projectTowerSceneId(floors, element)).filter((box) => box.color === PROJECT_TOWER_THEMES[element].wall);
++    const roofOf = (floors: number, element = "wind") => getBuildingBoxes(projectTowerSceneId(floors, element)).filter((box) => box.color === PROJECT_TOWER_THEMES[element].roof);
++
++    it("builds valid mesh data for each size", () => {
++      for (const floors of [1, 2, 4, 5, 8]) {
++        const mesh = buildBuildingMeshData(projectTowerSceneId(floors, "wind"));
++        expect(mesh.positions.length).toBeGreaterThan(0);
++        expect(mesh.positions.length % 3).toBe(0);
++        expect(mesh.indices.length).toBeGreaterThan(0);
++      }
++    });
++
++    it("stacks one band for every floor, from two to eight", () => {
++      for (const floors of [2, 3, 4, 5, 6, 7, 8]) expect(wallsOf(floors)).toHaveLength(floors);
++    });
++
++    it("puts the roof above every floor", () => {
++      const walls = wallsOf(5);
++      const roof = roofOf(5);
++      expect(roof.length).toBeGreaterThanOrEqual(3);
++      expect(Math.min(...roof.map((box) => box.y))).toBeGreaterThanOrEqual(Math.max(...walls.map((box) => box.y + box.h)) - 0.01);
++    });
++
++    it("grows taller with more floors, and stays inside the landmark camera's frame at any size", () => {
++      expect(topOf(projectTowerSceneId(2, "wind"))).toBeLessThan(topOf(projectTowerSceneId(4, "wind")));
++      for (const floors of [1, 2, 3, 4, 5, 6, 7, 8]) {
++        const boxes = getBuildingBoxes(projectTowerSceneId(floors, "wind"));
++        const widest = Math.max(...boxes.map((box) => Math.max(Math.abs(box.x), Math.abs(box.x + box.w))));
++        expect(topOf(projectTowerSceneId(floors, "wind"))).toBeLessThanOrEqual(16);
++        expect(widest).toBeLessThanOrEqual(4);
++      }
++    });
++
++    it("is narrow: narrower than the Hero's Home it stands beside", () => {
++      const widthOf = (id: string) => Math.max(...getBuildingBoxes(id).map((box) => box.x + box.w)) - Math.min(...getBuildingBoxes(id).map((box) => box.x));
++      expect(widthOf("project-tower")).toBeLessThan(widthOf("hero-home"));
++    });
++
++    it("wears the colours of its element, and the wind's for an element it does not know", () => {
++      expect(PROJECT_TOWER_THEMES.wind.wall).not.toBe(PROJECT_TOWER_THEMES.earth.wall);
++      expect(getBuildingBoxes(projectTowerSceneId(4, "earth")).some((box) => box.color === PROJECT_TOWER_THEMES.earth.wall)).toBe(true);
++      expect(getBuildingBoxes(projectTowerSceneId(4, "no-such-element"))).toEqual(getBuildingBoxes(projectTowerSceneId(4, "wind")));
++    });
++
++    it("has a default size and element for the plain id, and keeps a made-up count within one to eight", () => {
++      expect(getBuildingBoxes("project-tower")).toEqual(getBuildingBoxes(projectTowerSceneId(4, "wind")));
++      expect(wallsOf(0)).toHaveLength(1);
++      expect(wallsOf(40)).toHaveLength(8);
++    });
++  });
++
+   it("falls back to hero-home for unknown building IDs", () => {
+     const fallbackBoxes = getBuildingBoxes("unknown-building");
+     const homeBoxes = getBuildingBoxes("hero-home");
+     expect(fallbackBoxes).toEqual(homeBoxes);
+   });
+ });
+diff --git a/src/components/organisms/BuildingModel/voxel/buildingShapes.ts b/src/components/organisms/BuildingModel/voxel/buildingShapes.ts
+index 8296b739..67a26ba6 100644
+--- a/src/components/organisms/BuildingModel/voxel/buildingShapes.ts
++++ b/src/components/organisms/BuildingModel/voxel/buildingShapes.ts
+@@ -1,18 +1,20 @@
+ import type { Box, MeshData } from "@/components/organisms/HeroModel/voxel/mesh";
+ import { buildMeshData } from "@/components/organisms/HeroModel/voxel/mesh";
+ import { getStageBoxes } from "@/components/organisms/StageModel/voxel/stageShapes";
+ 
+ export type BuildingId =
+   // Hometown
+   | "hero-home"
+   | "old-house"
++  | "project-tower"
++  | `project-tower-${number}-${string}`
+   | "hometown-market"
+   | "shop"
+   | "hospital"
+   | "hotel"
+   | "bank"
+   | "town-hall"
+   | "home-town"
+   | "hometown"
+   | "world-plains"
+   | "plains"
+@@ -758,20 +760,88 @@ const homeDoorBoxes = (): Box[] => [
+   b(-2.7, 0.8, -1.0, 5.4, 9.0, 1.0, "#5d4037"),
+   b(-2.7, 2.5, 0.01, 2.0, 0.6, 0.2, "#212121"),
+   b(-2.7, 7.5, 0.01, 2.0, 0.6, 0.2, "#212121"),
+   b(1.5, 4.5, 0.01, 0.6, 1.4, 0.3, "#ffd700"),
+   b(1.7, 4.8, 0.32, 0.4, 0.4, 0.4, "#ffea00"),
+   b(-2.0, 10.2, 1.01, 4.0, 1.2, 0.2, "#ffca28"),
+   b(2.8, 7.0, 1.5, 0.4, 0.4, 1.2, "#37474f"),
+   b(2.5, 5.5, 2.2, 1.0, 1.6, 1.0, "#ffb300"),
+ ];
+ 
++/** A project tower's colours by its element: the walls, the trim between floors, the roof and the glow of its windows */
++export interface ProjectTowerTheme {
++  wall: string;
++  trim: string;
++  roof: string;
++  glow: string;
++}
++
++export const PROJECT_TOWER_THEMES: Readonly<Record<string, ProjectTowerTheme>> = {
++  wind: { wall: "#eadfc4", trim: "#8fb8d6", roof: "#4a86a8", glow: "#fff2d0" },
++  earth: { wall: "#cdb88c", trim: "#6f9a4a", roof: "#7a5530", glow: "#b4d26e" },
++  fire: { wall: "#d9a58a", trim: "#c8452c", roof: "#8a2a1c", glow: "#ff7828" },
++  ice: { wall: "#dceaf2", trim: "#8ec9ec", roof: "#5b8fb8", glow: "#bfe6ff" },
++  water: { wall: "#cfe3df", trim: "#3a9fb0", roof: "#2b6f8a", glow: "#7fe0ea" },
++  light: { wall: "#f2e8c4", trim: "#d9b24a", roof: "#c8923a", glow: "#ffe9a0" },
++  shadow: { wall: "#8c8aa6", trim: "#6a4aa8", roof: "#3f2f66", glow: "#b48cff" },
++  moon: { wall: "#d6d6ea", trim: "#8f8fc8", roof: "#5a5a96", glow: "#dcdcff" },
++  storm: { wall: "#b9c0cc", trim: "#e0c040", roof: "#4b5668", glow: "#ffe45c" },
++};
++
++/** The stone every tower stands on and the oak of its door */
++const TOWER_STONE = "#6b6f76";
++const TOWER_DOOR = "#5a3a22";
++
++/** A tower shows one to eight floors; the plain id is a four-floor wind tower */
++const TOWER_FLOORS = { min: 1, max: 8, standard: 4 };
++
++/** The scene id of a tower with this many floors (the roof not counted) in this element's colours */
++export const projectTowerSceneId = (floors: number, element: string): string => `project-tower-${floors}-${element}`;
++
++const PROJECT_TOWER_ID = /^project-tower(?:-(\d+)-([a-z-]+))?$/;
++
++/**
++ * A project tower: a narrow stack with one band per floor (so the floors read at a glance), a window in each, the door
++ * on the ground floor, then a stepped roof with a pennant. The bands shrink as floors are added, so eight still fit the
++ * landmark camera's frame; the colours are the element's.
++ */
++const projectTowerBoxes = (floorCount: number, element: string): Box[] => {
++  const floors = Math.min(TOWER_FLOORS.max, Math.max(TOWER_FLOORS.min, Math.round(floorCount)));
++  const theme = PROJECT_TOWER_THEMES[element] ?? PROJECT_TOWER_THEMES.wind;
++  const bandHeight = Math.min(2.2, Math.max(1.3, 10 / floors));
++  const base = 0.8;
++  const boxes: Box[] = [b(-3.5, 0, -3.5, 7, base, 7, TOWER_STONE)];
++
++  for (let floor = 0; floor < floors; floor += 1) {
++    const y = base + floor * bandHeight;
++    const windowY = y + bandHeight * 0.3;
++    const windowHeight = bandHeight * 0.45;
++    const isGroundFloor = floor === 0;
++    const isEvenFloor = floor % 2 === 0;
++    boxes.push(b(-2.5, y, -2.5, 5, bandHeight - 0.25, 5, theme.wall));
++    boxes.push(b(-2.8, y + bandHeight - 0.25, -2.8, 5.6, 0.25, 5.6, theme.trim));
++    // The front of the ground floor is the door; the others have a window, and a window looks out to the side
++    if (isGroundFloor) boxes.push(b(-0.8, y, 2.5, 1.6, Math.min(1.6, bandHeight - 0.5), 0.15, TOWER_DOOR));
++    else boxes.push(b(-0.6, windowY, 2.5, 1.2, windowHeight, 0.15, theme.glow));
++    boxes.push(isEvenFloor ? b(2.5, windowY, -0.6, 0.15, windowHeight, 1.2, theme.glow) : b(-2.65, windowY, -0.6, 0.15, windowHeight, 1.2, theme.glow));
++  }
++
++  const top = base + floors * bandHeight;
++  boxes.push(b(-3.1, top, -3.1, 6.2, 0.7, 6.2, theme.roof));
++  boxes.push(b(-2.3, top + 0.7, -2.3, 4.6, 0.8, 4.6, theme.roof));
++  boxes.push(b(-1.5, top + 1.5, -1.5, 3, 0.8, 3, theme.roof));
++  boxes.push(b(-0.7, top + 2.3, -0.7, 1.4, 0.9, 1.4, theme.roof));
++  boxes.push(b(-0.1, top + 3.2, -0.1, 0.2, 1.1, 0.2, theme.trim));
++  boxes.push(b(0.1, top + 3.9, -0.1, 1, 0.5, 0.1, theme.glow));
++  return boxes;
++};
++
+ const BUILDINGS: Record<string, () => Box[]> = {
+   // Hometown
+   "hero-home": heroHomeBoxes,
+   "my-home": heroHomeBoxes,
+   "old-house": oldHouseBoxes,
+   "hometown-market": hometownMarketBoxes,
+   shop: hometownMarketBoxes,
+   hospital: hospitalBoxes,
+   hotel: hotelBoxes,
+   bank: bankBoxes,
+@@ -817,18 +887,20 @@ const BUILDINGS: Record<string, () => Box[]> = {
+   "cloud-market": cloudMarketBoxes,
+   "theia-city": theiaCityBoxes,
+   "traveling-merchant": travelingMerchantBoxes,
+ };
+ 
+ export const getBuildingBoxes = (buildingId: string): Box[] => {
+   const isPegasusTravel = buildingId !== "pegasus-ranch" && (buildingId === "pegasus" || buildingId.startsWith("pegasus-"));
+   if (isPegasusTravel) {
+     return getPegasusBoxesById(buildingId);
+   }
++  const tower = PROJECT_TOWER_ID.exec(buildingId);
++  if (tower) return projectTowerBoxes(tower[1] ? Number(tower[1]) : TOWER_FLOORS.standard, tower[2] ?? "wind");
+   const factory = BUILDINGS[buildingId] || BUILDINGS["hero-home"];
+   return factory();
+ };
+ 
+ export const buildBuildingMeshData = (buildingId: string): MeshData => {
+   const boxes = getBuildingBoxes(buildingId);
+   return buildMeshData(boxes);
+ };
+diff --git a/src/lib/services/copy/catalog/index.ts b/src/lib/services/copy/catalog/index.ts
+index ff12ce86..f18132d9 100644
+--- a/src/lib/services/copy/catalog/index.ts
++++ b/src/lib/services/copy/catalog/index.ts
+@@ -2,24 +2,25 @@
+  * The copy catalogue: every line the game says, keyed by screen. Each screen's lines live in a file of their own in
+  * this folder (`export const questWizard = { ... } satisfies CopyCatalog`); add the file here and `t("questWizard.title")`
+  * is typed. Keys are unique across files (the catalogue spec checks it).
+  */
+ import type { CopyCatalog } from "../voices";
+ import { apps } from "./apps";
+ import { beastCard } from "./beastCard";
+ import { demo } from "./demo";
+ import { family } from "./family";
+ import { npc } from "./npc";
++import { projectTower } from "./projectTower";
+ import { projectWizard } from "./projectWizard";
+ import { questWizard } from "./questWizard";
+ import { quickStart } from "./quickStart";
+ import { speech } from "./speech";
+ import { sync } from "./sync";
+ import { temple } from "./temple";
+ import { wallet } from "./wallet";
+ 
+ /** The files the catalogue is made of, so a spec can check that no key is written twice */
+-export const CATALOG_PARTS: readonly CopyCatalog[] = [demo, questWizard, beastCard, apps, npc, speech, family, wallet, temple, sync, quickStart, projectWizard];
++export const CATALOG_PARTS: readonly CopyCatalog[] = [demo, questWizard, beastCard, apps, npc, speech, family, wallet, temple, sync, quickStart, projectWizard, projectTower];
+ 
+-export const CATALOG = { ...demo, ...questWizard, ...beastCard, ...apps, ...npc, ...speech, ...family, ...wallet, ...temple, ...sync, ...quickStart, ...projectWizard } satisfies CopyCatalog;
++export const CATALOG = { ...demo, ...questWizard, ...beastCard, ...apps, ...npc, ...speech, ...family, ...wallet, ...temple, ...sync, ...quickStart, ...projectWizard, ...projectTower } satisfies CopyCatalog;
+ 
+ export type CopyKey = keyof typeof CATALOG;
+diff --git a/src/lib/services/copy/catalog/projectTower.ts b/src/lib/services/copy/catalog/projectTower.ts
+new file mode 100644
+index 00000000..7f6d873b
+--- /dev/null
++++ b/src/lib/services/copy/catalog/projectTower.ts
+@@ -0,0 +1,115 @@
++/**
++ * What a project tower says while it is played: the floor clock and the bonus offer in the temple's header, the "Floor
++ * cleared!" fanfare, and the Hometown tower sheet with the Game Master's two controls (floorClock.ts, towerPrompts.ts,
++ * ProjectTowerSheet.vue). Tower, phase and floor names ("The Spring Spire", "Deep Clean", "2F") and the sheet's button
++ * names stay the same in every voice. {days} and {multiplier} arrive as digits ({multiplier} with one decimal), {day} as
++ * the weekday ("Sat") or, past a week, the date ("Apr 10").
++ */
++import type { CopyCatalog } from "../voices";
++
++export const projectTower = {
++  // The clock under the room's name: how long the floor has
++  "projectTower.clock.daysLeft": {
++    simple: "{phase}: due {day}, {days} days left",
++    adventure: "{phase}: due {day}, {days} days to go",
++    classic: "{phase}: due {day}, {days} days left",
++  },
++  "projectTower.clock.dayLeft": {
++    simple: "{phase}: due {day}, 1 day left",
++    adventure: "{phase}: due {day}, 1 day to go",
++    classic: "{phase}: due {day}, 1 day left",
++  },
++  "projectTower.clock.today": {
++    simple: "{phase}: due today",
++    adventure: "{phase}: due today!",
++    classic: "{phase}: due today",
++  },
++  "projectTower.clock.late": {
++    simple: "{phase}: late",
++    adventure: "{phase}: running late",
++    classic: "{phase}: overdue",
++  },
++  "projectTower.clock.cleared": {
++    simple: "{phase}: cleared",
++    adventure: "{phase}: cleared!",
++    classic: "{phase}: cleared",
++  },
++  // The early-finish offer, while the multiplier is above x1
++  "projectTower.clock.offer": {
++    simple: "Clear this floor today for ×{multiplier}",
++    adventure: "Clear this floor today for ×{multiplier} rewards!",
++    classic: "Clear this floor today for ×{multiplier}",
++  },
++
++  // The fanfare when a floor is cleared
++  "projectTower.floorCleared.title": { adventure: "Floor cleared!" },
++  "projectTower.floorCleared.name": {
++    simple: "{phase} is done!",
++    adventure: "{phase} is conquered!",
++    classic: "{phase} is clear.",
++  },
++  "projectTower.floorCleared.bonus": {
++    simple: "Early bonus: ×{multiplier}",
++    adventure: "Early finish bonus: ×{multiplier} rewards!",
++    classic: "Early bonus ×{multiplier}",
++  },
++
++  // The Game Master's last question before a project is given up
++  "projectTower.abandon.ask": {
++    simple: "Give up {tower}? The open chores will vanish.",
++    adventure: "Abandon {tower}? Its tower and its open chores will vanish. Finished chores stay.",
++    classic: "Abandon {tower}? The tower and its open chores are removed. Finished chores stay.",
++  },
++
++  // The Hometown tower sheet
++  "projectTower.sheet.title": { adventure: "The tower" },
++  "projectTower.sheet.current": { adventure: "Current floor" },
++  "projectTower.sheet.floors": { adventure: "Floors" },
++  "projectTower.sheet.endsOn": { adventure: "Ends {date}" },
++  "projectTower.state.cleared": { adventure: "Cleared" },
++  "projectTower.state.open": { adventure: "Open" },
++  "projectTower.state.asleep": { adventure: "Asleep" },
++  "projectTower.sheet.enter": { adventure: "Enter the tower" },
++  "projectTower.sheet.moveEnd": { adventure: "Move the end date" },
++  "projectTower.sheet.abandon": { adventure: "Abandon project" },
++  "projectTower.sheet.endLabel": { adventure: "New last day" },
++  "projectTower.sheet.endMove": { adventure: "Move it" },
++  "projectTower.sheet.endPast": {
++    simple: "That day has passed.",
++    adventure: "That day is already behind us.",
++    classic: "The end date cannot be in the past.",
++  },
++  "projectTower.sheet.endInvalid": {
++    simple: "Pick a real day.",
++    adventure: "Pick a real day on the calendar.",
++    classic: "Enter a valid date.",
++  },
++  "projectTower.sheet.endRefused": {
++    simple: "That is too soon for the floors left.",
++    adventure: "Too soon: the floors left need more days.",
++    classic: "Too soon for the floors left.",
++  },
++  "projectTower.sheet.endMoved": {
++    simple: "New last day: {date}",
++    adventure: "The tower now closes on {date}.",
++    classic: "End date moved to {date}.",
++  },
++  "projectTower.sheet.abandoned": {
++    simple: "{tower} is gone.",
++    adventure: "{tower} crumbles. The project is abandoned.",
++    classic: "Project abandoned.",
++  },
++  "projectTower.sheet.abandonFailed": {
++    simple: "That did not work. Try again.",
++    adventure: "The tower would not fall. Try again.",
++    classic: "The project could not be abandoned.",
++  },
++  "projectTower.sheet.empty": {
++    simple: "No tower stands in town.",
++    adventure: "No tower stands in the plaza right now.",
++    classic: "No project is running.",
++  },
++
++  // The tower's spot on the plaza: the cue under its name
++  "projectTower.spot.cue": { adventure: "Now on {floor}: {phase}" },
++} satisfies CopyCatalog;
+diff --git a/src/lib/services/projects/floorClock.ts b/src/lib/services/projects/floorClock.ts
+new file mode 100644
+index 00000000..f873eb22
+--- /dev/null
++++ b/src/lib/services/projects/floorClock.ts
+@@ -0,0 +1,100 @@
++/**
++ * The floor clock in a project tower's header: how long the floor the hero stands on has, and the offer to clear it early
++ * for a bigger bonus. Pure: a floor of the record and the day go in, a line in the hero's voice comes out. A floor that
++ * was cleared reads cleared whatever its dates say (an extension from today can leave a floor cleared early with its due
++ * day still ahead); the offer is floorBonus's multiplier for clearing today, and is gone at x1.
++ */
++import { format } from "date-fns";
++import { parseLocalDate } from "@/lib/services/core/packs/packCommon";
++import { projectTypeOf } from "@/lib/services/core/packs/projects";
++import { copyFor } from "@/lib/services/copy/copy";
++import type { Voice } from "@/lib/services/copy/voices";
++import { floorMultiplier } from "./floorBonus";
++import type { ProjectFloor, ProjectRecord } from "./projectRecord";
++import { ROOF_PHASE_ID, daysBetween } from "./projectSchedule";
++
++/** The roof is no phase, so it has no phase name of its own */
++export const ROOF_NAME = "The Roof";
++
++/** The days away that still read as a weekday ("Sat"); past it the date is clearer ("Apr 10") */
++const WEEKDAY_REACH = 6;
++
++/** What a floor is called: its phase's name ("Deep Clean"), the roof's, or its key ("2F") when the type or the phase is gone */
++export const phaseNameOf = (typeId: string, floor: Pick<ProjectFloor, "floorKey" | "phaseId">): string => {
++  const isRoof = floor.phaseId === ROOF_PHASE_ID;
++  if (isRoof) return ROOF_NAME;
++  const phase = projectTypeOf(typeId)?.phases.find((each) => each.id === floor.phaseId);
++  return phase?.name ?? floor.floorKey;
++};
++
++export type FloorClockState = "cleared" | "late" | "today" | "open";
++
++/** Days from `today` to the floor's due day: negative once it is late */
++const daysLeftOf = (floor: ProjectFloor, today: string): number => daysBetween(today, floor.window.dueOn);
++
++export const floorClockState = (floor: ProjectFloor, today: string): FloorClockState => {
++  const isCleared = Boolean(floor.clearedAt);
++  if (isCleared) return "cleared";
++  const daysLeft = daysLeftOf(floor, today);
++  const isLate = daysLeft < 0;
++  if (isLate) return "late";
++  return daysLeft === 0 ? "today" : "open";
++};
++
++/** The line of each state that does not count days */
++const STATE_LINES = {
++  cleared: "projectTower.clock.cleared",
++  late: "projectTower.clock.late",
++  today: "projectTower.clock.today",
++} as const;
++
++/** The due day as the clock says it: the weekday while it is near, the date when it is not */
++const dueDayText = (floor: ProjectFloor, daysLeft: number): string => {
++  const due = parseLocalDate(floor.window.dueOn);
++  return format(due, daysLeft <= WEEKDAY_REACH ? "EEE" : "MMM d");
++};
++
++/** "Deep Clean: due Sat, 3 days left", "Deep Clean: due today", "Deep Clean: late", "Deep Clean: cleared" */
++export const floorClockLine = (floor: ProjectFloor, phaseName: string, today: string, voice: Voice): string => {
++  const state = floorClockState(floor, today);
++  const words = { phase: phaseName };
++  const countsDays = state === "open";
++  if (!countsDays) return copyFor(STATE_LINES[state], voice, words);
++  const daysLeft = daysLeftOf(floor, today);
++  const key = daysLeft === 1 ? "projectTower.clock.dayLeft" : "projectTower.clock.daysLeft";
++  return copyFor(key, voice, { ...words, day: dueDayText(floor, daysLeft), days: daysLeft });
++};
++
++/** "Clear this floor today for ×1.6"; null when the floor is cleared or clearing it today would earn no more than x1 */
++export const bonusOfferLine = (floor: ProjectFloor, today: string, voice: Voice): string | null => {
++  const isCleared = Boolean(floor.clearedAt);
++  if (isCleared) return null;
++  const multiplier = floorMultiplier(floor.window, today);
++  const hasNoBonus = multiplier <= 1;
++  if (hasNoBonus) return null;
++  return copyFor("projectTower.clock.offer", voice, { multiplier: multiplier.toFixed(1) });
++};
++
++/** What the header shows for the floor the hero stands on */
++export interface FloorClockView {
++  floorKey: string;
++  name: string;
++  line: string;
++  offer: string | null;
++  state: FloorClockState;
++}
++
++/** The clock of the project's floor `floorKey`; null when the project has no such floor */
++export const floorClockView = (project: ProjectRecord, floorKey: string, today: string, voice: Voice): FloorClockView | null => {
++  const floor = project.floors.find((each) => each.floorKey === floorKey);
++  const hasNoFloor = !floor;
++  if (hasNoFloor) return null;
++  const name = phaseNameOf(project.typeId, floor);
++  return {
++    floorKey,
++    name,
++    line: floorClockLine(floor, name, today, voice),
++    offer: bonusOfferLine(floor, today, voice),
++    state: floorClockState(floor, today),
++  };
++};
+diff --git a/src/lib/services/projects/projectIds.ts b/src/lib/services/projects/projectIds.ts
+index dc5b8665..361626dd 100644
+--- a/src/lib/services/projects/projectIds.ts
++++ b/src/lib/services/projects/projectIds.ts
+@@ -1,10 +1,22 @@
+ /**
+  * How a project quest is told from a plain chore by its id alone. A leaf on purpose (it imports nothing): the quest
+  * completion service reads it on every approval, and must not pull the tower builder in with it.
+  */
+ 
+ /** Every project quest's id starts with this (projectQuests.projectQuestId) */
+ export const PROJECT_QUEST_PREFIX = "pq-";
+ 
+ /** Whether the quest id is a project chore's, without reading the quest */
+ export const isProjectQuestId = (questId: unknown): boolean => String(questId).startsWith(PROJECT_QUEST_PREFIX);
++
++/**
++ * The project id for a run about to start: `projectId` itself unless a run (cleared, abandoned or running) holds it, then
++ * the first of `${projectId}~2`, `~3`, ... that none holds. An abandoned run's paid log entries name its quest ids, so a
++ * restart on the same day that took the same id would read its first floor as cleared at once.
++ */
++export const freshProjectId = (projectId: string, taken: Iterable<string>): string => {
++  const held = new Set(taken);
++  let candidate = projectId;
++  for (let number = 2; held.has(candidate); number += 1) candidate = `${projectId}~${number}`;
++  return candidate;
++};
+diff --git a/src/lib/services/projects/projectProgress.ts b/src/lib/services/projects/projectProgress.ts
+index f24577b2..f4db3bb9 100644
+--- a/src/lib/services/projects/projectProgress.ts
++++ b/src/lib/services/projects/projectProgress.ts
+@@ -59,20 +59,40 @@ export function wakeFloor(
+   if (!floor) return { project: base, quests: [] };
+   const isAsleep = !floor.wokenAt;
+   const awake = stampedAwake(floor, now);
+   const own = questsOfFloor(floor, quests).map(copyOf);
+   return {
+     project: withFloor(base, awake),
+     quests: isAsleep ? own.map((quest) => woken(quest, awake.wokenAt as string)) : own,
+   };
+ }
+ 
++/** What reaching a floor changed: the record with the floor awake, and the quests that woke with it */
++export interface ArrivalWake {
++  project: ProjectRecord;
++  quests: Achievement[];
++}
++
++/**
++ * A hero reached the floor, which wakes it for the whole family (not for that hero alone): the floor and its chores
++ * carry the instant. Null when nothing wakes: the project is not running, the project has no such floor, or the floor
++ * is awake already (so waking twice changes nothing). The record and the quests given are not touched.
++ */
++export function wakeOnArrival(project: ProjectRecord, floorKey: string, quests: readonly Achievement[], now: Date): ArrivalWake | null {
++  const isRunning = project.status === "active";
++  const floor = floorOf(project, floorKey);
++  const isAsleep = Boolean(floor) && !floor?.wokenAt;
++  const canWake = isRunning && isAsleep;
++  if (!canWake) return null;
++  return wakeFloor(project, floorKey, quests, now);
++}
++
+ /** Whether the floor is awake now and was asleep in `before` */
+ const isNewlyWoken = (before: ProjectRecord, floor: ProjectFloor): boolean => {
+   const wasAwake = Boolean(floorOf(before, floor.floorKey)?.wokenAt);
+   return Boolean(floor.wokenAt) && !wasAwake;
+ };
+ 
+ /** The chores of every floor that woke between the two records, carrying the instant their floor woke */
+ export function questsWokenBy(before: ProjectRecord, after: ProjectRecord, quests: readonly Achievement[]): Achievement[] {
+   return after.floors
+     .filter((floor) => isNewlyWoken(before, floor))
+diff --git a/src/lib/services/projects/projectRecord.ts b/src/lib/services/projects/projectRecord.ts
+index 32923cc1..c1996284 100644
+--- a/src/lib/services/projects/projectRecord.ts
++++ b/src/lib/services/projects/projectRecord.ts
+@@ -20,20 +20,22 @@ export interface ProjectFloor {
+   window: PhaseWindow;
+   /** The quests of the floor's chores, in list order */
+   questIds: string[];
+   /** When the floor's quests woke: 1F at the build, the others when the floor below is settled */
+   wokenAt?: string;
+   clearedAt?: string;
+   /** What the bonus was multiplied by when the floor was cleared (floorBonus.ts) */
+   multiplier?: number;
+   /** Set once the floor's bonus is paid, so it is never paid twice */
+   bonusPaidAt?: string;
++  /** The heroes who were shown the floor's "Floor cleared!" (towerView.withFloorSeen), so each sees it once */
++  seenBy?: string[];
+ }
+ 
+ export interface ProjectReward {
+   /** What the family agreed on, in their own words */
+   text: string;
+   earnedAt?: string;
+   givenAt?: string;
+   /** The heroes who have been shown the reward's reveal */
+   seenBy: string[];
+ }
+diff --git a/src/lib/services/projects/projectService.ts b/src/lib/services/projects/projectService.ts
+index 50b02b6e..0661f81d 100644
+--- a/src/lib/services/projects/projectService.ts
++++ b/src/lib/services/projects/projectService.ts
+@@ -3,87 +3,100 @@
+  * projectProgress.ts (pure); this reads the records, asks them, and writes what they answer, in an order that leaves a
+  * crash with something to retry rather than a bonus paid twice: a settled floor wakes its quests first, then saves the
+  * record (from then on it is settled), then pays. Calls take turns, so two payments landing together settle a floor once.
+  *
+  * Settling is not tied to the floor of the chore just paid: every settling asks for ALL the running project's floors that
+  * woke, were not settled and read cleared (settleReadyFloors). So a floor whose settling failed once, or that cleared
+  * because the Game Master deleted its last open chore, is settled the next time anything asks: a payment on any floor, an
+  * arrival at the tower, a board refresh.
+  *
+  * QuestCompletionService calls `onQuestPaid` (or `onEntryPaid`, when it only has the log entry) after a project chore is
+- * paid, and wraps the call so a failure here never holds up the payment.
++ * paid, and wraps the call so a failure here never holds up the payment. The temple screen calls `onFloorReached` when a
++ * hero arrives on a floor (the floor wakes for the whole family), `readTower` for the clock and the stairs' lock, and
++ * `markFloorSeen` once it has told a hero a floor was cleared.
+  */
+ import AchievementDb, { achievementStorage, type Achievement } from "@/lib/databases/AchievementDb";
+ import { getProjectDb, type ProjectDb } from "@/lib/databases/ProjectDb";
+ import { getQuestLogDb, type QuestLogDb } from "@/lib/databases/QuestLogDb";
+ import { TempleDb, templeStorage } from "@/lib/databases/TempleDb";
++import { getTempleProgressDb, type TempleProgressDb } from "@/lib/databases/TempleProgressDb";
+ import { projectTypeOf } from "@/lib/services/core/packs/projects";
+ import { applyQuestRewards } from "@/lib/services/quests/QuestCompletionService";
+ import debug from "@/lib/utils/debug";
++import { phaseNameOf } from "./floorClock";
+ import {
+   hasSeen,
+   newestCleared,
+   openQuestIds,
+   questsWokenBy,
+   rescheduleFloors,
+   settleReady,
++  wakeOnArrival,
+   withRewardGiven,
+   withSeen,
++  type ArrivalWake,
+   type ReadySettlement,
+   type SettledFloor,
+ } from "./projectProgress";
+-import { isProjectQuestId } from "./projectIds";
++import { freshProjectId, isProjectQuestId } from "./projectIds";
+ import type { ProjectTowerInput } from "./projectQuests";
+ import { newProjectRecord, type ProjectRecord } from "./projectRecord";
+-import { ROOF_PHASE_ID } from "./projectSchedule";
+ import { buildProjectTower } from "./projectTower";
++import { clearedFloorKeys, withFloorSeen } from "./towerView";
+ 
+ /** The databases the service reads and writes; the specs hand it ones over in-memory storage */
+ export interface ProjectStores {
+   projects: Pick<ProjectDb, "getActive" | "getAll" | "save">;
+   quests: Pick<AchievementDb, "getTasks" | "get" | "set" | "remove">;
+   log: Pick<QuestLogDb, "getEntries">;
+   temples: Pick<TempleDb, "setTemple" | "remove">;
++  /** The heroes' saved walks through a tower */
++  progress: Pick<TempleProgressDb, "getProgressForTemple" | "clearProgress">;
++  /** The temple engine, which holds a run in memory after the screen is gone */
++  engine: { forgetTempleRun(templeId: string): void | Promise<void> };
+ }
+ 
+ let live: ProjectStores | null = null;
+ 
+ const liveStores = (): ProjectStores => {
+   if (!live) {
+     live = {
+       projects: getProjectDb(),
+       quests: new AchievementDb(achievementStorage),
+       log: getQuestLogDb(),
+       temples: new TempleDb(templeStorage),
++      progress: getTempleProgressDb(),
++      // Loaded when it is needed: the engine is a heavy module, and only starting and abandoning a project reach for it
++      engine: {
++        forgetTempleRun: async (templeId) => {
++          const { TempleSystem } = await import("@/lib/engine/core/dungeons/TempleSystem");
++          TempleSystem.getInstance().forgetTempleRun(templeId);
++        },
++      },
+     };
+   }
+   return live;
+ };
+ 
+ /** Calls take turns: a call reads the records, so one that starts before the last has written would read them stale */
+ let turn: Promise<unknown> = Promise.resolve();
+ 
+ const inTurn = <T>(task: () => Promise<T>): Promise<T> => {
+   const run = turn.then(task);
+   turn = run.catch(() => undefined);
+   return run;
+ };
+ 
+-/** The roof is no phase, so it has no phase name to give its bonus line */
+-const ROOF_NAME = "The Roof";
+-
+ /** What the wallet's history calls a floor: the phase's name ("Deep Clean"), the roof's, or the floor's key if the type is gone */
+ const floorNameOf = (project: ProjectRecord, floorKey: string): string => {
+   const floor = project.floors.find((each) => each.floorKey === floorKey);
+-  if (floor?.phaseId === ROOF_PHASE_ID) return ROOF_NAME;
+-  const phase = projectTypeOf(project.typeId)?.phases.find((each) => each.id === floor?.phaseId);
+-  return phase?.name ?? floorKey;
++  return floor ? phaseNameOf(project.typeId, floor) : floorKey;
+ };
+ 
+ /** One floor's bonus into each hero's pocket: XP and GP only (AP is never multiplied); one hero failing does not hold up the rest */
+ const payFloor = (project: ProjectRecord, floor: SettledFloor, at: string): void => {
+   const source = `project:${project.id}:${floor.floorKey}`;
+   const label = `Floor bonus: ${floorNameOf(project, floor.floorKey)}`;
+   for (const [heroId, grant] of Object.entries(floor.grants)) {
+     try {
+       applyQuestRewards(heroId, { xp: grant.xp, gp: grant.gp, ap: 0 }, source, at, label);
+     } catch (error) {
+@@ -140,34 +153,116 @@ export async function onEntryPaid(questId: string, at: string, stores: ProjectSt
+  * projectProgress.settleReady), and commits it. Safe to ask any time and as often as wanted: a floor is settled once.
+  * Null when there is nothing to settle or no project is running.
+  */
+ export function settleReadyFloors(now: Date = new Date(), stores: ProjectStores = liveStores()): Promise<ReadySettlement | null> {
+   return inTurn(async () => {
+     const project = await stores.projects.getActive();
+     return project ? settleAndCommit(project, now.toISOString(), now, stores) : null;
+   });
+ }
+ 
++/** What reaching a floor did: the chores that woke with it, and the floors that were ready and got settled */
++export interface FloorArrival {
++  woken: Achievement[];
++  settled: ReadySettlement | null;
++}
++
++/** An arrival's wake, committed the way a settling's is: the quests first, then the record */
++const commitArrival = async (arrival: ArrivalWake, stores: ProjectStores): Promise<void> => {
++  for (const quest of arrival.quests) await stores.quests.set(String(quest.id), quest);
++  await stores.projects.save(arrival.project);
++};
++
++/**
++ * A hero reached the floor of the running project (walking in, stairs, a pit, a teleport): the floor wakes for the whole
++ * family if it was asleep, and whatever is ready to settle is settled (a floor emptied by deleted chores settles here,
++ * and its climb goes on). Waking twice changes nothing. Null when no project is running.
++ */
++export function onFloorReached(floorKey: string, now: Date = new Date(), stores: ProjectStores = liveStores()): Promise<FloorArrival | null> {
++  return inTurn(async () => {
++    const project = await stores.projects.getActive();
++    if (!project) return null;
++    const arrival = wakeOnArrival(project, floorKey, await stores.quests.getTasks(), now);
++    if (arrival) await commitArrival(arrival, stores);
++    const settled = await settleAndCommit(arrival?.project ?? project, now.toISOString(), now, stores);
++    return { woken: arrival?.quests ?? [], settled };
++  });
++}
++
++/** The running project as the temple and the town read it: the record, and the floors whose chores were all paid */
++export interface TowerSnapshot {
++  project: ProjectRecord;
++  cleared: string[];
++}
++
++/** The running project and which of its floors read cleared (settled or not yet); null when none is running */
++export function readTower(stores: ProjectStores = liveStores()): Promise<TowerSnapshot | null> {
++  return inTurn(async () => {
++    const project = await stores.projects.getActive();
++    if (!project) return null;
++    const [quests, entries] = await Promise.all([stores.quests.getTasks(), stores.log.getEntries()]);
++    return { project, cleared: clearedFloorKeys(project, quests, entries) };
++  });
++}
++
++/** The hero was shown the "Floor cleared!" of this floor of the running project; once is enough. Quiet when none is running. */
++export function markFloorSeen(heroId: string, floorKey: string, stores: ProjectStores = liveStores()): Promise<void> {
++  return inTurn(async () => {
++    const project = await stores.projects.getActive();
++    if (!project) return;
++    const told = withFloorSeen(project, floorKey, heroId);
++    const hasNewMark = told !== project;
++    if (hasNewMark) await stores.projects.save(told);
++  });
++}
++
++/** One hero's saved walk could not be forgotten: said, never thrown (the worst it leaves is a hero resuming in the old tower) */
++const warnIfFailed = (result: PromiseSettledResult<unknown>, heroId: string, templeId: string): void => {
++  const didFail = result.status === "rejected";
++  if (didFail) debug.warn(`[Projects] could not forget ${heroId}'s walk through ${templeId}`, result.reason);
++};
++
++/**
++ * A tower about to be raised, or taken down, must not be walked from an old run: every hero's saved walk through the
++ * temple is cleared, and the run the temple engine still holds in memory is dropped (it would otherwise be saved over the
++ * cleared walk on the next visit). A failure is said and never stops the project from starting or being abandoned.
++ */
++const forgetRuns = async (templeId: string, stores: ProjectStores): Promise<void> => {
++  try {
++    const walks = await stores.progress.getProgressForTemple(templeId);
++    const cleared = await Promise.allSettled(walks.map((walk) => stores.progress.clearProgress(walk.userId, templeId)));
++    cleared.forEach((result, index) => warnIfFailed(result, walks[index].userId, templeId));
++    await stores.engine.forgetTempleRun(templeId);
++  } catch (error) {
++    debug.warn(`[Projects] could not forget the runs in ${templeId}`, error);
++  }
++};
++
+ /**
+  * Builds the tower for the input and saves its temple, its quests and the project record (what is already in the
+  * databases stays: the temple is replaced under its own id, the quests are added). One project runs at a time. The input
+- * carries the heroes, which decide whose big chores wait for the Game Master.
++ * carries the heroes, which decide whose big chores wait for the Game Master. A run never takes the id of an earlier one
++ * (an abandoned run started the same day has it): the new tower is built under a fresh id, and the heroes' old walks in
++ * the type's tower are forgotten.
+  */
+ export function startProject(input: ProjectTowerInput, rewardText: string, stores: ProjectStores = liveStores()): Promise<ProjectRecord> {
+   return inTurn(async () => {
+     const running = await stores.projects.getActive();
+     if (running) throw new Error(`The project ${running.id} is already running`);
+-    const tower = buildProjectTower(input);
+-    const record = newProjectRecord(tower, input, rewardText);
++    const held = (await stores.projects.getAll()).map((each) => each.id);
++    const fresh = { ...input, projectId: freshProjectId(input.projectId, held) };
++    const tower = buildProjectTower(fresh);
++    const record = newProjectRecord(tower, fresh, rewardText);
+     await stores.temples.setTemple(tower.record);
+     for (const quest of tower.quests) await stores.quests.set(String(quest.id), quest);
+     await stores.projects.save(record);
++    await forgetRuns(tower.record.id, stores);
+     return record;
+   });
+ }
+ 
+ /**
+  * Moves the end of the running project to `newEndOn`: the floors not cleared are spread again from `today` to it, and
+  * their quests follow (see rescheduleFloors). Throws for an end before today or too near for the floors left, and when
+  * no project is running; nothing is written then.
+  */
+ export function extendProject(newEndOn: string, today: string, stores: ProjectStores = liveStores()): Promise<ProjectRecord> {
+@@ -190,20 +285,21 @@ export function extendProject(newEndOn: string, today: string, stores: ProjectSt
+ export function abandonProject(stores: ProjectStores = liveStores()): Promise<void> {
+   return inTurn(async () => {
+     const project = await stores.projects.getActive();
+     if (!project) return;
+     const [quests, entries] = await Promise.all([stores.quests.getTasks(), stores.log.getEntries()]);
+     const open = openQuestIds(project, quests, entries);
+     // The record goes first: a run left half taken apart must not stay active, to be settled over chores that are gone
+     await stores.projects.save({ ...project, status: "abandoned" });
+     for (const id of open) await stores.quests.remove(id);
+     await stores.temples.remove(project.templeId);
++    await forgetRuns(project.templeId, stores);
+   });
+ }
+ 
+ /** The reward was handed over: stamps the newest cleared project whose reward was earned and not given yet */
+ export function markRewardGiven(stores: ProjectStores = liveStores()): Promise<void> {
+   return inTurn(async () => {
+     const isToGive = (record: ProjectRecord): boolean => Boolean(record.reward.earnedAt) && !record.reward.givenAt;
+     const record = newestCleared(await stores.projects.getAll(), isToGive);
+     if (record) await stores.projects.save(withRewardGiven(record, new Date()));
+   });
+diff --git a/src/lib/services/projects/towerPrompts.ts b/src/lib/services/projects/towerPrompts.ts
+new file mode 100644
+index 00000000..98a2b060
+--- /dev/null
++++ b/src/lib/services/projects/towerPrompts.ts
+@@ -0,0 +1,39 @@
++/**
++ * What the tower says in the game's own prompt (never a native alert): the fanfare for a floor just cleared, with the
++ * early bonus when there was one, and the Game Master's last question before a project is given up. The wording is the
++ * `projectTower.*` lines of the copy catalogue; this turns it into the prompt to show, so the screens stay thin and the
++ * words are tested without one.
++ */
++import { yesNoOf, type RevealPromptOptions } from "@/components/organisms/RevealPrompt/revealPrompt";
++import { copyFor } from "@/lib/services/copy/copy";
++import type { Voice } from "@/lib/services/copy/voices";
++import type { ProjectFloor } from "./projectRecord";
++
++/** The multiplier above which a cleared floor earned a bonus */
++const NO_BONUS = 1;
++
++/** Who asks the Game Master before a project is given up */
++const TOWER_KEEPER = "Tower Keeper";
++
++/**
++ * "Floor cleared!" for a floor of the record: the phase's name, and the early-finish multiplier when it was above x1
++ * (coins rise with a bonus, the tablet without one). One Onward goes on; Escape is Onward too.
++ */
++export const floorClearedPrompt = (floor: ProjectFloor, phaseName: string, voice: Voice): RevealPromptOptions => {
++  const multiplier = floor.multiplier ?? NO_BONUS;
++  const hasBonus = multiplier > NO_BONUS;
++  const lines = [copyFor("projectTower.floorCleared.name", voice, { phase: phaseName })];
++  if (hasBonus) lines.push(copyFor("projectTower.floorCleared.bonus", voice, { multiplier: multiplier.toFixed(1) }));
++  return {
++    title: copyFor("projectTower.floorCleared.title", voice),
++    sprite: hasBonus ? "coins" : "tablet",
++    glow: "gold",
++    lines,
++    choices: [{ id: "onward", label: "Onward", icon: "arrow-right", tone: "primary" }],
++    cancelId: "onward",
++  };
++};
++
++/** "Abandon The Spring Spire? ...": yes gives the project up, no (or Escape) keeps it */
++export const abandonPrompt = (towerName: string, voice: Voice): RevealPromptOptions =>
++  yesNoOf(TOWER_KEEPER, copyFor("projectTower.abandon.ask", voice, { tower: towerName }), { yes: "Abandon", no: "Keep it" }, { accent: "townHall", sprite: "tablet" });
+diff --git a/src/lib/services/projects/towerView.ts b/src/lib/services/projects/towerView.ts
+new file mode 100644
+index 00000000..7282f368
+--- /dev/null
++++ b/src/lib/services/projects/towerView.ts
+@@ -0,0 +1,78 @@
++/**
++ * What the screens read off the running tower, kept out of them: which floor is the family's to clear now, which floors
++ * read cleared (the temple's stairs climb from those), which cleared floors a hero was not yet told about, and whether
++ * an end day can be asked for. Pure: the record, the quests and the quest log's entries go in; nothing is stored here.
++ */
++import type { Achievement } from "@/lib/databases/AchievementDb";
++import type { QuestLogEntry } from "@/lib/databases/QuestLogDb";
++import { dateKey, parseLocalDate } from "@/lib/services/core/packs/packCommon";
++import { phaseNameOf } from "./floorClock";
++import { isFloorCleared } from "./projectProgress";
++import type { ProjectFloor, ProjectRecord } from "./projectRecord";
++import { ROOF_PHASE_ID } from "./projectSchedule";
++
++const isAwakeAndOpen = (floor: ProjectFloor): boolean => Boolean(floor.wokenAt) && !floor.clearedAt;
++
++const isNotCleared = (floor: ProjectFloor): boolean => !floor.clearedAt;
++
++/**
++ * The floor the family is on: the lowest one that is awake and not cleared (a higher floor woken by arriving early does
++ * not take the place of an open one below it), else the lowest not cleared, else the top floor once all are.
++ */
++export const currentFloorOf = (project: ProjectRecord): ProjectFloor | undefined => {
++  const { floors } = project;
++  return floors.find(isAwakeAndOpen) ?? floors.find(isNotCleared) ?? floors[floors.length - 1];
++};
++
++export type FloorRowState = "cleared" | "open" | "asleep";
++
++/** A floor in the tower sheet's list */
++export interface FloorRow {
++  floorKey: string;
++  name: string;
++  state: FloorRowState;
++}
++
++/** Cleared once settled (whatever its due day), open while awake, asleep until reached or the floor below clears */
++const rowStateOf = (floor: ProjectFloor): FloorRowState => {
++  if (floor.clearedAt) return "cleared";
++  return floor.wokenAt ? "open" : "asleep";
++};
++
++/** Every floor of the tower, bottom to top, for the sheet's list */
++export const floorRowsOf = (project: ProjectRecord): FloorRow[] =>
++  project.floors.map((floor) => ({ floorKey: floor.floorKey, name: phaseNameOf(project.typeId, floor), state: rowStateOf(floor) }));
++
++/** The keys of the floors whose chores were all paid, settled or not yet; a floor with every chore deleted reads cleared too */
++export const clearedFloorKeys = (project: ProjectRecord, quests: readonly Achievement[], paid: readonly QuestLogEntry[]): string[] =>
++  project.floors.filter((floor) => isFloorCleared(floor, quests, paid)).map((floor) => floor.floorKey);
++
++export const hasSeenFloor = (floor: ProjectFloor, heroId: string): boolean => (floor.seenBy ?? []).includes(heroId);
++
++const isToldAbout = (floor: ProjectFloor, heroId: string): boolean => {
++  const isRoof = floor.phaseId === ROOF_PHASE_ID;
++  return Boolean(floor.clearedAt) && !isRoof && !hasSeenFloor(floor, heroId);
++};
++
++/**
++ * The cleared floors a hero has not been told about, lowest first. The roof is left out: its clear is the project's
++ * finish, which the reward and the credits tell.
++ */
++export const unseenClearedFloors = (project: ProjectRecord, heroId: string): ProjectFloor[] =>
++  project.floors.filter((floor) => isToldAbout(floor, heroId));
++
++/** The record with the hero among those told about the floor; the same record when they already are, or the floor is not there */
++export const withFloorSeen = (project: ProjectRecord, floorKey: string, heroId: string): ProjectRecord => {
++  const floor = project.floors.find((each) => each.floorKey === floorKey);
++  const hasNothingToAdd = !floor || hasSeenFloor(floor, heroId);
++  if (hasNothingToAdd) return project;
++  const told: ProjectFloor = { ...floor, seenBy: [...(floor.seenBy ?? []), heroId] };
++  return { ...project, floors: project.floors.map((each) => (each.floorKey === floorKey ? told : each)) };
++};
++
++/** Why a new end day cannot be asked for: not a real YYYY-MM-DD day ("invalid"), or before today ("past"); null when it can */
++export const endDateProblem = (newEndOn: string, today: string): "invalid" | "past" | null => {
++  const isRealDay = /^\d{4}-\d{2}-\d{2}$/.test(newEndOn) && dateKey(parseLocalDate(newEndOn)) === newEndOn;
++  if (!isRealDay) return "invalid";
++  return newEndOn < today ? "past" : null;
++};
+diff --git a/tests/unit/ProjectTowerSheet.spec.ts b/tests/unit/ProjectTowerSheet.spec.ts
+new file mode 100644
+index 00000000..f6bb090f
+--- /dev/null
++++ b/tests/unit/ProjectTowerSheet.spec.ts
+@@ -0,0 +1,307 @@
++import { flushPromises, mount } from "@vue/test-utils";
++import { addDays, format } from "date-fns";
++import { createPinia, setActivePinia } from "pinia";
++import ProjectTowerSheet from "@/app/Console/MyPortal/HomeTown/components/ProjectTowerSheet.vue";
++import { dateKey } from "@/lib/services/core/packs/packCommon";
++import { floorMultiplier } from "@/lib/services/projects/floorBonus";
++import type { ProjectFloor, ProjectRecord } from "@/lib/services/projects/projectRecord";
++import { abandonProject, extendProject, readTower, settleReadyFloors } from "@/lib/services/projects/projectService";
++import { useUserStore } from "@/lib/store/stores/user";
++
++/**
++ * The Hometown tower sheet: what a hero reads of the running tower (its name, the floor they are on, that floor's clock
++ * and bonus offer) and what only the Game Master can do (move the end date, abandon the project after an in-world
++ * confirm). The Ionic frame, the project service, the toast, the sound and the reveal prompt are stubs; the stores, the
++ * rules and the copy are real.
++ */
++
++const mockToast = jest.fn();
++let mockIsGameMaster = false;
++
++jest.mock("@/hooks/useToast", () => ({ __esModule: true, useToast: () => ({ showToast: mockToast }) }));
++jest.mock("@/assets/fx", () => ({ __esModule: true, play$fx: jest.fn(), default: {} }));
++jest.mock("@/router/_Guards/gm.guard", () => ({ __esModule: true, canAccessGameMaster: () => mockIsGameMaster }));
++jest.mock("@/lib/services/projects/projectService", () => ({
++  __esModule: true,
++  settleReadyFloors: jest.fn(),
++  readTower: jest.fn(),
++  extendProject: jest.fn(),
++  abandonProject: jest.fn(),
++}));
++jest.mock("@/lib/engine/audio/speech", () => ({
++  __esModule: true,
++  speak: jest.fn(() => true),
++  stop: jest.fn(),
++  hasReadingVoice: () => false,
++  onReadingVoiceChange: () => () => undefined,
++}));
++jest.mock("@/lib/api", () => ({ __esModule: true, default: { get: jest.fn() } }));
++jest.mock("@/lib/databases/ProfileDb", () => ({ __esModule: true, ProfileDb: class { setProfile() { return Promise.resolve(); } }, default: class {} }));
++jest.mock("@/lib/databases/profileStorage", () => ({ __esModule: true, profileStorage: {}, default: {} }));
++jest.mock("@/lib/services/gp/GPService", () => ({ getGPService: () => ({ syncGP: jest.fn() }) }));
++jest.mock("@/lib/services/notifications/notify", () => ({ notify: jest.fn() }));
++
++const settle = settleReadyFloors as jest.Mock;
++const read = readTower as jest.Mock;
++const extend = extendProject as jest.Mock;
++const abandon = abandonProject as jest.Mock;
++
++const slot = { template: "<div><slot /></div>" };
++const stubs = {
++  IonModal: { props: ["isOpen"], template: "<div class='modal-stub'><slot /></div>" },
++  IonHeader: slot,
++  IonToolbar: slot,
++  IonFooter: slot,
++  IonContent: slot,
++  XpCloseButton: { template: "<button class='close-stub' data-test='sheet-close'></button>" },
++  // The in-world prompt: each choice is a button that answers it
++  XpRevealPrompt: {
++    props: ["prompt"],
++    emits: ["respond"],
++    template:
++      "<div v-if='prompt' data-test='prompt'><p v-for='line in prompt.options.lines' :key='line'>{{ line }}</p><button v-for='choice in prompt.options.choices' :key='choice.id' :data-test=\"'answer-' + choice.id\" @click=\"$emit('respond', { id: choice.id, amount: null })\">{{ choice.label }}</button></div>",
++  },
++};
++
++const TODAY = dateKey(new Date());
++const inDays = (days: number): string => dateKey(addDays(new Date(), days));
++const aged = (years: number): string => `${new Date().getFullYear() - years}-01-01`;
++
++const floorOf = (floorKey: string, phaseId: string, opensIn: number, dueIn: number, extra: Partial<ProjectFloor> = {}): ProjectFloor => ({
++  floorKey,
++  phaseId,
++  window: { phaseId, opensOn: inDays(opensIn), dueOn: inDays(dueIn) },
++  questIds: [`pq-${floorKey}`],
++  ...extra,
++});
++
++/** Spring Cleaning on its second floor: Declutter cleared early (its day still ahead), Deep Clean open, due in 3 of its 10 days */
++const projectOf = (floors?: ProjectFloor[]): ProjectRecord => ({
++  id: `spring-cleaning-${inDays(-7)}`,
++  typeId: "spring-cleaning",
++  templeId: "gen-project-spring-cleaning",
++  status: "active",
++  startOn: inDays(-7),
++  endOn: inDays(10),
++  house: { rooms: { kitchen: 1 } },
++  floors: floors ?? [
++    floorOf("1F", "declutter", -7, 5, { wokenAt: "2027-04-01T09:00:00.000Z", clearedAt: "2027-04-02T09:00:00.000Z", multiplier: 2 }),
++    floorOf("2F", "deep-clean", -6, 3, { wokenAt: "2027-04-02T09:00:00.000Z" }),
++    floorOf("3F", "organize", 4, 7),
++    floorOf("4F", "final-inspection", 8, 10),
++    floorOf("5F", "roof", 8, 10),
++  ],
++  chores: [],
++  reward: { text: "Pizza night", seenBy: [] },
++  creditsSeenBy: [],
++});
++
++const mountSheet = async (options: { isGameMaster?: boolean; project?: ProjectRecord | null; cleared?: string[] } = {}) => {
++  mockIsGameMaster = options.isGameMaster ?? false;
++  const project = options.project === undefined ? projectOf() : options.project;
++  read.mockResolvedValue(project ? { project, cleared: options.cleared ?? [] } : null);
++  setActivePinia(createPinia());
++  const store = useUserStore();
++  store.addUser({ id: "lia", isAdult: false, birthday: aged(6), name: { first: "Lia", nick: "Lia" } } as never);
++  store.loginUser(store.users.lia);
++  const wrapper = mount(ProjectTowerSheet, { props: { open: true }, global: { stubs } });
++  await flushPromises();
++  return wrapper;
++};
++
++type Sheet = Awaited<ReturnType<typeof mountSheet>>;
++
++const tap = async (wrapper: Sheet, test: string) => {
++  await wrapper.get(`[data-test="${test}"]`).trigger("click");
++  await flushPromises();
++};
++
++beforeEach(() => {
++  for (const mock of [mockToast, settle, read, extend, abandon]) mock.mockReset();
++  settle.mockResolvedValue(null);
++  extend.mockResolvedValue({});
++  abandon.mockResolvedValue(undefined);
++});
++
++describe("what a hero reads in the tower sheet", () => {
++  it("shows the tower's name, the floor they are on and its clock", async () => {
++    const sheet = await mountSheet();
++
++    expect(sheet.get('[data-test="sheet-title"]').text()).toBe("The Spring Spire");
++    expect(sheet.get('[data-test="current-floor"]').text()).toContain("2F");
++    expect(sheet.get('[data-test="current-floor"]').text()).toContain("Deep Clean");
++    const due = format(addDays(new Date(), 3), "EEE");
++    expect(sheet.get('[data-test="floor-clock"]').text()).toBe(`Deep Clean: due ${due}, 3 days left`);
++  });
++
++  it("offers the bonus of clearing the floor today", async () => {
++    const sheet = await mountSheet();
++    const multiplier = floorMultiplier(projectOf().floors[1].window, TODAY);
++
++    expect(multiplier).toBeGreaterThan(1);
++    expect(sheet.get('[data-test="bonus-offer"]').text()).toBe(`Clear this floor today for ×${multiplier.toFixed(1)}`);
++  });
++
++  it("shows no offer once the floor is late, and reads late", async () => {
++    const late = projectOf([floorOf("1F", "declutter", -9, -1, { wokenAt: "2027-04-01T09:00:00.000Z" })]);
++    const sheet = await mountSheet({ project: late });
++
++    expect(sheet.get('[data-test="floor-clock"]').text()).toBe("Declutter: late");
++    expect(sheet.find('[data-test="bonus-offer"]').exists()).toBe(false);
++  });
++
++  it("reads 'due today' on the due day", async () => {
++    const dueToday = projectOf([floorOf("1F", "declutter", -9, 0, { wokenAt: "2027-04-01T09:00:00.000Z" })]);
++    const sheet = await mountSheet({ project: dueToday });
++    expect(sheet.get('[data-test="floor-clock"]').text()).toBe("Declutter: due today");
++  });
++
++  it("lists every floor with where it stands, a floor cleared early as cleared and never as late", async () => {
++    const sheet = await mountSheet();
++    const rows = sheet.findAll('[data-test="floor-row"]');
++
++    expect(rows).toHaveLength(5);
++    expect(rows[0].attributes("data-state")).toBe("cleared");
++    expect(rows[0].text()).toContain("Declutter");
++    expect(rows[1].attributes("data-state")).toBe("open");
++    expect(rows[2].attributes("data-state")).toBe("asleep");
++    expect(rows[4].text()).toContain("The Roof");
++    expect(sheet.text()).not.toContain(": late");
++  });
++
++  it("settles what is ready before it reads the tower", async () => {
++    await mountSheet();
++    expect(settle).toHaveBeenCalledTimes(1);
++    expect(settle.mock.invocationCallOrder[0]).toBeLessThan(read.mock.invocationCallOrder[0]);
++  });
++
++  it("shows no Game Master controls to a hero", async () => {
++    const sheet = await mountSheet({ isGameMaster: false });
++    expect(sheet.find('[data-test="move-end"]').exists()).toBe(false);
++    expect(sheet.find('[data-test="abandon"]').exists()).toBe(false);
++  });
++
++  it("lets a hero enter the tower", async () => {
++    const sheet = await mountSheet();
++    await tap(sheet, "enter");
++    expect(sheet.emitted("enter")).toHaveLength(1);
++  });
++
++  it("still opens when settling fails: the tower is read all the same", async () => {
++    settle.mockRejectedValue(new Error("storage is full"));
++    const sheet = await mountSheet();
++    expect(sheet.get('[data-test="sheet-title"]').text()).toBe("The Spring Spire");
++  });
++});
++
++describe("what only the Game Master can do", () => {
++  it("sees Move the end date and Abandon project as well", async () => {
++    const sheet = await mountSheet({ isGameMaster: true });
++    expect(sheet.get('[data-test="move-end"]').text()).toBe("Move the end date");
++    expect(sheet.get('[data-test="abandon"]').text()).toBe("Abandon project");
++    expect(sheet.get('[data-test="sheet-title"]').text()).toBe("The Spring Spire");
++  });
++
++  it("moves the end date: the day picked and today go to extendProject, and the tower is read again", async () => {
++    const sheet = await mountSheet({ isGameMaster: true });
++    await tap(sheet, "move-end");
++
++    await sheet.get('[data-test="end-date"]').setValue(inDays(20));
++    await tap(sheet, "end-move");
++
++    expect(extend).toHaveBeenCalledWith(inDays(20), TODAY);
++    expect(read).toHaveBeenCalledTimes(2);
++    expect(mockToast).toHaveBeenCalledTimes(1);
++    expect(sheet.emitted("changed")).toHaveLength(1);
++  });
++
++  it("starts the date picker on the project's end, no earlier than today", async () => {
++    const sheet = await mountSheet({ isGameMaster: true });
++    await tap(sheet, "move-end");
++    expect((sheet.get('[data-test="end-date"]').element as HTMLInputElement).value).toBe(inDays(10));
++    expect(sheet.get('[data-test="end-date"]').attributes("min")).toBe(TODAY);
++  });
++
++  it("refuses a day before today: nothing is asked of the service and the sheet says why", async () => {
++    const sheet = await mountSheet({ isGameMaster: true });
++    await tap(sheet, "move-end");
++
++    await sheet.get('[data-test="end-date"]').setValue(inDays(-1));
++    await tap(sheet, "end-move");
++
++    expect(extend).not.toHaveBeenCalled();
++    expect(sheet.get('[data-test="end-problem"]').text()).not.toBe("");
++  });
++
++  it("says so, and stays open, when the service refuses the day (too near for the floors left)", async () => {
++    extend.mockRejectedValue(new RangeError("too near"));
++    const sheet = await mountSheet({ isGameMaster: true });
++    await tap(sheet, "move-end");
++
++    await sheet.get('[data-test="end-date"]').setValue(inDays(1));
++    await tap(sheet, "end-move");
++
++    expect(sheet.get('[data-test="end-problem"]').text()).not.toBe("");
++    expect(sheet.emitted("changed")).toBeUndefined();
++    expect(sheet.emitted("close")).toBeUndefined();
++  });
++
++  it("asks before abandoning, and does it only on a yes", async () => {
++    const sheet = await mountSheet({ isGameMaster: true });
++
++    await tap(sheet, "abandon");
++    expect(sheet.find('[data-test="prompt"]').exists()).toBe(true);
++    expect(abandon).not.toHaveBeenCalled();
++
++    await tap(sheet, "answer-yes");
++    expect(abandon).toHaveBeenCalledTimes(1);
++    expect(sheet.emitted("abandoned")).toHaveLength(1);
++    expect(sheet.emitted("close")).toHaveLength(1);
++  });
++
++  it("leaves the project alone on a no", async () => {
++    const sheet = await mountSheet({ isGameMaster: true });
++
++    await tap(sheet, "abandon");
++    await tap(sheet, "answer-no");
++
++    expect(abandon).not.toHaveBeenCalled();
++    expect(sheet.emitted("abandoned")).toBeUndefined();
++  });
++
++  it("stays open and says so when the project cannot be abandoned", async () => {
++    abandon.mockRejectedValue(new Error("boom"));
++    const sheet = await mountSheet({ isGameMaster: true });
++
++    await tap(sheet, "abandon");
++    await tap(sheet, "answer-yes");
++
++    expect(mockToast).toHaveBeenCalledTimes(1);
++    expect(sheet.emitted("abandoned")).toBeUndefined();
++    expect(sheet.emitted("close")).toBeUndefined();
++  });
++});
++
++describe("with no tower standing", () => {
++  it("says so and offers nothing to do, leaving a seam for the trophy", async () => {
++    const sheet = await mountSheet({ project: null, isGameMaster: true });
++
++    expect(sheet.get('[data-test="empty"]').text()).not.toBe("");
++    expect(sheet.find('[data-test="enter"]').exists()).toBe(false);
++    expect(sheet.find('[data-test="move-end"]').exists()).toBe(false);
++    expect(sheet.find('[data-test="abandon"]').exists()).toBe(false);
++  });
++
++  it("gives the empty state to a slot, so the trophy can take its place", async () => {
++    read.mockResolvedValue(null);
++    setActivePinia(createPinia());
++    const wrapper = mount(ProjectTowerSheet, {
++      props: { open: true },
++      slots: { empty: "<p data-test='trophy'>Trophies</p>" },
++      global: { stubs },
++    });
++    await flushPromises();
++    expect(wrapper.find('[data-test="trophy"]').exists()).toBe(true);
++    expect(wrapper.find('[data-test="empty"]').exists()).toBe(false);
++  });
++});
+diff --git a/tests/unit/TempleGroundsModules.spec.ts b/tests/unit/TempleGroundsModules.spec.ts
+index 73d3844b..60cb9b56 100644
+--- a/tests/unit/TempleGroundsModules.spec.ts
++++ b/tests/unit/TempleGroundsModules.spec.ts
+@@ -1,14 +1,27 @@
+ import { defineComponent, ref } from "vue";
+-import { mount } from "@vue/test-utils";
++import { addDays, format } from "date-fns";
++import { flushPromises, mount } from "@vue/test-utils";
+ import { getTempleWorldLocation } from "@/app/Console/TempleGrounds/templeGrounds/useTempleMeta";
++import { useProjectTower } from "@/app/Console/TempleGrounds/templeGrounds/useProjectTower";
+ import { resolveSwipeDirection, useTempleMovement } from "@/app/Console/TempleGrounds/templeGrounds/useTempleMovement";
++import { dateKey } from "@/lib/services/core/packs/packCommon";
++import type { ProjectFloor, ProjectRecord } from "@/lib/services/projects/projectRecord";
++import { markFloorSeen, onFloorReached, readTower } from "@/lib/services/projects/projectService";
++
++// The tower in play reads and writes the project through its service: the screen's composable is tested over a stub of it
++jest.mock("@/lib/services/projects/projectService", () => ({
++  __esModule: true,
++  onFloorReached: jest.fn(),
++  readTower: jest.fn(),
++  markFloorSeen: jest.fn(),
++}));
+ 
+ // Characterization: what the temple screen's pure helpers return today, pinned when they left TempleGrounds.ts
+ 
+ describe("getTempleWorldLocation", () => {
+   it.each([
+     ["wind-temple", "plains", "world-plains"],
+     ["water-temple", "islands", "world-islands"],
+     ["earth-temple", "forest", "world-forest"],
+     ["fire-temple", "mountains", "world-mountains"],
+     ["ice-temple", "ice", "world-ice"],
+@@ -124,10 +137,211 @@ describe("useTempleMovement: what a tap or a swipe toward each kind of side does
+     const locked = walk("locked", { locked: true });
+     locked.movement.handleMove("west");
+     expect(locked.deps.showLockedDoor).toHaveBeenCalledWith("west");
+     expect(locked.deps.showCrackedWall).not.toHaveBeenCalled();
+ 
+     const boss = walk("master");
+     boss.movement.handleMove("east");
+     expect(boss.deps.showLockedDoor).toHaveBeenCalledWith("east");
+   });
+ });
++
++describe("useProjectTower: the tower in play on the temple screen", () => {
++  const TOWER = "gen-project-spring-cleaning";
++  const reach = onFloorReached as jest.Mock;
++  const readIt = readTower as jest.Mock;
++  const seen = markFloorSeen as jest.Mock;
++  const templeSystem = { whenProgressReady: jest.fn(async () => undefined), refreshQuestRooms: jest.fn(async () => undefined) };
++
++  const inDays = (days: number): string => dateKey(addDays(new Date(), days));
++  const floorOf = (floorKey: string, phaseId: string, dueIn: number, extra: Partial<ProjectFloor> = {}): ProjectFloor => ({
++    floorKey,
++    phaseId,
++    window: { phaseId, opensOn: inDays(dueIn - 9), dueOn: inDays(dueIn) },
++    questIds: [`pq-${floorKey}`],
++    wokenAt: "2027-04-01T09:00:00.000Z",
++    ...extra,
++  });
++  const projectOf = (floors: ProjectFloor[]): ProjectRecord => ({
++    id: "spring-cleaning-2027-04-01",
++    typeId: "spring-cleaning",
++    templeId: TOWER,
++    status: "active",
++    startOn: inDays(-6),
++    endOn: inDays(10),
++    house: { rooms: { kitchen: 1 } },
++    floors,
++    chores: [],
++    reward: { text: "Pizza night", seenBy: [] },
++    creditsSeenBy: [],
++  });
++  const openTower = (): ProjectRecord => projectOf([floorOf("1F", "declutter", 3), floorOf("2F", "deep-clean", 6, { wokenAt: undefined })]);
++
++  /** The temple screen's tower composable over a temple, shown (Ionic's ionViewDidEnter) when the test says so */
++  const screen = (temple: string, level = "1F") => {
++    const currentLevel = ref(level);
++    let tower!: ReturnType<typeof useProjectTower>;
++    const wrapper = mount(
++      defineComponent({
++        setup() {
++          tower = useProjectTower({ temple, heroId: "kai", whenOpened: Promise.resolve(true), currentLevel, templeSystem: templeSystem as never });
++          return { ready: true };
++        },
++        render: () => null,
++      })
++    );
++    const vm = wrapper.vm as unknown as { onIonViewDidEnter?: Array<() => void> };
++    const showPage = async () => {
++      for (const hook of vm.onIonViewDidEnter ?? []) hook();
++      await flushPromises();
++    };
++    return { tower, currentLevel, showPage };
++  };
++
++  beforeEach(() => {
++    for (const mock of [reach, readIt, seen, templeSystem.whenProgressReady, templeSystem.refreshQuestRooms]) mock.mockClear();
++    reach.mockResolvedValue({ woken: [], settled: null });
++    readIt.mockResolvedValue({ project: openTower(), cleared: [] });
++    seen.mockResolvedValue(undefined);
++  });
++
++  it("does nothing for any other temple: no wake, no read, no clock, no lock", async () => {
++    const { tower, showPage } = screen("wind-temple");
++
++    await showPage();
++
++    expect(reach).not.toHaveBeenCalled();
++    expect(readIt).not.toHaveBeenCalled();
++    expect(tower.floorClock.value).toBeNull();
++    expect(tower.isFloorCleared("1F")).toBeUndefined();
++    expect(tower.towerPrompt.value).toBeNull();
++  });
++
++  it("wakes the floor the hero stands on when the page shows, and reads the tower", async () => {
++    const { showPage } = screen(TOWER, "2F");
++
++    await showPage();
++
++    expect(reach).toHaveBeenCalledWith("2F", expect.any(Date));
++    expect(readIt).toHaveBeenCalled();
++  });
++
++  it("wakes the floor the hero arrives on as they climb", async () => {
++    const { currentLevel, showPage } = screen(TOWER, "1F");
++    await showPage();
++    reach.mockClear();
++
++    currentLevel.value = "2F";
++    await flushPromises();
++
++    expect(reach).toHaveBeenCalledWith("2F", expect.any(Date));
++  });
++
++  it("has the rooms read the hero's board again each time, after the wake: the chores woken since the run read it must fight", async () => {
++    const { showPage } = screen(TOWER);
++
++    await showPage();
++
++    expect(templeSystem.refreshQuestRooms).toHaveBeenCalledWith(TOWER);
++    expect(reach.mock.invocationCallOrder[0]).toBeLessThan(templeSystem.refreshQuestRooms.mock.invocationCallOrder[0]);
++    expect(templeSystem.refreshQuestRooms.mock.invocationCallOrder[0]).toBeLessThan(readIt.mock.invocationCallOrder[0]);
++  });
++
++  it("reads the board again even when the wake failed, and keeps going when the board cannot be read", async () => {
++    reach.mockRejectedValue(new Error("boom"));
++    templeSystem.refreshQuestRooms.mockRejectedValueOnce(new Error("no board"));
++    const { tower, showPage } = screen(TOWER);
++
++    await showPage();
++
++    expect(templeSystem.refreshQuestRooms).toHaveBeenCalledTimes(1);
++    expect(tower.floorClock.value).not.toBeNull();
++  });
++
++  it("lets the stairs climb only from a floor that reads cleared", async () => {
++    readIt.mockResolvedValue({ project: openTower(), cleared: ["1F"] });
++    const { tower, showPage } = screen(TOWER);
++
++    expect(tower.isFloorCleared("1F")).toBe(false);
++    await showPage();
++
++    expect(tower.isFloorCleared("1F")).toBe(true);
++    expect(tower.isFloorCleared("2F")).toBe(false);
++  });
++
++  it("keeps the stairs shut when the tower cannot be read, and opens them when the project is over", async () => {
++    readIt.mockRejectedValue(new Error("storage is full"));
++    const broken = screen(TOWER);
++    await broken.showPage();
++    expect(broken.tower.isFloorCleared("1F")).toBe(false);
++
++    readIt.mockResolvedValue(null);
++    const over = screen(TOWER);
++    await over.showPage();
++    expect(over.tower.isFloorCleared("1F")).toBe(true);
++  });
++
++  it("shows the clock of the floor the hero stands on, with the offer, and follows them up", async () => {
++    const { tower, currentLevel, showPage } = screen(TOWER, "1F");
++    await showPage();
++
++    const due = format(addDays(new Date(), 3), "EEE");
++    expect(tower.floorClock.value).toMatchObject({ floorKey: "1F", name: "Declutter", state: "open" });
++    expect(tower.floorClock.value?.line).toContain(`due ${due}, 3 days`);
++    expect(tower.floorClock.value?.offer).toMatch(/×\d\.\d/);
++
++    currentLevel.value = "2F";
++    expect(tower.floorClock.value?.floorKey).toBe("2F");
++  });
++
++  it("tells the hero a floor was cleared, once: Floor cleared! with the bonus, marked seen as it shows", async () => {
++    const cleared = projectOf([floorOf("1F", "declutter", 3, { clearedAt: "2027-04-02T09:00:00.000Z", multiplier: 1.6 }), floorOf("2F", "deep-clean", 6)]);
++    readIt.mockResolvedValue({ project: cleared, cleared: ["1F"] });
++    const { tower, showPage } = screen(TOWER);
++
++    await showPage();
++
++    const prompt = tower.towerPrompt.value;
++    expect(prompt?.options.title).toBe("Floor cleared!");
++    expect(prompt?.options.lines.join(" ")).toContain("×1.6");
++    expect(seen).toHaveBeenCalledWith("kai", "1F");
++
++    tower.answerTowerPrompt({ id: "onward", amount: null });
++    await flushPromises();
++    expect(tower.towerPrompt.value).toBeNull();
++    expect(seen).toHaveBeenCalledTimes(1);
++
++    // the page shows again, and the record says kai saw it
++    const told = projectOf([{ ...cleared.floors[0], seenBy: ["kai"] }, cleared.floors[1]]);
++    readIt.mockResolvedValue({ project: told, cleared: ["1F"] });
++    await showPage();
++    expect(tower.towerPrompt.value).toBeNull();
++    expect(seen).toHaveBeenCalledTimes(1);
++  });
++
++  it("tells each cleared floor in turn, lowest first", async () => {
++    const two = projectOf([
++      floorOf("1F", "declutter", 3, { clearedAt: "2027-04-02T09:00:00.000Z", multiplier: 1 }),
++      floorOf("2F", "deep-clean", 6, { clearedAt: "2027-04-03T09:00:00.000Z", multiplier: 1.2 }),
++      floorOf("3F", "organize", 8),
++    ]);
++    readIt.mockResolvedValue({ project: two, cleared: ["1F", "2F"] });
++    const { tower, showPage } = screen(TOWER);
++
++    await showPage();
++    expect(tower.towerPrompt.value?.options.lines[0]).toContain("Declutter");
++    tower.answerTowerPrompt({ id: "onward", amount: null });
++    await flushPromises();
++    expect(tower.towerPrompt.value?.options.lines[0]).toContain("Deep Clean");
++    expect(seen.mock.calls.map((call) => call[1])).toEqual(["1F", "2F"]);
++  });
++
++  it("does not stop the screen when the wake fails: the tower is still read", async () => {
++    reach.mockRejectedValue(new Error("boom"));
++    const { tower, showPage } = screen(TOWER);
++
++    await showPage();
++
++    expect(readIt).toHaveBeenCalled();
++    expect(tower.floorClock.value).not.toBeNull();
++  });
++});
+diff --git a/tests/unit/TowerFloorLock.spec.ts b/tests/unit/TowerFloorLock.spec.ts
+new file mode 100644
+index 00000000..732f4c07
+--- /dev/null
++++ b/tests/unit/TowerFloorLock.spec.ts
+@@ -0,0 +1,134 @@
++/**
++ * The climb lock of a project tower (docs: Project Towers, section 5) as the temple screen wires it: the live room
++ * context carries `floorCleared` for the floor the hero stands on, from the tower (useProjectTower), and the stairs up
++ * climb only while it is true. A temple that is no tower answers undefined and its context carries no such field.
++ */
++import { defineComponent, ref } from "vue";
++import type { Router } from "vue-router";
++import { mount } from "@vue/test-utils";
++import { createPinia, setActivePinia } from "pinia";
++import type { Room } from "@/lib/engine/core/dungeons/types";
++import { roomActions, resetVisitMemory } from "@/lib/services/temples/RoomInteractions";
++import { useUserStore } from "@/lib/store/stores/user";
++import { useRoomOutcomes, type RoomOutcomeDeps } from "@/app/Console/TempleGrounds/templeGrounds/useRoomOutcomes";
++import { addHero, dungeons, enter, HERO, makeTemple, temples } from "./templeFixtures";
++
++jest.mock("@/lib/databases/ProfileDb", () => {
++  class MockProfileDb {
++    setProfile = jest.fn();
++    getAll = jest.fn().mockResolvedValue([]);
++  }
++  return { __esModule: true, ProfileDb: MockProfileDb, default: MockProfileDb };
++});
++jest.mock("@/lib/services/core/StorageService", () => ({
++  __esModule: true,
++  default: { saveUsers: jest.fn().mockResolvedValue(undefined) },
++}));
++jest.mock("@/lib/store/stores/chat", () => ({
++  __esModule: true,
++  FAMILY_CHAT_ROOM: "family-chat",
++  useChatStore: () => ({ postSystemLine: jest.fn(async () => ({})) }),
++}));
++jest.mock("@/lib/store/stores/notifications", () => ({
++  __esModule: true,
++  useNotificationsStore: () => ({ push: jest.fn() }),
++}));
++jest.mock("@/lib/databases/TempleProgressDb", () => ({
++  getTempleProgressDb: () => ({
++    getProgress: () => Promise.resolve(null),
++    saveProgress: (progress: unknown) => Promise.resolve(progress),
++  }),
++}));
++
++beforeEach(() => {
++  setActivePinia(createPinia());
++  resetVisitMemory();
++  addHero();
++});
++
++/** The entrance with the floor's stairs up beside it, and the floor above */
++const stairsTemple = (): string => {
++  const rooms: Record<string, Room> = {
++    E: { type: "entrance" },
++    U: { type: "stairs-up", content: { locked: "floorCleared", targetLevel: "2F", targetCoords: { x: 0, y: 0 } } },
++    D: { type: "stairs-down", content: { targetLevel: "1F", targetCoords: { x: 1, y: 0 } } },
++  };
++  const id = makeTemple(rooms, { "1F": [["E", "U"]], "2F": [["D", "D"]] });
++  enter(id, [0, 1], "1F");
++  return id;
++};
++
++/** The live room context as the temple screen asks for it, with the tower's answer to "is this floor cleared?" */
++const liveContextOf = (temple: string, isFloorCleared?: (level: string) => boolean | undefined) => {
++  let outcomes!: ReturnType<typeof useRoomOutcomes>;
++  const pass = () => undefined;
++  mount(
++    defineComponent({
++      setup() {
++        outcomes = useRoomOutcomes({
++          props: { temple, userId: HERO },
++          userStore: useUserStore(),
++          router: { push: jest.fn(), replace: jest.fn() } as unknown as Router,
++          progressHeroId: HERO,
++          templeSystem: temples,
++          currentPosition: ref<[number, number]>([0, 1]),
++          currentLevel: ref("1F"),
++          showTempleMessage: pass,
++          handleTeleport: () => false,
++          say: pass,
++          fx: pass,
++          showFanfare: pass,
++          updateBg: pass,
++          leaveTemple: pass,
++          showTempleCleared: pass,
++          showChestContentsDialog: pass,
++          showEmptyChest: pass,
++          showDropReveal: pass,
++          openChoiceReveal: pass,
++          beastCard: async () => null,
++          activeMonster: ref(null),
++          isFloorCleared,
++        } as unknown as RoomOutcomeDeps);
++        return {};
++      },
++      render: () => null,
++    })
++  );
++  return outcomes.getLiveContext();
++};
++
++const labelsAt = (temple: string, live: NonNullable<ReturnType<typeof liveContextOf>>) =>
++  roomActions(dungeons.getRoom(temple, [0, 1])!, live.ctx).actions.map((action) => action.label);
++
++describe("the live context of a project tower", () => {
++  it("carries floorCleared for the floor the hero stands on, asked by its key", () => {
++    const asked = jest.fn(() => true);
++    const live = liveContextOf(stairsTemple(), asked)!;
++
++    expect(live.ctx.floorCleared).toBe(true);
++    expect(asked).toHaveBeenCalledWith("1F");
++  });
++
++  it("lets the stairs climb from a cleared floor, and keeps them shut from one that is not", () => {
++    const shutTemple = stairsTemple();
++    const shut = liveContextOf(shutTemple, () => false)!;
++    expect(shut.ctx.floorCleared).toBe(false);
++    expect(labelsAt(shutTemple, shut)).toEqual([]);
++
++    const openTemple = stairsTemple();
++    const open = liveContextOf(openTemple, () => true)!;
++    expect(labelsAt(openTemple, open)).toEqual(["Climb"]);
++  });
++});
++
++describe("the live context of any other temple", () => {
++  it("carries no floorCleared at all when the screen has no answer for it", () => {
++    const live = liveContextOf(stairsTemple(), () => undefined)!;
++    expect("floorCleared" in live.ctx).toBe(false);
++  });
++
++  it("carries none when the screen does not ask the tower", () => {
++    const live = liveContextOf(stairsTemple())!;
++    expect("floorCleared" in live.ctx).toBe(false);
++  });
++});
+diff --git a/tests/unit/TowerKeyGuard.spec.ts b/tests/unit/TowerKeyGuard.spec.ts
+new file mode 100644
+index 00000000..ab0cc8d3
+--- /dev/null
++++ b/tests/unit/TowerKeyGuard.spec.ts
+@@ -0,0 +1,106 @@
++/**
++ * The last phase's floor boss in a project tower is a sealed mini-boss that drops the Boss Key (towerRecord.ts keyGuard),
++ * and the Boss Key opens the finale on the roof. The Game Master may delete every chore the boss holds: the lair is then
++ * empty (questRooms: emptyLair), and the key must still be reachable or the project could never finish. These pin that
++ * the empty lair opens its doors and still offers the drop, and that a boss with a live chore keeps its fight.
++ */
++import { createPinia, setActivePinia } from "pinia";
++import type { Achievement } from "@/lib/databases/AchievementDb";
++import type { Room } from "@/lib/engine/core/dungeons/types";
++import type { QuestBoardItem } from "@/lib/engine/quests/QuestEngine";
++import { roomActions, resetVisitMemory } from "@/lib/services/temples/RoomInteractions";
++import { BOSS_KEY_ID } from "@/lib/services/temples/roomGrants";
++import { addHero, contextAt, dungeons, enter, HERO, makeTemple, temples } from "./templeFixtures";
++
++jest.mock("@/lib/databases/ProfileDb", () => {
++  class MockProfileDb {
++    setProfile = jest.fn();
++    getAll = jest.fn().mockResolvedValue([]);
++  }
++  return { __esModule: true, ProfileDb: MockProfileDb, default: MockProfileDb };
++});
++jest.mock("@/lib/services/core/StorageService", () => ({
++  __esModule: true,
++  default: { saveUsers: jest.fn().mockResolvedValue(undefined) },
++}));
++jest.mock("@/lib/databases/TempleProgressDb", () => ({
++  getTempleProgressDb: () => ({
++    getProgress: () => Promise.resolve(null),
++    saveProgress: (progress: unknown) => Promise.resolve(progress),
++  }),
++}));
++
++// Monday 12 October 2026, ten in the morning
++const NOW = new Date(2026, 9, 12, 10, 0, 0);
++
++const KEY_GUARD: Room = {
++  type: "miniboss",
++  content: { questIds: ["gone-1", "gone-2"], difficulty: "boss", lockOnEnter: true, drops: { chest: "dungeon", dungeon: BOSS_KEY_ID } },
++};
++
++const chore = (id: string): Achievement =>
++  ({
++    id,
++    achievementName: "Wash the dishes",
++    type: "individual",
++    assignee: [HERO],
++    basicSchedule: "once",
++    startsOn: "2026-01-01T00:00:00",
++    endsOn: "",
++    dueByTime: "18:00",
++    difficulty: 8,
++    beastId: "beast-dish-goblin",
++  }) as unknown as Achievement;
++
++const rowOf = (quest: Achievement): QuestBoardItem =>
++  ({ quest, status: "open", progress: null, pending: false, overdue: false }) as QuestBoardItem;
++
++/** A one-row temple with the key guard at column 1, the hero standing in it, and the board the run keeps */
++const withKeyGuard = (board: QuestBoardItem[], liveQuests: Achievement[]) => {
++  const id = makeTemple({ E: { type: "entrance" }, X: KEY_GUARD }, [["E", "X"]]);
++  enter(id, [0, 1]);
++  jest.spyOn(temples, "getQuestBoard").mockImplementation((templeId: string) => (templeId === id ? { heroId: HERO, board, liveQuests } : undefined));
++  return { id, room: dungeons.getRoom(id, [0, 1])!, ctx: { ...contextAt(id, [0, 1]), now: NOW } };
++};
++
++const labels = (sheet: { actions: Array<{ label: string }> }) => sheet.actions.map((action) => action.label);
++
++beforeEach(() => {
++  setActivePinia(createPinia());
++  resetVisitMemory();
++  addHero();
++});
++afterEach(() => jest.restoreAllMocks());
++
++describe("a tower's key guard whose chores were all deleted", () => {
++  it("is an empty lair with no fight, and the Boss Key is still there to take", async () => {
++    const { room, ctx } = withKeyGuard([], []);
++
++    const sheet = roomActions(room, ctx);
++
++    expect(sheet.header).toBe("An empty lair.");
++    expect(labels(sheet)).toEqual(["Take it"]);
++    expect(sheet.drop).toBe("waiting");
++    expect(await sheet.actions[0].run()).toEqual({ intent: "takeDrop" });
++  });
++
++  it("does not seal its doors: the empty lair counts as cleared once the run reads the board", () => {
++    const { id } = withKeyGuard([], []);
++    // The run is the hero's (the temple screen opens it for them)
++    (temples as unknown as { heroByTemple: Map<string, string> }).heroByTemple.set(id, HERO);
++
++    temples.syncQuestRooms(id, { heroId: HERO, board: [], liveQuests: [] }, NOW);
++
++    expect(temples.isRoomCleared(id, "1F", [0, 1])).toBe(true);
++  });
++
++  it("keeps the fight, and offers no key, while one of its chores is alive", () => {
++    const alive = chore("gone-2");
++    const { room, ctx } = withKeyGuard([rowOf(alive)], [alive]);
++
++    const sheet = roomActions(room, ctx);
++
++    expect(labels(sheet)).toEqual(["Fight"]);
++    expect(sheet.drop).toBeUndefined();
++  });
++});
+diff --git a/tests/unit/floorClock.spec.ts b/tests/unit/floorClock.spec.ts
+new file mode 100644
+index 00000000..fa50a860
+--- /dev/null
++++ b/tests/unit/floorClock.spec.ts
+@@ -0,0 +1,160 @@
++/**
++ * The floor clock in the temple's header (Project Towers): what a floor's due day reads like to a hero, and the offer to
++ * clear it early for a bigger bonus. The words are the copy catalogue's three voices; the multiplier is floorBonus's. Pure.
++ */
++import { floorMultiplier } from "@/lib/services/projects/floorBonus";
++import { bonusOfferLine, floorClockLine, floorClockState, floorClockView, phaseNameOf } from "@/lib/services/projects/floorClock";
++import type { ProjectFloor, ProjectRecord } from "@/lib/services/projects/projectRecord";
++
++/** Deep Clean: ten days, the 1st to Saturday the 10th of April 2027, so a day early is a tenth of a half-window more */
++const WINDOW = { phaseId: "deep-clean", opensOn: "2027-04-01", dueOn: "2027-04-10" };
++
++const floorOf = (extra: Partial<ProjectFloor> = {}): ProjectFloor => ({
++  floorKey: "2F",
++  phaseId: "deep-clean",
++  window: { ...WINDOW },
++  questIds: ["pq-a"],
++  wokenAt: "2027-04-01T15:00:00.000Z",
++  ...extra,
++});
++
++const NAME = "Deep Clean";
++const EM_DASH = String.fromCharCode(8212);
++
++describe("floorClockLine", () => {
++  it("names the floor, the day it is due and the days left", () => {
++    expect(floorClockLine(floorOf(), NAME, "2027-04-07", "simple")).toBe("Deep Clean: due Sat, 3 days left");
++  });
++
++  it("says one day left in the singular", () => {
++    expect(floorClockLine(floorOf(), NAME, "2027-04-09", "simple")).toBe("Deep Clean: due Sat, 1 day left");
++  });
++
++  it("reads 'due today' on the due day", () => {
++    expect(floorClockLine(floorOf(), NAME, "2027-04-10", "simple")).toBe("Deep Clean: due today");
++  });
++
++  it("reads 'late' after the due day, however long after", () => {
++    expect(floorClockLine(floorOf(), NAME, "2027-04-11", "simple")).toBe("Deep Clean: late");
++    expect(floorClockLine(floorOf(), NAME, "2027-05-30", "simple")).toBe("Deep Clean: late");
++  });
++
++  it("gives the date, not the weekday, when the day is more than a week away", () => {
++    expect(floorClockLine(floorOf(), NAME, "2027-04-02", "simple")).toBe("Deep Clean: due Apr 10, 8 days left");
++    expect(floorClockLine(floorOf(), NAME, "2027-04-04", "simple")).toBe("Deep Clean: due Sat, 6 days left");
++  });
++
++  it("reads a floor cleared early as cleared, never as days left or late", () => {
++    const cleared = floorOf({ clearedAt: "2027-04-03T12:00:00.000Z" });
++    expect(floorClockLine(cleared, NAME, "2027-04-07", "simple")).toBe("Deep Clean: cleared");
++    expect(floorClockLine(cleared, NAME, "2027-04-20", "simple")).toBe("Deep Clean: cleared");
++  });
++
++  it("speaks in each voice, the adventure line when a voice has none of its own", () => {
++    expect(floorClockLine(floorOf(), NAME, "2027-04-07", "adventure")).toContain("Deep Clean");
++    expect(floorClockLine(floorOf(), NAME, "2027-04-07", "classic")).toContain("Sat");
++    expect(floorClockLine(floorOf(), NAME, "2027-04-11", "classic")).toBe("Deep Clean: overdue");
++    expect(floorClockLine(floorOf(), NAME, "2027-04-11", "adventure")).toBe("Deep Clean: running late");
++  });
++
++  it("writes no em dash in any voice", () => {
++    for (const voice of ["simple", "adventure", "classic"] as const) {
++      for (const today of ["2027-04-02", "2027-04-09", "2027-04-10", "2027-04-11"]) {
++        expect(floorClockLine(floorOf(), NAME, today, voice)).not.toContain(EM_DASH);
++      }
++    }
++  });
++});
++
++describe("floorClockState", () => {
++  it("tells a cleared floor, a late one, one due today and one still open", () => {
++    expect(floorClockState(floorOf({ clearedAt: "2027-04-03T12:00:00.000Z" }), "2027-04-20")).toBe("cleared");
++    expect(floorClockState(floorOf(), "2027-04-11")).toBe("late");
++    expect(floorClockState(floorOf(), "2027-04-10")).toBe("today");
++    expect(floorClockState(floorOf(), "2027-04-07")).toBe("open");
++  });
++});
++
++describe("bonusOfferLine", () => {
++  it("offers the multiplier floorMultiplier gives for clearing today", () => {
++    const floor = floorOf();
++    const multiplier = floorMultiplier(floor.window, "2027-04-07");
++    expect(multiplier).toBe(1.6);
++    expect(bonusOfferLine(floor, "2027-04-07", "simple")).toBe("Clear this floor today for ×1.6");
++  });
++
++  it("shows one decimal, so a full x2 reads 2.0", () => {
++    expect(bonusOfferLine(floorOf(), "2027-04-02", "simple")).toBe("Clear this floor today for ×2.0");
++  });
++
++  it("disappears at x1: on the due day and after it", () => {
++    expect(floorMultiplier(WINDOW, "2027-04-10")).toBe(1);
++    expect(bonusOfferLine(floorOf(), "2027-04-10", "simple")).toBeNull();
++    expect(bonusOfferLine(floorOf(), "2027-04-11", "simple")).toBeNull();
++  });
++
++  it("disappears once the floor is cleared", () => {
++    expect(bonusOfferLine(floorOf({ clearedAt: "2027-04-03T12:00:00.000Z" }), "2027-04-04", "simple")).toBeNull();
++  });
++
++  it("speaks in each voice and keeps the multiplier in all of them", () => {
++    for (const voice of ["simple", "adventure", "classic"] as const) {
++      const line = bonusOfferLine(floorOf(), "2027-04-07", voice) as string;
++      expect(line).toContain("×1.6");
++      expect(line).not.toContain(EM_DASH);
++    }
++  });
++});
++
++describe("floorClockView", () => {
++  const projectOf = (floors: ProjectFloor[]): ProjectRecord => ({
++    id: "spring-cleaning-2027-04-01",
++    typeId: "spring-cleaning",
++    templeId: "gen-project-spring-cleaning",
++    status: "active",
++    startOn: "2027-04-01",
++    endOn: "2027-04-10",
++    house: { rooms: { kitchen: 1 } },
++    floors,
++    chores: [],
++    reward: { text: "Pizza night", seenBy: [] },
++    creditsSeenBy: [],
++  });
++
++  it("is the clock of the floor the hero stands on: its line, its offer and where it stands", () => {
++    const project = projectOf([floorOf({ floorKey: "1F", phaseId: "declutter", window: { ...WINDOW, phaseId: "declutter" } }), floorOf()]);
++
++    const view = floorClockView(project, "2F", "2027-04-07", "simple");
++
++    expect(view).toEqual({
++      floorKey: "2F",
++      name: "Deep Clean",
++      line: "Deep Clean: due Sat, 3 days left",
++      offer: "Clear this floor today for ×1.6",
++      state: "open",
++    });
++  });
++
++  it("has no offer on a late or cleared floor, and says which it is", () => {
++    const late = floorClockView(projectOf([floorOf()]), "2F", "2027-04-12", "simple");
++    expect(late).toMatchObject({ line: "Deep Clean: late", offer: null, state: "late" });
++    const cleared = floorClockView(projectOf([floorOf({ clearedAt: "2027-04-03T12:00:00.000Z" })]), "2F", "2027-04-07", "simple");
++    expect(cleared).toMatchObject({ line: "Deep Clean: cleared", offer: null, state: "cleared" });
++  });
++
++  it("is null for a floor the project does not have", () => {
++    expect(floorClockView(projectOf([floorOf()]), "9F", "2027-04-07", "simple")).toBeNull();
++  });
++});
++
++describe("phaseNameOf", () => {
++  it("is the phase's name from the project type, the roof's own name for the roof", () => {
++    expect(phaseNameOf("spring-cleaning", { floorKey: "2F", phaseId: "deep-clean" })).toBe("Deep Clean");
++    expect(phaseNameOf("spring-cleaning", { floorKey: "5F", phaseId: "roof" })).toBe("The Roof");
++  });
++
++  it("falls back to the floor's key when the type or the phase is gone", () => {
++    expect(phaseNameOf("gone-type", { floorKey: "2F", phaseId: "deep-clean" })).toBe("2F");
++    expect(phaseNameOf("spring-cleaning", { floorKey: "9F", phaseId: "no-such-phase" })).toBe("9F");
++  });
++});
+diff --git a/tests/unit/projectIds.spec.ts b/tests/unit/projectIds.spec.ts
+new file mode 100644
+index 00000000..418b1da4
+--- /dev/null
++++ b/tests/unit/projectIds.spec.ts
+@@ -0,0 +1,32 @@
++/**
++ * A project run never reuses the id of an earlier run: an abandoned run's paid log entries still name its quest ids, and
++ * a restart that took the same ids would read its first floor as cleared at once. Pure.
++ */
++import { freshProjectId, isProjectQuestId } from "@/lib/services/projects/projectIds";
++
++describe("freshProjectId", () => {
++  const ID = "spring-cleaning-2027-04-03";
++
++  it("keeps the id when no run holds it", () => {
++    expect(freshProjectId(ID, [])).toBe(ID);
++    expect(freshProjectId(ID, ["moving-out-2027-04-03", "spring-cleaning-2027-03-01"])).toBe(ID);
++  });
++
++  it("suffixes ~2 when a run holds it, then ~3, and so on", () => {
++    expect(freshProjectId(ID, [ID])).toBe(`${ID}~2`);
++    expect(freshProjectId(ID, [ID, `${ID}~2`])).toBe(`${ID}~3`);
++    expect(freshProjectId(ID, [`${ID}~2`, ID, `${ID}~3`])).toBe(`${ID}~4`);
++  });
++
++  it("takes the first free number, even when a later one is held", () => {
++    expect(freshProjectId(ID, [ID, `${ID}~3`])).toBe(`${ID}~2`);
++  });
++
++  it("reads any list of ids, a set included", () => {
++    expect(freshProjectId(ID, new Set([ID]))).toBe(`${ID}~2`);
++  });
++
++  it("makes ids a project quest can still be told by", () => {
++    expect(isProjectQuestId(`pq-${freshProjectId(ID, [ID])}-sort`)).toBe(true);
++  });
++});
+diff --git a/tests/unit/projectProgress.spec.ts b/tests/unit/projectProgress.spec.ts
+index 5ee13d61..06a7d313 100644
+--- a/tests/unit/projectProgress.spec.ts
++++ b/tests/unit/projectProgress.spec.ts
+@@ -9,20 +9,21 @@ import { dateKey } from "@/lib/services/core/packs/packCommon";
+ import { projectStartsOn } from "@/lib/services/projects/projectQuests";
+ import {
+   isFloorCleared,
+   newestCleared,
+   openQuestIds,
+   questsWokenBy,
+   rescheduleFloors,
+   settleFloor,
+   settleReady,
+   wakeFloor,
++  wakeOnArrival,
+   withRewardGiven,
+   withSeen,
+ } from "@/lib/services/projects/projectProgress";
+ import type { ProjectFloor, ProjectRecord } from "@/lib/services/projects/projectRecord";
+ 
+ const NOW = new Date(2027, 3, 5, 18, 30);
+ 
+ /** A local noon on a day of April 2027 */
+ const april = (date: number, hour = 12): Date => new Date(2027, 3, date, hour);
+ 
+@@ -143,20 +144,56 @@ describe("wakeFloor", () => {
+     expect(woken.quests[0]).not.toBe(quests[0]);
+   });
+ 
+   it("changes nothing for a floor the project does not have", () => {
+     const woken = wakeFloor(projectOf(), "9F", QUESTS(), NOW);
+     expect(woken.project).toEqual(projectOf());
+     expect(woken.quests).toEqual([]);
+   });
+ });
+ 
++describe("wakeOnArrival", () => {
++  it("wakes the floor reached for the family: the floor and its quests carry the instant", () => {
++    const woke = wakeOnArrival(projectOf(), "2F", QUESTS(), NOW)!;
++    expect(floorByKey(woke.project, "2F").wokenAt).toBe(NOW.toISOString());
++    expect(floorByKey(woke.project, "3F").wokenAt).toBeUndefined();
++    expect(woke.quests.map((quest) => quest.id)).toEqual(["pq-c"]);
++    expect(woke.quests[0].project?.wokenAt).toBe(NOW.toISOString());
++  });
++
++  it("wakes a floor above the open one when it is reached out of order (a pit, a teleport)", () => {
++    const woke = wakeOnArrival(projectOf(), "3F", QUESTS(), NOW)!;
++    expect(floorByKey(woke.project, "3F").wokenAt).toBe(NOW.toISOString());
++    expect(floorByKey(woke.project, "2F").wokenAt).toBeUndefined();
++  });
++
++  it("is null for a floor that is awake already, so waking twice changes nothing", () => {
++    expect(wakeOnArrival(projectOf(), "1F", QUESTS(), NOW)).toBeNull();
++    const woke = wakeOnArrival(projectOf(), "2F", QUESTS(), NOW)!;
++    expect(wakeOnArrival(woke.project, "2F", QUESTS(), april(9))).toBeNull();
++  });
++
++  it("is null for a floor the project does not have and for a project that is not running", () => {
++    expect(wakeOnArrival(projectOf(), "9F", QUESTS(), NOW)).toBeNull();
++    expect(wakeOnArrival(projectOf({ status: "cleared" }), "2F", QUESTS(), NOW)).toBeNull();
++    expect(wakeOnArrival(projectOf({ status: "abandoned" }), "2F", QUESTS(), NOW)).toBeNull();
++  });
++
++  it("does not touch the record or the quests it was given", () => {
++    const project = projectOf();
++    const quests = QUESTS();
++    wakeOnArrival(project, "2F", quests, NOW);
++    expect(floorByKey(project, "2F").wokenAt).toBeUndefined();
++    expect(quests[2].project?.wokenAt).toBeUndefined();
++  });
++});
++
+ describe("settleFloor", () => {
+   const bothPaidOn = (date: number) => [entryOf("pq-a", "ann", april(date)), entryOf("pq-b", "ben", april(date, 13))];
+ 
+   it("settles a cleared floor", () => {
+     const settled = settleFloor(projectOf(), "1F", QUESTS(), bothPaidOn(4), NOW)!;
+     const floor = floorByKey(settled.project, "1F");
+     expect(floor.multiplier).toBe(2);
+     expect(floor.clearedAt).toBe(NOW.toISOString());
+     expect(floor.bonusPaidAt).toBe(NOW.toISOString());
+     // the pool is the part above x1 of the floor's 300 XP and 30 GP, split between the two who worked it
+diff --git a/tests/unit/projectService.spec.ts b/tests/unit/projectService.spec.ts
+index 6f4f3928..02821ee8 100644
+--- a/tests/unit/projectService.spec.ts
++++ b/tests/unit/projectService.spec.ts
+@@ -1,26 +1,39 @@
+ /**
+  * The service that commits the progress rules (projectProgress.spec.ts has the rules): a paid chore settles its floor,
+  * the shared bonus is paid through applyQuestRewards, the next floor's quests are woken and the roof finishes the
+  * project; and starting, extending, abandoning and the reward's bookkeeping. The databases are the real classes over
+  * in-memory storage, so what is saved is read back the way the app reads it; only the hero's pocket is faked.
+  */
+ import AchievementDb, { type Achievement } from "@/lib/databases/AchievementDb";
+ import { ProjectDb } from "@/lib/databases/ProjectDb";
+ import { QuestLogDb } from "@/lib/databases/QuestLogDb";
+ import { TempleDb } from "@/lib/databases/TempleDb";
++import { TempleProgressDb } from "@/lib/databases/TempleProgressDb";
+ import { applyQuestRewards } from "@/lib/services/quests/QuestCompletionService";
+ import { floorMultiplier } from "@/lib/services/projects/floorBonus";
+ import type { ProjectFloor, ProjectRecord } from "@/lib/services/projects/projectRecord";
+ import { projectStartsOn } from "@/lib/services/projects/projectQuests";
+ import { phaseWindows } from "@/lib/services/projects/projectSchedule";
+-import { abandonProject, extendProject, markRewardGiven, markSeen, onEntryPaid, onQuestPaid, settleReadyFloors, startProject } from "@/lib/services/projects/projectService";
++import {
++  abandonProject,
++  extendProject,
++  markFloorSeen,
++  markRewardGiven,
++  markSeen,
++  onEntryPaid,
++  onFloorReached,
++  onQuestPaid,
++  readTower,
++  settleReadyFloors,
++  startProject,
++} from "@/lib/services/projects/projectService";
+ import { buildProjectTower } from "@/lib/services/projects/projectTower";
+ import { newProjectRecord } from "@/lib/services/projects/projectRecord";
+ import { FAMILIES, ROOM_SETS } from "./movingHouseFixtures";
+ import { SPRING, START, inputFor } from "./projectTowerFixtures";
+ 
+ jest.mock("@/lib/services/quests/QuestCompletionService", () => ({ applyQuestRewards: jest.fn() }));
+ 
+ const paidBonus = applyQuestRewards as jest.Mock;
+ 
+ const fakeStorage = () => {
+@@ -38,29 +51,31 @@ const fakeStorage = () => {
+     clear: async () => data.clear(),
+   };
+   return storage;
+ };
+ 
+ const HEROES = FAMILIES[0][1];
+ const ROOMS = ROOM_SETS[0][1];
+ const REWARD = "Pizza night, your pick";
+ 
+ /** The real databases over in-memory storage: more than the service asks of them, so the specs can read back what it saved */
+-let stores: { projects: ProjectDb; quests: AchievementDb; log: QuestLogDb; temples: TempleDb };
++let stores: { projects: ProjectDb; quests: AchievementDb; log: QuestLogDb; temples: TempleDb; progress: TempleProgressDb; engine: { forgetTempleRun: jest.Mock } };
+ 
+ beforeEach(() => {
+   paidBonus.mockReset();
+   stores = {
+     projects: new ProjectDb(fakeStorage() as never),
+     quests: new AchievementDb(fakeStorage() as never),
+     log: new QuestLogDb(fakeStorage() as never),
+     temples: new TempleDb(fakeStorage() as never),
++    progress: new TempleProgressDb(fakeStorage() as never),
++    engine: { forgetTempleRun: jest.fn() },
+   };
+ });
+ 
+ /** The default two weeks, or the dates given: a longer run leaves the last phase, and so the roof, days to finish early in */
+ const begin = async (start = START, endOn?: string): Promise<ProjectRecord> => {
+   const input = inputFor(SPRING, ROOMS, HEROES, start);
+   return startProject(endOn ? { ...input, windows: phaseWindows(SPRING.phases, start, endOn) } : input, REWARD, stores);
+ };
+ 
+ const active = async (): Promise<ProjectRecord> => (await stores.projects.getActive())!;
+@@ -500,10 +515,189 @@ describe("the reward and the credits", () => {
+ 
+   it("does nothing when no project has been cleared", async () => {
+     await begin();
+     const before = await stores.projects.getAll();
+     await markRewardGiven(stores);
+     await markSeen("twelve", "reward", stores);
+     await markSeen("twelve", "credits", stores);
+     expect(await stores.projects.getAll()).toEqual(before);
+   });
+ });
++
++describe("onFloorReached", () => {
++  const ARRIVED = new Date(2027, 3, 5, 18);
++
++  it("wakes the floor for the family: the record and every chore of the floor", async () => {
++    const project = await begin();
++    const arrival = await onFloorReached("2F", ARRIVED, stores);
++
++    expect(arrival?.woken.map((quest) => String(quest.id)).sort()).toEqual([...floorOf(project, "2F").questIds].sort());
++    const saved = await active();
++    expect(floorOf(saved, "2F").wokenAt).toBe(ARRIVED.toISOString());
++    (await questsOf(floorOf(saved, "2F"))).forEach((quest) => expect(quest.project?.wokenAt).toBe(ARRIVED.toISOString()));
++    // only the floor reached wakes
++    expect(floorOf(saved, "3F").wokenAt).toBeUndefined();
++  });
++
++  it("changes nothing when the floor is awake: waking twice, or reaching the ground floor", async () => {
++    await begin();
++    await onFloorReached("2F", ARRIVED, stores);
++    const once = await active();
++
++    const again = await onFloorReached("2F", new Date(2027, 3, 6, 9), stores);
++    const ground = await onFloorReached("1F", new Date(2027, 3, 6, 9), stores);
++
++    expect(again?.woken).toEqual([]);
++    expect(ground?.woken).toEqual([]);
++    expect(await active()).toEqual(once);
++  });
++
++  it("settles a floor emptied by deleted chores on arrival, and climbs", async () => {
++    const project = await begin();
++    for (const quest of await questsOf(floorOf(project, "1F"))) await stores.quests.remove(String(quest.id));
++
++    const arrival = await onFloorReached("1F", ARRIVED, stores);
++
++    expect(arrival?.settled?.floors.map((floor) => floor.floorKey)).toEqual(["1F"]);
++    const saved = await active();
++    expect(floorOf(saved, "1F").clearedAt).toBe(ARRIVED.toISOString());
++    expect(floorOf(saved, "2F").wokenAt).toBeDefined();
++  });
++
++  it("is quiet when no project is running, and when the project was cleared", async () => {
++    expect(await onFloorReached("1F", ARRIVED, stores)).toBeNull();
++    await begin();
++    await abandonProject(stores);
++    expect(await onFloorReached("1F", ARRIVED, stores)).toBeNull();
++  });
++
++  it("takes its turn with the other calls: an arrival and a payment together settle the floor once", async () => {
++    const project = await begin();
++    const quests = await questsOf(floorOf(project, "1F"));
++    for (const quest of quests) await payQuest(quest, "2027-04-04");
++
++    await Promise.all([onFloorReached("1F", ARRIVED, stores), onQuestPaid(quests[0], "2027-04-04T12:00:00.000Z", stores), settleReadyFloors(ARRIVED, stores)]);
++
++    const heroes = new Set(quests.map((quest) => quest.assignee[0]));
++    expect(paidBonus.mock.calls.length).toBeLessThanOrEqual(heroes.size);
++    expect(floorOf(await active(), "1F").clearedAt).toBeDefined();
++  });
++});
++
++describe("readTower", () => {
++  it("is null when no project is running", async () => {
++    expect(await readTower(stores)).toBeNull();
++  });
++
++  it("gives the running project and the floors that read cleared, settled or not yet", async () => {
++    const project = await begin();
++    for (const quest of await questsOf(floorOf(project, "1F"))) await payQuest(quest, "2027-04-04");
++
++    const waiting = await readTower(stores);
++    expect(waiting?.project.id).toBe(project.id);
++    expect(waiting?.cleared).toEqual(["1F"]);
++
++    await settleReadyFloors(new Date(2027, 3, 5, 18), stores);
++    expect((await readTower(stores))?.cleared).toEqual(["1F"]);
++  });
++
++  it("reads a floor with every chore deleted as cleared", async () => {
++    const project = await begin();
++    for (const quest of await questsOf(floorOf(project, "2F"))) await stores.quests.remove(String(quest.id));
++    expect((await readTower(stores))?.cleared).toEqual(["2F"]);
++  });
++});
++
++describe("markFloorSeen", () => {
++  it("remembers that a hero was shown a floor's clear, once, and keeps the other heroes' marks", async () => {
++    const project = await begin();
++    await clearFloor(project, "1F", "2027-04-04");
++
++    await markFloorSeen("kai", "1F", stores);
++    await markFloorSeen("kai", "1F", stores);
++    await markFloorSeen("lia", "1F", stores);
++
++    expect(floorOf(await active(), "1F").seenBy).toEqual(["kai", "lia"]);
++    expect(floorOf(await active(), "2F").seenBy).toBeUndefined();
++  });
++
++  it("is quiet when no project is running", async () => {
++    await expect(markFloorSeen("kai", "1F", stores)).resolves.toBeUndefined();
++  });
++});
++
++describe("the heroes' saved walks in the tower", () => {
++  const TOWER = "gen-project-spring-cleaning";
++  const walk = (userId: string, templeId: string) => stores.progress.saveProgress({ userId, templeId } as never);
++
++  it("starting forgets every hero's saved walk and the run the engine holds, and no other temple's", async () => {
++    await walk("kai", TOWER);
++    await walk("lia", TOWER);
++    await walk("kai", "wind-temple");
++
++    await begin();
++
++    expect(await stores.progress.getProgressForTemple(TOWER)).toEqual([]);
++    expect(await stores.progress.getProgress("kai", "wind-temple")).not.toBeNull();
++    expect(stores.engine.forgetTempleRun).toHaveBeenCalledWith(TOWER);
++  });
++
++  it("abandoning forgets them the same way", async () => {
++    await begin();
++    await walk("kai", TOWER);
++    await walk("kai", "wind-temple");
++    stores.engine.forgetTempleRun.mockClear();
++
++    await abandonProject(stores);
++
++    expect(await stores.progress.getProgressForTemple(TOWER)).toEqual([]);
++    expect(await stores.progress.getProgress("kai", "wind-temple")).not.toBeNull();
++    expect(stores.engine.forgetTempleRun).toHaveBeenCalledWith(TOWER);
++  });
++
++  it("keeps going when one hero's walk cannot be forgotten: the project still starts and the others are cleared", async () => {
++    await walk("kai", TOWER);
++    await walk("lia", TOWER);
++    const clear = stores.progress.clearProgress.bind(stores.progress);
++    jest.spyOn(stores.progress, "clearProgress").mockImplementation(async (userId: string, templeId: string) => {
++      const isKai = userId === "kai";
++      if (isKai) throw new Error("storage is full");
++      await clear(userId, templeId);
++    });
++
++    await expect(begin()).resolves.toMatchObject({ status: "active" });
++
++    expect((await stores.progress.getProgressForTemple(TOWER)).map((entry) => entry.userId)).toEqual(["kai"]);
++  });
++
++  it("is untouched by an abandon with nothing running", async () => {
++    await walk("kai", TOWER);
++    await abandonProject(stores);
++    expect(await stores.progress.getProgress("kai", TOWER)).not.toBeNull();
++    expect(stores.engine.forgetTempleRun).not.toHaveBeenCalled();
++  });
++});
++
++describe("a restart on the same day", () => {
++  it("gets a fresh id, so the abandoned run's paid chores settle nothing in the new tower", async () => {
++    const first = await begin();
++    const firstQuests = await questsOf(floorOf(first, "1F"));
++    await clearFloor(first, "1F", "2027-04-04");
++    await abandonProject(stores);
++
++    const second = await begin();
++
++    expect(second.id).toBe(`${first.id}~2`);
++    floorOf(second, "1F").questIds.forEach((id) => expect(id.startsWith(`pq-${second.id}-`)).toBe(true));
++    expect(await settleReadyFloors(new Date(2027, 3, 5, 18), stores)).toBeNull();
++    expect(floorOf(await active(), "1F").clearedAt).toBeUndefined();
++    // the first run's paid chores stay as they were
++    for (const quest of firstQuests) expect(await stores.quests.get(String(quest.id))).not.toBeNull();
++
++    await abandonProject(stores);
++    expect((await begin()).id).toBe(`${first.id}~3`);
++  });
++
++  it("keeps the wizard's id when no run holds it", async () => {
++    expect((await begin()).id).toBe("spring-cleaning-2027-04-03");
++  });
++});
+diff --git a/tests/unit/towerPrompts.spec.ts b/tests/unit/towerPrompts.spec.ts
+new file mode 100644
+index 00000000..b7caf776
+--- /dev/null
++++ b/tests/unit/towerPrompts.spec.ts
+@@ -0,0 +1,70 @@
++/**
++ * What the tower says in the game's own prompts: the fanfare for a cleared floor (with the early bonus when there was
++ * one) and the Game Master's last question before a project is given up. Pure: the words are the copy catalogue's.
++ */
++import type { ProjectFloor } from "@/lib/services/projects/projectRecord";
++import { abandonPrompt, floorClearedPrompt } from "@/lib/services/projects/towerPrompts";
++
++const EM_DASH = String.fromCharCode(8212);
++const VOICES = ["simple", "adventure", "classic"] as const;
++
++const clearedFloor = (multiplier?: number): ProjectFloor => ({
++  floorKey: "2F",
++  phaseId: "deep-clean",
++  window: { phaseId: "deep-clean", opensOn: "2027-04-01", dueOn: "2027-04-10" },
++  questIds: ["pq-a"],
++  wokenAt: "2027-04-01T15:00:00.000Z",
++  clearedAt: "2027-04-05T12:00:00.000Z",
++  ...(multiplier === undefined ? {} : { multiplier }),
++});
++
++describe("floorClearedPrompt", () => {
++  it("cheers the floor and names it, with the early bonus when it was above x1", () => {
++    const prompt = floorClearedPrompt(clearedFloor(1.6), "Deep Clean", "simple");
++
++    expect(prompt.title).toBe("Floor cleared!");
++    expect(prompt.lines[0]).toContain("Deep Clean");
++    expect(prompt.lines.join(" ")).toContain("×1.6");
++    expect(prompt.sprite).toBe("coins");
++  });
++
++  it("shows the multiplier with one decimal", () => {
++    expect(floorClearedPrompt(clearedFloor(2), "Deep Clean", "simple").lines.join(" ")).toContain("×2.0");
++  });
++
++  it("says no bonus when the floor was cleared on time or late, or no multiplier was kept", () => {
++    for (const floor of [clearedFloor(1), clearedFloor()]) {
++      const prompt = floorClearedPrompt(floor, "Deep Clean", "simple");
++      expect(prompt.lines).toHaveLength(1);
++      expect(prompt.lines.join(" ")).not.toContain("×");
++      expect(prompt.sprite).toBe("tablet");
++    }
++  });
++
++  it("is one Onward that Escape stands for, in every voice, with no em dash", () => {
++    for (const voice of VOICES) {
++      const prompt = floorClearedPrompt(clearedFloor(1.4), "Deep Clean", voice);
++      expect(prompt.choices.map((choice) => choice.id)).toEqual(["onward"]);
++      expect(prompt.cancelId).toBe("onward");
++      expect(`${prompt.title} ${prompt.lines.join(" ")}`).not.toContain(EM_DASH);
++    }
++  });
++});
++
++describe("abandonPrompt", () => {
++  it("asks the Game Master by the tower's name: yes gives it up, no (or Escape) keeps it", () => {
++    const prompt = abandonPrompt("The Spring Spire", "classic");
++
++    expect(prompt.lines.join(" ")).toContain("The Spring Spire");
++    expect(prompt.choices.map((choice) => choice.id)).toEqual(["yes", "no"]);
++    expect(prompt.cancelId).toBe("no");
++  });
++
++  it("speaks in every voice with no em dash, and says what is lost", () => {
++    for (const voice of VOICES) {
++      const prompt = abandonPrompt("The Spring Spire", voice);
++      expect(prompt.lines.join(" ")).not.toContain(EM_DASH);
++      expect(prompt.lines.join(" ").length).toBeGreaterThan(10);
++    }
++  });
++});
+diff --git a/tests/unit/towerSpot.spec.ts b/tests/unit/towerSpot.spec.ts
+new file mode 100644
+index 00000000..3bafeb8b
+--- /dev/null
++++ b/tests/unit/towerSpot.spec.ts
+@@ -0,0 +1,69 @@
++/**
++ * The tower's spot on the Hometown plaza: its name under it, where the family is on it, and the voxel scene that draws
++ * it (a narrow stack of the project's floors in its element's colours). Pure: the record and the voice go in.
++ */
++import { PROJECT_TYPES } from "@/lib/services/core/packs/projects";
++import type { ProjectFloor, ProjectRecord } from "@/lib/services/projects/projectRecord";
++import { towerSpotOf } from "@/app/Console/MyPortal/HomeTown/components/towerSpot";
++import { getBuildingBoxes, projectTowerSceneId } from "@/components/organisms/BuildingModel/voxel/buildingShapes";
++
++const WINDOW = { phaseId: "x", opensOn: "2027-04-01", dueOn: "2027-04-10" };
++
++const floorOf = (floorKey: string, phaseId: string, extra: Partial<ProjectFloor> = {}): ProjectFloor => ({
++  floorKey, phaseId, window: { ...WINDOW, phaseId }, questIds: [`pq-${floorKey}`], ...extra,
++});
++
++const projectOf = (typeId: ProjectRecord["typeId"], floors: ProjectFloor[]): ProjectRecord => ({
++  id: `${typeId}-2027-04-01`,
++  typeId,
++  templeId: `gen-project-${typeId}`,
++  status: "active",
++  startOn: "2027-04-01",
++  endOn: "2027-04-10",
++  house: { rooms: { kitchen: 1 } },
++  floors,
++  chores: [],
++  reward: { text: "Pizza night", seenBy: [] },
++  creditsSeenBy: [],
++});
++
++const SPRING_FLOORS = (): ProjectFloor[] => [
++  floorOf("1F", "declutter", { wokenAt: "2027-04-01T09:00:00.000Z", clearedAt: "2027-04-02T09:00:00.000Z" }),
++  floorOf("2F", "deep-clean", { wokenAt: "2027-04-02T09:00:00.000Z" }),
++  floorOf("3F", "organize"),
++  floorOf("4F", "final-inspection"),
++  floorOf("5F", "roof"),
++];
++
++describe("towerSpotOf", () => {
++  it("is named for the tower and cues the floor the family is on", () => {
++    const spot = towerSpotOf(projectOf("spring-cleaning", SPRING_FLOORS()), "adventure");
++
++    expect(spot.label).toBe("The Spring Spire");
++    expect(spot.cue).toBe("Now on 2F: Deep Clean");
++  });
++
++  it("draws one band for each phase, the roof not counted, in the type's element", () => {
++    const spring = towerSpotOf(projectOf("spring-cleaning", SPRING_FLOORS()), "adventure");
++    expect(spring.sceneId).toBe(projectTowerSceneId(PROJECT_TYPES["spring-cleaning"].phases.length, "wind"));
++
++    const moving = PROJECT_TYPES["moving-out"];
++    const keep = towerSpotOf(projectOf("moving-out", [floorOf("1F", "x", { wokenAt: "2027-04-01T09:00:00.000Z" }), floorOf("2F", "roof")]), "adventure");
++    expect(keep.sceneId).toBe(projectTowerSceneId(1, moving.element));
++  });
++
++  it("is a scene the voxel shapes know how to draw", () => {
++    const { sceneId } = towerSpotOf(projectOf("spring-cleaning", SPRING_FLOORS()), "adventure");
++    expect(getBuildingBoxes(sceneId).length).toBeGreaterThan(10);
++  });
++
++  it("falls back to a plain name and the wind's colours for a type that is gone", () => {
++    const spot = towerSpotOf(projectOf("gone-type" as never, SPRING_FLOORS()), "adventure");
++    expect(spot.label).toBe("Project tower");
++    expect(spot.sceneId).toBe(projectTowerSceneId(4, "wind"));
++  });
++
++  it("has no cue for a record with no floors", () => {
++    expect(towerSpotOf(projectOf("spring-cleaning", []), "adventure").cue).toBe("");
++  });
++});
+diff --git a/tests/unit/towerView.spec.ts b/tests/unit/towerView.spec.ts
+new file mode 100644
+index 00000000..5fd60762
+--- /dev/null
++++ b/tests/unit/towerView.spec.ts
+@@ -0,0 +1,180 @@
++/**
++ * What a hero (and the Game Master) read off the running tower: which floor they are on the clock of, which floors read
++ * cleared, which cleared floors they were not yet told about, and whether a new end day can be asked for. Pure.
++ */
++import type { Achievement } from "@/lib/databases/AchievementDb";
++import type { QuestLogEntry } from "@/lib/databases/QuestLogDb";
++import type { ProjectFloor, ProjectRecord } from "@/lib/services/projects/projectRecord";
++import { clearedFloorKeys, currentFloorOf, endDateProblem, floorRowsOf, unseenClearedFloors, withFloorSeen } from "@/lib/services/projects/towerView";
++
++const FIRST = { phaseId: "sort", opensOn: "2027-04-03", dueOn: "2027-04-06" };
++const SECOND = { phaseId: "clean", opensOn: "2027-04-07", dueOn: "2027-04-10" };
++
++const floorOf = (floorKey: string, phaseId: string, window: ProjectFloor["window"], questIds: string[], extra: Partial<ProjectFloor> = {}): ProjectFloor => ({
++  floorKey, phaseId, window: { ...window }, questIds, ...extra,
++});
++
++/** 1F (two chores) awake, 2F (one) asleep, the roof 3F (the finale) asleep */
++const projectOf = (floors?: ProjectFloor[]): ProjectRecord => ({
++  id: "spring-cleaning-2027-04-03",
++  typeId: "spring-cleaning",
++  templeId: "gen-project-spring-cleaning",
++  status: "active",
++  startOn: "2027-04-03",
++  endOn: "2027-04-10",
++  house: { rooms: { kitchen: 1 } },
++  floors: floors ?? [
++    floorOf("1F", "sort", FIRST, ["pq-a", "pq-b"], { wokenAt: "2027-04-03T15:00:00.000Z" }),
++    floorOf("2F", "clean", SECOND, ["pq-c"]),
++    floorOf("3F", "roof", SECOND, ["pq-fin"]),
++  ],
++  chores: [],
++  reward: { text: "Pizza night", seenBy: [] },
++  creditsSeenBy: [],
++});
++
++const questOf = (id: string): Achievement => ({ id, achievementName: id, type: "individual", assignee: [] } as unknown as Achievement);
++
++const QUESTS = (): Achievement[] => ["pq-a", "pq-b", "pq-c", "pq-fin"].map(questOf);
++
++const paidEntry = (questId: string, extra: Partial<QuestLogEntry> = {}): QuestLogEntry =>
++  ({ id: `entry-${questId}`, questId, userId: "ann", completedAt: "2027-04-04T12:00:00.000Z", status: "approved", rewardsApplied: true, ...extra } as QuestLogEntry);
++
++describe("currentFloorOf", () => {
++  it("is the lowest floor that is awake and not cleared", () => {
++    expect(currentFloorOf(projectOf())?.floorKey).toBe("1F");
++    const climbed = projectOf([
++      floorOf("1F", "sort", FIRST, ["pq-a"], { wokenAt: "2027-04-03T15:00:00.000Z", clearedAt: "2027-04-05T12:00:00.000Z" }),
++      floorOf("2F", "clean", SECOND, ["pq-c"], { wokenAt: "2027-04-05T12:00:00.000Z" }),
++      floorOf("3F", "roof", SECOND, ["pq-fin"]),
++    ]);
++    expect(currentFloorOf(climbed)?.floorKey).toBe("2F");
++  });
++
++  it("keeps the lowest open floor when a higher one was woken by arriving early", () => {
++    const early = projectOf([
++      floorOf("1F", "sort", FIRST, ["pq-a"], { wokenAt: "2027-04-03T15:00:00.000Z" }),
++      floorOf("2F", "clean", SECOND, ["pq-c"], { wokenAt: "2027-04-04T09:00:00.000Z" }),
++      floorOf("3F", "roof", SECOND, ["pq-fin"]),
++    ]);
++    expect(currentFloorOf(early)?.floorKey).toBe("1F");
++  });
++
++  it("falls back to the lowest floor not cleared, then to the top floor when all are", () => {
++    const asleep = projectOf([
++      floorOf("1F", "sort", FIRST, ["pq-a"], { clearedAt: "2027-04-05T12:00:00.000Z", wokenAt: "2027-04-03T15:00:00.000Z" }),
++      floorOf("2F", "clean", SECOND, ["pq-c"]),
++    ]);
++    expect(currentFloorOf(asleep)?.floorKey).toBe("2F");
++    const done = projectOf([
++      floorOf("1F", "sort", FIRST, ["pq-a"], { clearedAt: "2027-04-05T12:00:00.000Z" }),
++      floorOf("2F", "roof", SECOND, ["pq-fin"], { clearedAt: "2027-04-06T12:00:00.000Z" }),
++    ]);
++    expect(currentFloorOf(done)?.floorKey).toBe("2F");
++  });
++
++  it("is nothing for a record with no floors", () => {
++    expect(currentFloorOf(projectOf([]))).toBeUndefined();
++  });
++});
++
++describe("clearedFloorKeys", () => {
++  it("lists the floors whose chores were all paid, settled or not", () => {
++    const paid = [paidEntry("pq-a"), paidEntry("pq-b")];
++    expect(clearedFloorKeys(projectOf(), QUESTS(), paid)).toEqual(["1F"]);
++  });
++
++  it("counts a floor emptied by deleting its chores as cleared", () => {
++    const withoutC = QUESTS().filter((quest) => quest.id !== "pq-c");
++    expect(clearedFloorKeys(projectOf(), withoutC, [])).toEqual(["2F"]);
++  });
++
++  it("does not count a claim held for approval", () => {
++    const held = [paidEntry("pq-a"), paidEntry("pq-b", { status: "pending", rewardsApplied: false })];
++    expect(clearedFloorKeys(projectOf(), QUESTS(), held)).toEqual([]);
++  });
++});
++
++describe("unseenClearedFloors", () => {
++  const cleared = (seenBy?: string[]): ProjectRecord =>
++    projectOf([
++      floorOf("1F", "sort", FIRST, ["pq-a"], { wokenAt: "2027-04-03T15:00:00.000Z", clearedAt: "2027-04-05T12:00:00.000Z", multiplier: 1.6, ...(seenBy ? { seenBy } : {}) }),
++      floorOf("2F", "clean", SECOND, ["pq-c"], { wokenAt: "2027-04-05T12:00:00.000Z", clearedAt: "2027-04-06T12:00:00.000Z", multiplier: 1 }),
++      floorOf("3F", "roof", SECOND, ["pq-fin"], { wokenAt: "2027-04-06T12:00:00.000Z" }),
++    ]);
++
++  it("lists the cleared floors a hero was not told about, lowest first", () => {
++    expect(unseenClearedFloors(cleared(), "kai").map((floor) => floor.floorKey)).toEqual(["1F", "2F"]);
++  });
++
++  it("leaves out the floors that hero saw, and still lists them for another hero", () => {
++    expect(unseenClearedFloors(cleared(["kai"]), "kai").map((floor) => floor.floorKey)).toEqual(["2F"]);
++    expect(unseenClearedFloors(cleared(["kai"]), "lia").map((floor) => floor.floorKey)).toEqual(["1F", "2F"]);
++  });
++
++  it("never lists a floor that is not cleared, nor the roof (its clear is the project's finish)", () => {
++    const roofCleared = projectOf([
++      floorOf("1F", "sort", FIRST, ["pq-a"], { clearedAt: "2027-04-05T12:00:00.000Z" }),
++      floorOf("2F", "roof", SECOND, ["pq-fin"], { clearedAt: "2027-04-06T12:00:00.000Z" }),
++    ]);
++    expect(unseenClearedFloors(roofCleared, "kai").map((floor) => floor.floorKey)).toEqual(["1F"]);
++    expect(unseenClearedFloors(projectOf(), "kai")).toEqual([]);
++  });
++});
++
++describe("withFloorSeen", () => {
++  it("adds the hero to the floor's seenBy once, on a copy", () => {
++    const base = projectOf([floorOf("1F", "sort", FIRST, ["pq-a"], { clearedAt: "2027-04-05T12:00:00.000Z" })]);
++    const once = withFloorSeen(base, "1F", "kai");
++    expect(once.floors[0].seenBy).toEqual(["kai"]);
++    expect(base.floors[0].seenBy).toBeUndefined();
++    expect(withFloorSeen(once, "1F", "kai")).toBe(once);
++    expect(withFloorSeen(once, "1F", "lia").floors[0].seenBy).toEqual(["kai", "lia"]);
++  });
++
++  it("changes nothing for a floor the record does not have", () => {
++    const base = projectOf();
++    expect(withFloorSeen(base, "9F", "kai")).toBe(base);
++  });
++});
++
++describe("floorRowsOf", () => {
++  it("lists every floor bottom to top with its phase's name and where it stands", () => {
++    const climbed = projectOf([
++      floorOf("1F", "declutter", FIRST, ["pq-a"], { wokenAt: "2027-04-03T15:00:00.000Z", clearedAt: "2027-04-04T12:00:00.000Z" }),
++      floorOf("2F", "deep-clean", SECOND, ["pq-c"], { wokenAt: "2027-04-04T12:00:00.000Z" }),
++      floorOf("3F", "organize", SECOND, ["pq-d"]),
++      floorOf("4F", "roof", SECOND, ["pq-fin"]),
++    ]);
++
++    expect(floorRowsOf(climbed)).toEqual([
++      { floorKey: "1F", name: "Declutter", state: "cleared" },
++      { floorKey: "2F", name: "Deep Clean", state: "open" },
++      { floorKey: "3F", name: "Organize", state: "asleep" },
++      { floorKey: "4F", name: "The Roof", state: "asleep" },
++    ]);
++  });
++
++  it("reads a floor cleared early as cleared, however far ahead its due day still is", () => {
++    const early = projectOf([floorOf("1F", "declutter", { ...FIRST, dueOn: "2099-01-01" }, ["pq-a"], { wokenAt: "2027-04-03T15:00:00.000Z", clearedAt: "2027-04-04T12:00:00.000Z" })]);
++    expect(floorRowsOf(early)[0].state).toBe("cleared");
++  });
++});
++
++describe("endDateProblem", () => {
++  it("accepts today and any later real day", () => {
++    expect(endDateProblem("2027-04-10", "2027-04-10")).toBeNull();
++    expect(endDateProblem("2027-06-01", "2027-04-10")).toBeNull();
++  });
++
++  it("refuses a day before today", () => {
++    expect(endDateProblem("2027-04-09", "2027-04-10")).toBe("past");
++  });
++
++  it("refuses text that is not a real day", () => {
++    expect(endDateProblem("", "2027-04-10")).toBe("invalid");
++    expect(endDateProblem("soon", "2027-04-10")).toBe("invalid");
++    expect(endDateProblem("2027-02-30", "2027-04-10")).toBe("invalid");
++    expect(endDateProblem("2027-4-8", "2027-04-10")).toBe("invalid");
++  });
++});

@@ -1,0 +1,1170 @@
+# Review package: 5d44c39b..HEAD
+
+## Commits
+878a7aa5 feat(projects): build a project tower: a floor per phase, the roof, its quests (project towers T6)
+
+## Files changed
+ src/lib/services/projects/projectQuests.ts | 107 +++++++++++
+ src/lib/services/projects/projectTower.ts  | 235 ++++++++++++++++++++++++
+ src/lib/services/projects/towerRecord.ts   | 169 +++++++++++++++++
+ tests/unit/movingHouseFixtures.ts          |  20 ++
+ tests/unit/movingTemple.spec.ts            |  25 +--
+ tests/unit/projectQuests.spec.ts           | 165 +++++++++++++++++
+ tests/unit/projectTower.spec.ts            | 284 +++++++++++++++++++++++++++++
+ 7 files changed, 982 insertions(+), 23 deletions(-)
+
+## Diff
+diff --git a/src/lib/services/projects/projectQuests.ts b/src/lib/services/projects/projectQuests.ts
+new file mode 100644
+index 00000000..e940adb9
+--- /dev/null
++++ b/src/lib/services/projects/projectQuests.ts
+@@ -0,0 +1,107 @@
++/**
++ * Project Towers quests: every chore of a project's edited list as the one-off quest the board, the fights and the
++ * tower's rooms know. Pure: no storage, no Vue.
++ *
++ * A project quest is a "once" quest (any other schedule would give it a daily window) due at PROJECT_DUE_TIME on its
++ * phase's last day (`project.dueOn`, always a real "YYYY-MM-DD": a malformed one would read as today and never go
++ * overdue). The roof's finale is due with the last phase. It sleeps until its floor wakes: 1F wakes at the build, so
++ * only 1F quests carry `wokenAt`. A child's big chore with no grown-up on it waits for the Game Master's approval, as
++ * the Moving House pack's kid chores of size 5 and up do.
++ */
++import type { Achievement } from "@/lib/databases/AchievementDb";
++import type { ProjectType } from "@/lib/services/core/packs/projects";
++import { parseLocalDate, rewardsFor } from "@/lib/services/core/packs/packCommon";
++import type { PackHero } from "@/lib/services/core/packs/packCommon";
++import type { ProjectChore, ProjectHouse } from "./projectChores";
++import { ROOF_PHASE_ID, type PhaseWindow } from "./projectSchedule";
++
++/** Every project chore is due by eight in the evening of its phase's last day */
++export const PROJECT_DUE_TIME = "20:00";
++
++/** The floor that wakes at the build */
++const GROUND_FLOOR = "1F";
++
++/** A chore this big, done by children alone, waits for the Game Master */
++const APPROVAL_FROM = 5;
++
++/** The bands that are children */
++const CHILD_BANDS: ReadonlySet<string | undefined> = new Set(["kid", "little"]);
++
++/** What the tower is built from: the wizard's answers, the edited chores and the phases' windows */
++export interface ProjectTowerInput {
++  /** `${typeId}-${startOn}` */
++  projectId: string;
++  type: ProjectType;
++  house: ProjectHouse;
++  chores: readonly ProjectChore[];
++  windows: readonly PhaseWindow[];
++  /** The build time: the 1F quests are woken at it */
++  now: Date;
++  /** Who plays, for the approval rule; without them no chore waits for approval */
++  heroes?: readonly PackHero[];
++}
++
++export const projectQuestId = (projectId: string, choreId: string): string => `pq-${projectId}-${choreId}`;
++
++/** A quest's `startsOn` for a window that opens on this day: the local midnight, as the packs write it */
++export const projectStartsOn = (opensOn: string): string => parseLocalDate(opensOn).toISOString();
++
++/** The window a phase's chores are due in; the roof has none of its own, so it shares the last phase's */
++export const windowOfPhase = (windows: readonly PhaseWindow[], phaseId: string): PhaseWindow => {
++  const isRoof = phaseId === ROOF_PHASE_ID;
++  const window = isRoof ? windows[windows.length - 1] : windows.find((each) => each.phaseId === phaseId);
++  if (!window) throw new Error(`The project has no dates for the phase "${phaseId}"`);
++  return window;
++};
++
++/** A big chore that only children do (no grown-up on it) waits for approval; without the heroes nothing does */
++const needsApproval = (chore: ProjectChore, heroes: readonly PackHero[] | undefined): boolean => {
++  const isBig = chore.difficulty >= APPROVAL_FROM;
++  const canTell = isBig && heroes !== undefined;
++  if (!canTell) return false;
++  const bands = chore.assignee.map((heroId) => heroes.find((hero) => hero.id === heroId)?.band);
++  const hasChild = bands.some((band) => CHILD_BANDS.has(band));
++  const hasGrownUp = bands.includes("grownup");
++  const isChildrenAlone = hasChild && !hasGrownUp;
++  return isChildrenAlone;
++};
++
++const questOf = (input: ProjectTowerInput, chore: ProjectChore, floor: string): Achievement => {
++  const window = windowOfPhase(input.windows, chore.phaseId);
++  const isAwake = floor === GROUND_FLOOR;
++  return {
++    id: projectQuestId(input.projectId, chore.id),
++    achievementName: chore.name,
++    categoryId: "",
++    ...(chore.beastId ? { beastId: chore.beastId } : {}),
++    subAchievementIds: [],
++    requiresApproval: needsApproval(chore, input.heroes),
++    bonusAchievement: false,
++    type: chore.assignee.length > 1 ? "collaborate" : "individual",
++    assignee: [...chore.assignee],
++    startsOn: projectStartsOn(window.opensOn),
++    endsOn: "",
++    dueByTime: PROJECT_DUE_TIME,
++    basicSchedule: "once",
++    scheduleType: "basic",
++    showDailyUntilComplete: false,
++    customFrequency: 1,
++    customPeriodType: "day",
++    customPeriodNumber: 1,
++    repeatOnDays: [],
++    difficulty: chore.difficulty,
++    ...(chore.minutes !== undefined ? { estimatedMinutes: chore.minutes } : {}),
++    ...rewardsFor(chore.difficulty),
++    adventureType: "beast",
++    project: {
++      projectId: input.projectId,
++      floor,
++      dueOn: window.dueOn,
++      ...(isAwake ? { wokenAt: input.now.toISOString() } : {}),
++    },
++  };
++};
++
++/** Every chore of the input as its quest, in the list's order; `floorOf` names the tower floor of a phase */
++export const questsForProject = (input: ProjectTowerInput, floorOf: (phaseId: string) => string): Achievement[] =>
++  input.chores.map((chore) => questOf(input, chore, floorOf(chore.phaseId)));
+diff --git a/src/lib/services/projects/projectTower.ts b/src/lib/services/projects/projectTower.ts
+new file mode 100644
+index 00000000..e442e5da
+--- /dev/null
++++ b/src/lib/services/projects/projectTower.ts
+@@ -0,0 +1,235 @@
++/**
++ * Project Towers builder: a project type, the family's house, the edited chore list and the phases' windows become one
++ * generated temple (`gen-project-<typeId>`) and the one-off quests for every chore.
++ *
++ * Pure: no storage, no Vue. Each phase is a floor of the family's own house: the Old House planner (housePlanner.ts)
++ * lays out, floor by floor on its 9x9 frame, the rooms that have chores in that phase, each holding them all. The
++ * phase's biggest chore (the first on a tie) is the floor's boss, in a room of its own beside its house room, and the
++ * stairs up hang off it: they open when every chore of the floor is done ('floorCleared'). The next floor's arrival is
++ * pinned to the stairs' cell. The last phase's boss guards the Boss Key; the roof, the next floor up, holds the arrival,
++ * the finale behind the Boss Key door and the Trophy. towerRecord.ts writes the cells as rooms; projectQuests.ts makes
++ * the quests. The same input always gives the same tower.
++ */
++import type { Achievement } from "@/lib/databases/AchievementDb";
++import type { TempleInterface } from "@/lib/databases/TempleDb";
++import { HOUSE_FRAME, planHouse, type HousePlan } from "@/lib/services/core/packs/movingTemple/housePlanner";
++import type { HouseCell, HouseCellKind } from "@/lib/services/core/packs/movingTemple/houseRooms";
++import { houseRoomsOf, type ProjectChore, type ProjectRoom } from "./projectChores";
++import { ROOF_PHASE_ID, type PhaseWindow } from "./projectSchedule";
++import { projectQuestId, questsForProject, windowOfPhase, type ProjectTowerInput } from "./projectQuests";
++import { roofFloorKey, towerFloorKeys, towerLayout, type PlacedTowerCell, type TowerCell, type TowerFloor, type TowerRole } from "./towerRecord";
++
++export { PROJECT_DUE_TIME, projectQuestId, type ProjectTowerInput } from "./projectQuests";
++export { roofFloorKey, towerFloorKeys } from "./towerRecord";
++
++/** What makes the screens know a project tower among the generated temples */
++export const PROJECT_TEMPLE_PREFIX = "gen-project-";
++
++/** One temple per type: a re-run replaces it (the trophies live with the project records) */
++export const projectTempleId = (typeId: string): string => `${PROJECT_TEMPLE_PREFIX}${typeId}`;
++
++export interface ProjectTowerFloor {
++  floorKey: string;
++  /** A phase id, or "roof" */
++  phaseId: string;
++  /** The roof shares the last phase's */
++  window: PhaseWindow;
++  /** The quests of the floor's chores, in list order */
++  questIds: string[];
++}
++
++export interface ProjectTower {
++  record: TempleInterface;
++  quests: Achievement[];
++  /** Bottom to top, the roof last */
++  floors: ProjectTowerFloor[];
++}
++
++/** The way in: the middle of the frame's bottom row, where the Old House has its porch */
++const DOOR_AT: [number, number] = [HOUSE_FRAME - 1, Math.floor(HOUSE_FRAME / 2)];
++
++/** The room a chore goes to when its own is not in the house (houseRoomsOf always ends with it) */
++const WHOLE_HOUSE_ID = "house";
++
++/** What the planner is told each cell is; it only treats the Boss Key's drawer differently, and that is not used here */
++const PLANNER_KINDS: Record<TowerRole, HouseCellKind> = {
++  entrance: "entrance", arrival: "stairsDown", chores: "quest", floorBoss: "quest", keyGuard: "guard", stairsUp: "stairsUp", finale: "boss", trophy: "master",
++};
++
++/** A cell before it is placed: what it hangs off (first placed wins), or the frame cell it is pinned to */
++interface Draft {
++  cell: TowerCell;
++  parents: string[];
++  at?: [number, number];
++}
++
++const way = (id: string, name: string, role: TowerRole, parents: string[] = [], at?: [number, number]): Draft => ({
++  cell: { id, name, role, questIds: [], biggest: 0 },
++  parents,
++  ...(at ? { at } : {}),
++});
++
++/** The biggest chore, the first on a tie */
++const biggestOf = (chores: readonly ProjectChore[]): ProjectChore | undefined =>
++  chores.reduce<ProjectChore | undefined>((best, chore) => {
++    const isBigger = best === undefined || chore.difficulty > best.difficulty;
++    return isBigger ? chore : best;
++  }, undefined);
++
++const namesOf = (chores: readonly ProjectChore[]): string => chores.map((chore) => `"${chore.name}"`).join(", ");
++
++/** The chores the tower can hold: each on a floor of the type, the roof's one finale, and a chore on the last phase */
++const checkChores = (input: ProjectTowerInput): void => {
++  const { type, chores } = input;
++  const floorIds = new Set([...type.phases.map((phase) => phase.id), ROOF_PHASE_ID]);
++  const stray = chores.filter((chore) => !floorIds.has(chore.phaseId));
++  if (stray.length > 0) throw new Error(`${type.towerName} has no floor for ${namesOf(stray)}`);
++  const roof = chores.filter((chore) => chore.phaseId === ROOF_PHASE_ID);
++  if (roof.length === 0) throw new Error(`${type.towerName} has no finale for its roof`);
++  if (roof.length > 1) throw new Error(`The roof of ${type.towerName} holds one finale, not ${namesOf(roof)}`);
++  const last = type.phases[type.phases.length - 1];
++  const hasLastChore = chores.some((chore) => chore.phaseId === last?.id);
++  if (!hasLastChore) throw new Error(`The last phase of ${type.name} needs a chore: its boss keeps the Boss Key`);
++};
++
++/** The cells of a phase's floor: the way in, the boss's house room, the boss, its stairs up, then every other room */
++const phaseDrafts = (anchor: Draft, chores: readonly ProjectChore[], rooms: readonly ProjectRoom[], questId: (choreId: string) => string, isLast: boolean): Draft[] => {
++  const boss = biggestOf(chores);
++  const roomCells = rooms.flatMap((room): Draft[] => {
++    const held = chores.filter((chore) => {
++      const isHeldHere = chore.roomId === room.id && chore !== boss;
++      return isHeldHere;
++    });
++    if (held.length === 0) return [];
++    const cell: TowerCell = { id: `room:${room.id}`, name: room.name, role: "chores", questIds: held.map((chore) => questId(chore.id)), biggest: biggestOf(held)?.difficulty ?? 0 };
++    return [{ cell, parents: [anchor.cell.id] }];
++  });
++  if (!boss) return [anchor, way("stairsUp", "Stairs up", "stairsUp", [anchor.cell.id]), ...roomCells];
++
++  // The boss's own room and the boss go first, so the boss still has a free side for its stairs
++  const bossRoom = roomCells.find((draft) => draft.cell.id === `room:${boss.roomId}`);
++  const bossName = rooms.find((room) => room.id === boss.roomId)?.name ?? boss.name;
++  const bossCell: TowerCell = { id: "boss", name: bossName, role: isLast ? "keyGuard" : "floorBoss", questIds: [questId(boss.id)], biggest: boss.difficulty };
++  const bossDraft: Draft = { cell: bossCell, parents: [...(bossRoom ? [bossRoom.cell.id] : []), anchor.cell.id] };
++  return [
++    anchor,
++    ...(bossRoom ? [bossRoom] : []),
++    bossDraft,
++    way("stairsUp", "Stairs up", "stairsUp", ["boss"]),
++    ...roomCells.filter((draft) => draft !== bossRoom),
++  ];
++};
++
++/** The roof: the arrival, the finale beside it and the Trophy behind the finale (never beside the arrival: a grid has no triangles) */
++const roofDrafts = (anchor: Draft, finale: ProjectChore, questId: (choreId: string) => string): Draft[] => [
++  anchor,
++  { cell: { id: "finale", name: "The Roof", role: "finale", questIds: [questId(finale.id)], biggest: finale.difficulty }, parents: [anchor.cell.id] },
++  way("trophy", "The Trophy", "trophy", ["finale"]),
++];
++
++/** The planner's plan for one floor, or its throw with the floor named */
++const planOrSay = (key: string, cells: readonly HouseCell[], seed: string): HousePlan => {
++  try {
++    return planHouse(cells, seed);
++  } catch (error) {
++    throw new Error(`${key}: ${error instanceof Error ? error.message : String(error)}`);
++  }
++};
++
++/**
++ * One floor planned on the shared frame. The planner lays a floor at a time on "1F" and trims it to its own box, so
++ * the floor is moved back onto the frame by its pinned cell (the way in, or the arrival), whose spot is known.
++ */
++const planFloor = (key: string, drafts: readonly Draft[], seed: string): PlacedTowerCell[] => {
++  const cells: HouseCell[] = drafts.map((draft) => ({
++    id: draft.cell.id, name: draft.cell.name, kind: PLANNER_KINDS[draft.cell.role], floor: "1F",
++    parents: draft.parents, prefer: [], zone: "house", questIds: [], ...(draft.at ? { at: draft.at } : {}),
++  }));
++  const plan = planOrSay(key, cells, `${seed}:${key}`);
++  const [pin] = drafts;
++  const pinned = plan.cells.find((placed) => placed.cell.id === pin.cell.id);
++  const isPinnedPlaced = Boolean(pinned && pin.at);
++  if (!isPinnedPlaced) throw new Error(`${key}: the plan lost its way in`);
++  const [row, col] = pin.at ?? [0, 0];
++  const shift = { row: row - (pinned?.row ?? 0), col: col - (pinned?.col ?? 0) };
++  const byId = new Map(drafts.map((draft) => [draft.cell.id, draft.cell]));
++  return plan.cells.flatMap((placed): PlacedTowerCell[] => {
++    const cell = byId.get(placed.cell.id);
++    return cell ? [{ cell, row: placed.row + shift.row, col: placed.col + shift.col }] : [];
++  });
++};
++
++/** Where the stairs up of a planned floor stand: the next floor's arrival is pinned there */
++const stairsOf = (key: string, placed: readonly PlacedTowerCell[]): [number, number] => {
++  const stairs = placed.find((each) => each.cell.role === "stairsUp");
++  if (!stairs) throw new Error(`${key}: the plan has no stairs up`);
++  return [stairs.row, stairs.col];
++};
++
++/** Every floor of the tower, planned bottom to top, each arrival on the cell of the stairs below */
++const planTower = (input: ProjectTowerInput, chores: readonly ProjectChore[], seed: string): TowerFloor[] => {
++  const { type } = input;
++  const keys = towerFloorKeys(type.phases.length);
++  const rooms = houseRoomsOf(input.house);
++  const questId = (choreId: string): string => projectQuestId(input.projectId, choreId);
++  const floors: TowerFloor[] = [];
++  let arrivalAt: [number, number] = DOOR_AT;
++  type.phases.forEach((phase, index) => {
++    const anchor = index === 0 ? way("entrance", "Front door", "entrance", [], DOOR_AT) : way("arrival", "Stairs down", "arrival", [], arrivalAt);
++    const isLast = index === type.phases.length - 1;
++    const drafts = phaseDrafts(anchor, chores.filter((chore) => chore.phaseId === phase.id), rooms, questId, isLast);
++    const placed = planFloor(keys[index], drafts, seed);
++    floors.push({ key: keys[index], cells: placed });
++    arrivalAt = stairsOf(keys[index], placed);
++  });
++  const roofKey = roofFloorKey(type.phases.length);
++  const finale = chores.find((chore) => chore.phaseId === ROOF_PHASE_ID);
++  if (!finale) throw new Error(`${type.towerName} has no finale for its roof`);
++  floors.push({ key: roofKey, cells: planFloor(roofKey, roofDrafts(way("arrival", "Stairs down", "arrival", [], arrivalAt), finale, questId), seed) });
++  return floors;
++};
++
++/** The chores as the tower places them: one whose room the house lacks goes to the Whole House (the roof's stay put) */
++const rehomed = (input: ProjectTowerInput): ProjectChore[] => {
++  const known = new Set(houseRoomsOf(input.house).map((room) => room.id));
++  return input.chores.map((chore) => {
++    const isLost = chore.phaseId !== ROOF_PHASE_ID && !known.has(chore.roomId);
++    return isLost ? { ...chore, roomId: WHOLE_HOUSE_ID } : chore;
++  });
++};
++
++/**
++ * The tower for a project: its temple record, a quest for every chore and its floors with their windows. Throws for a
++ * chore list the tower cannot hold (see checkChores), a phase with no window, or a floor the planner has no room for
++ * (the planner's message, with the floor named).
++ */
++export function buildProjectTower(input: ProjectTowerInput): ProjectTower {
++  checkChores(input);
++  const { type } = input;
++  const keys = towerFloorKeys(type.phases.length);
++  const phaseIds = [...type.phases.map((phase) => phase.id), ROOF_PHASE_ID];
++  const floorKeys = new Map(phaseIds.map((phaseId, index) => [phaseId, keys[index]]));
++  // checkChores has made sure every chore's phase is a floor of the tower
++  const floorOf = (phaseId: string): string => floorKeys.get(phaseId) ?? roofFloorKey(type.phases.length);
++
++  const seed = `project:${input.projectId}`;
++  const record: TempleInterface = {
++    id: projectTempleId(type.id),
++    name: type.towerName,
++    customName: type.towerName,
++    categoryIds: [],
++    level: 1,
++    seed,
++    themeId: "home",
++    element: type.element,
++    generated: true,
++    dungeonLayout: towerLayout(planTower(input, rehomed(input), seed)),
++  };
++  const floors = phaseIds.map((phaseId, index): ProjectTowerFloor => ({
++    floorKey: keys[index],
++    phaseId,
++    window: windowOfPhase(input.windows, phaseId),
++    questIds: input.chores.filter((chore) => chore.phaseId === phaseId).map((chore) => projectQuestId(input.projectId, chore.id)),
++  }));
++  return { record, quests: questsForProject(input, floorOf), floors };
++}
+diff --git a/src/lib/services/projects/towerRecord.ts b/src/lib/services/projects/towerRecord.ts
+new file mode 100644
+index 00000000..fa1fc375
+--- /dev/null
++++ b/src/lib/services/projects/towerRecord.ts
+@@ -0,0 +1,169 @@
++/**
++ * A project tower written as a temple layout: the planned cells of every floor become the rooms the temple screen
++ * knows, on floors of tokens with a rooms table, the way the Old House and the seeded generator write theirs.
++ *
++ * Pure: no storage, no Vue, no quests. Floors are keyed "1F" up to the roof, the next number above the last phase, so
++ * the climbing order (floorOrder) puts the roof on top. Each room gets a token of its own (its type's letter and a
++ * three-digit counter, in reading order, floor by floor). Every floor's cells stand on one shared frame, so a flight of
++ * stairs keeps its row and column: the stairs up name the next floor and its arrival, the arrival names the stairs.
++ *
++ * The rooms follow the Old House's rules, stacked: every chore room is an open monster room with its biggest chore's
++ * tier in `difficulty`; a floor's boss is an open monster room marked "boss", except the last phase's, which is the one
++ * sealed mini-boss and drops the Boss Key; the roof's finale is the one boss room, behind the Boss Key door, and the
++ * Trophy (the Pegasus chamber) waits behind it. The stairs up wait for their floor to be cleared.
++ */
++import type { Room, RoomContent } from "@/lib/engine/core/dungeons/types";
++import { $__$, ____, Q__Q, ST_D, ST_U, X__X, _00_, q__q, x__x } from "@/lib/engine/dungeons/roomTypes";
++import { BOSS_KEY_ID } from "@/lib/services/temples/roomGrants";
++import { questTier, type QuestTier } from "@/lib/services/temples/questRooms";
++
++/** Floors 1F to `${phaseCount}F`, one per phase, then the roof */
++export const towerFloorKeys = (phaseCount: number): string[] => Array.from({ length: phaseCount + 1 }, (_, index) => `${index + 1}F`);
++
++/** The roof: the next numbered floor above the last phase, so it climbs on top */
++export const roofFloorKey = (phaseCount: number): string => `${phaseCount + 1}F`;
++
++/**
++ * What a cell is in the tower: the way in, an arrival up the stairs, a room of chores, a floor's boss, the last phase's
++ * boss with the Boss Key, the stairs up, the finale, the Trophy.
++ */
++export type TowerRole = "entrance" | "arrival" | "chores" | "floorBoss" | "keyGuard" | "stairsUp" | "finale" | "trophy";
++
++export interface TowerCell {
++  id: string;
++  name: string;
++  role: TowerRole;
++  /** The quests the room holds, in list order; empty for rooms that are not fights */
++  questIds: string[];
++  /** The difficulty of its biggest chore, which sets a chore room's tier */
++  biggest: number;
++}
++
++export interface PlacedTowerCell {
++  cell: TowerCell;
++  /** On the shared 9x9 frame */
++  row: number;
++  col: number;
++}
++
++export interface TowerFloor {
++  key: string;
++  cells: PlacedTowerCell[];
++}
++
++/** The layout a temple record keeps: the entrance as [floor index, row, col], a grid per floor, the rooms table */
++export interface TowerLayout {
++  entrance: number[];
++  maze: Record<string, string[][]>;
++  rooms: Record<string, Room>;
++}
++
++/** A room as it is written: the letter its token starts with, and the room */
++interface Written {
++  char: string;
++  room: Room;
++}
++
++/** Where a flight of stairs lands: the floor and the cell of its twin */
++interface Landing {
++  floor: string;
++  row: number;
++  col: number;
++}
++
++/** What a cell's room needs beyond the cell: where its stairs land */
++interface Context {
++  landing?: Landing;
++}
++
++/** A chore room's `difficulty`: its biggest chore's tier, a one-pointer room "easy" */
++const TIER_DIFFICULTY: Record<QuestTier, NonNullable<RoomContent["difficulty"]>> = { monster: "normal", miniboss: "hard", boss: "boss" };
++
++const tierOf = (biggest: number): NonNullable<RoomContent["difficulty"]> => (biggest <= 1 ? "easy" : TIER_DIFFICULTY[questTier(biggest)]);
++
++/** A room of this type that carries the cell's name, so the screen can say where in the house the hero stands */
++const named = (char: string, type: string, cell: TowerCell, content: RoomContent = {}, extra: Partial<Room> = {}): Written => ({
++  char,
++  room: { type, ...extra, content: { name: cell.name, ...content } },
++});
++
++const landingOf = ({ landing }: Context): RoomContent =>
++  landing ? { targetLevel: landing.floor, targetCoords: { x: landing.col, y: landing.row } } : {};
++
++/** Each role as the room it is written as */
++const WRITERS: Record<TowerRole, (cell: TowerCell, context: Context) => Written> = {
++  entrance: (cell) => named(_00_, "entrance", cell, {}, { visited: true }),
++  arrival: (cell, context) => named(ST_D, "stairs-down", cell, landingOf(context)),
++  chores: (cell) => {
++    const difficulty = tierOf(cell.biggest);
++    return named(difficulty === "easy" ? q__q : Q__Q, "monster", cell, { questIds: [...cell.questIds], difficulty });
++  },
++  floorBoss: (cell) => named(Q__Q, "monster", cell, { questIds: [...cell.questIds], difficulty: "boss" }),
++  keyGuard: (cell) =>
++    named(x__x, "miniboss", cell, {
++      questIds: [...cell.questIds],
++      difficulty: "boss",
++      lockOnEnter: true,
++      drops: { chest: "dungeon", dungeon: BOSS_KEY_ID },
++    }),
++  stairsUp: (cell, context) => named(ST_U, "stairs-up", cell, { locked: "floorCleared", ...landingOf(context) }),
++  finale: (cell) => named(X__X, "boss", cell, { questIds: [...cell.questIds], difficulty: "boss", lockOnEnter: true }, { locked: { master: true } }),
++  trophy: (cell) => named($__$, "master", cell, { chest: "dungeon", dungeon: "Pegasus", pegasus: true }),
++};
++
++/** The one cell of a role on a floor, if it has one */
++const roleOn = (floor: TowerFloor | undefined, role: TowerRole): PlacedTowerCell | undefined => floor?.cells.find((placed) => placed.cell.role === role);
++
++/** Where a cell's stairs land: the stairs up on the next floor's arrival, an arrival on the stairs up below it */
++const landingFor = (placed: PlacedTowerCell, floors: readonly TowerFloor[], index: number): Landing | undefined => {
++  const isUp = placed.cell.role === "stairsUp";
++  const isDown = placed.cell.role === "arrival";
++  const isStairs = isUp || isDown;
++  if (!isStairs) return undefined;
++  const other = isUp ? floors[index + 1] : floors[index - 1];
++  const twin = roleOn(other, isUp ? "arrival" : "stairsUp");
++  if (!twin) return undefined;
++  return { floor: other.key, row: twin.row, col: twin.col };
++};
++
++/** The floors moved to the smallest box that holds the cells of every floor together, so stairs keep their cell */
++const trimmed = (floors: readonly TowerFloor[]): { floors: TowerFloor[]; rows: number; cols: number } => {
++  const all = floors.flatMap((floor) => floor.cells);
++  const hasNoCells = all.length === 0;
++  if (hasNoCells) return { floors: [...floors], rows: 0, cols: 0 };
++  const top = Math.min(...all.map((placed) => placed.row));
++  const left = Math.min(...all.map((placed) => placed.col));
++  return {
++    floors: floors.map((floor) => ({ ...floor, cells: floor.cells.map((placed) => ({ ...placed, row: placed.row - top, col: placed.col - left })) })),
++    rows: Math.max(...all.map((placed) => placed.row)) - top + 1,
++    cols: Math.max(...all.map((placed) => placed.col)) - left + 1,
++  };
++};
++
++/**
++ * The layout of a planned tower: each floor as a grid of the shared box, bottom to top, its rooms named in reading
++ * order, and the way in on the ground floor.
++ */
++export function towerLayout(planned: readonly TowerFloor[]): TowerLayout {
++  const { floors, rows, cols } = trimmed(planned);
++  const counters = new Map<string, number>();
++  const rooms: Record<string, Room> = { [____]: { type: "wall" } };
++  const maze: Record<string, string[][]> = {};
++
++  floors.forEach((floor, index) => {
++    const grid = Array.from({ length: rows }, () => Array.from({ length: cols }, () => ____));
++    const inReadingOrder = [...floor.cells].sort((a, b) => a.row - b.row || a.col - b.col);
++    for (const placed of inReadingOrder) {
++      const { char, room } = WRITERS[placed.cell.role](placed.cell, { landing: landingFor(placed, floors, index) });
++      const count = (counters.get(char) ?? 0) + 1;
++      counters.set(char, count);
++      const token = `${char}${String(count).padStart(3, "0")}`;
++      rooms[token] = room;
++      grid[placed.row][placed.col] = token;
++    }
++    maze[floor.key] = grid;
++  });
++
++  const door = roleOn(floors[0], "entrance");
++  return { entrance: door ? [0, door.row, door.col] : [], maze, rooms };
++}
+diff --git a/tests/unit/movingHouseFixtures.ts b/tests/unit/movingHouseFixtures.ts
+index 2cda4003..a1345ccf 100644
+--- a/tests/unit/movingHouseFixtures.ts
++++ b/tests/unit/movingHouseFixtures.ts
+@@ -3,20 +3,23 @@
+  * differently (floors, basement, ticked rooms, who plays). Pure data and builders; no mocks, so the spec that imports
+  * this mocks the databases the pack reaches for.
+  */
+ import { DEFAULT_MOVING_ROOMS, buildMovingPack } from "@/lib/services/core/packs/movingPack";
+ import type { MovingAnswers, MovingHero, MovingRoomId } from "@/lib/services/core/packs/movingPack";
+ import { houseCellsFor } from "@/lib/services/core/packs/movingTemple/houseRooms";
+ 
+ export const PARENT: MovingHero = { id: "dad", name: "Dad", band: "grownup" };
+ export const TWELVE: MovingHero = { id: "twelve", name: "Twelve", band: "kid" };
+ export const SIX: MovingHero = { id: "six", name: "Six", band: "little" };
++export const MOM: MovingHero = { id: "mom", name: "Mom", band: "grownup" };
++export const TEEN: MovingHero = { id: "teen", name: "Teen", band: "kid" };
++export const TOT: MovingHero = { id: "tot", name: "Tot", band: "little" };
+ 
+ export const answers = (extra: Partial<MovingAnswers> = {}): MovingAnswers => ({
+   moveDate: "2026-11-20",
+   today: "2026-10-01",
+   rooms: { ...DEFAULT_MOVING_ROOMS },
+   heroes: [PARENT, TWELVE, SIX],
+   ...extra,
+ });
+ 
+ export const roomsWithout = (...gone: MovingRoomId[]): Partial<Record<MovingRoomId, number>> => {
+@@ -49,10 +52,27 @@ export const SETUPS: [string, Partial<MovingAnswers>][] = [
+   ["only the little one", { heroes: [SIX] }],
+   ["only grown-ups", { floors: 2, heroes: [PARENT, { id: "mom", name: "Mom", band: "grownup" }] }],
+   ["a sitting-out hero", { heroes: [PARENT, { id: "baby", name: "Baby", band: "out" }, TWELVE] }],
+   ["every room, two floors, a basement, six heroes", {
+     floors: 2,
+     basement: true,
+     rooms: EVERYTHING,
+     heroes: [PARENT, { id: "mom", name: "Mom", band: "grownup" }, TWELVE, SIX, { id: "teen", name: "Teen", band: "kid" }, { id: "tot", name: "Tot", band: "little" }],
+   }],
+ ];
++
++/** The ticked rooms the matrices run over: the setup's defaults, every room at its most, one room, none */
++export const ROOM_SETS: [string, Partial<Record<MovingRoomId, number>>][] = [
++  ["the default rooms", { ...DEFAULT_MOVING_ROOMS }],
++  ["every room at its most", EVERYTHING],
++  ["only a kitchen", { kitchen: 1 }],
++  ["only one bedroom", { bedroom: 1 }],
++  ["nothing ticked", {}],
++];
++
++/** The families the matrices run over: the owner's, a little one alone, a big family, a grown-up alone */
++export const FAMILIES: [string, MovingHero[]][] = [
++  ["Dad, Twelve and Six", [PARENT, TWELVE, SIX]],
++  ["Six alone", [SIX]],
++  ["two grown-ups and four kids", [PARENT, MOM, TWELVE, SIX, TEEN, TOT]],
++  ["Dad alone", [PARENT]],
++];
+diff --git a/tests/unit/movingTemple.spec.ts b/tests/unit/movingTemple.spec.ts
+index f280aa68..d0b8702f 100644
+--- a/tests/unit/movingTemple.spec.ts
++++ b/tests/unit/movingTemple.spec.ts
+@@ -1,38 +1,38 @@
+ /**
+  * The Old House temple record: the Moving House pack's floor plan turned into the temple the game loads (tokens, a
+  * rooms table, the locked wing, the stairs, the entrance). A matrix of homes and families proves the solver and the
+  * audit accept every house, and the record rides in the pack's merge load under an id that is the same every time.
+  */
+ import {
+   DEFAULT_MOVING_ROOMS,
+   buildMovingPack,
+   movingPackBackup,
+ } from "@/lib/services/core/packs/movingPack";
+-import type { MovingAnswers, MovingHero, MovingRoomId } from "@/lib/services/core/packs/movingPack";
++import type { MovingAnswers } from "@/lib/services/core/packs/movingPack";
+ import {
+   MOVING_TEMPLE_ID,
+   buildMovingTemple,
+   movingTempleBackup,
+   movingTempleSummary,
+ } from "@/lib/services/core/packs/movingTemple";
+ import type { MovingTemple } from "@/lib/services/core/packs/movingTemple";
+ import { houseCellsFor, type HouseFloor } from "@/lib/services/core/packs/movingTemple/houseRooms";
+ import { auditTemple } from "@/lib/services/temples/templeAudit";
+ import { questTier } from "@/lib/services/temples/questRooms";
+ import { buildTempleGraph, solveTemple, type GraphRoom, type TempleGraph } from "@/lib/engine/dungeons/generator";
+ import { registerTempleRecord } from "@/lib/engine/core/dungeons/TempleAdapter";
+ import { DungeonManager } from "@/lib/engine/core/dungeons/DungeonManager";
+ import { BackupService } from "@/lib/services/core/BackupService";
+ import type { BackupStorage, BackupStoreDef } from "@/lib/services/core/BackupService";
+ import type { Room } from "@/lib/engine/core/dungeons/types";
+-import { PARENT, SIX, TWELVE, answers } from "./movingHouseFixtures";
++import { FAMILIES, PARENT, ROOM_SETS, SIX, TWELVE, answers } from "./movingHouseFixtures";
+ 
+ jest.mock("@/lib/databases/AbilitiesDb", () => ({ __esModule: true, abilitiesStorage: { sentinel: "abilities" } }));
+ jest.mock("@/lib/databases/AccessoriesDb", () => ({
+   __esModule: true,
+   accessoriesStorage: { sentinel: "accessories" },
+   AccessoryType: { RealLife: "real", Virtual: "virtual" },
+   Rarity: { Common: 0, Uncommon: 1, Rare: 2, Epic: 3, Legendary: 4 },
+ }));
+ jest.mock("@/lib/databases/AchievementDb", () => ({
+   __esModule: true,
+@@ -50,24 +50,20 @@ jest.mock("@/lib/databases/ShopsDb", () => ({
+   __esModule: true,
+   shopStorage: { sentinel: "shops" },
+   ShopItemType: { Ability: 0, Accessory: 1 },
+ }));
+ jest.mock("@/lib/databases/TempleDb", () => ({ __esModule: true, templeStorage: { sentinel: "temples" } }));
+ jest.mock("@/lib/databases/TempleProgressDb", () => ({ __esModule: true, templeProgressStorage: { sentinel: "templeProgress" } }));
+ jest.mock("@/lib/services/core/StorageService", () => ({ __esModule: true, default: { saveProfiles: jest.fn() } }));
+ jest.mock("@/router/_Guards/gm.guard", () => ({ __esModule: true, canManageFamily: () => true, RESTORE_GM_ONLY_MESSAGE: "GM only" }));
+ jest.mock("@/lib/store/stores/user", () => ({ __esModule: true, useUserStore: () => ({ loadUsers: jest.fn() }) }));
+ 
+-const MOM: MovingHero = { id: "mom", name: "Mom", band: "grownup" };
+-const TEEN: MovingHero = { id: "teen", name: "Teen", band: "kid" };
+-const TOT: MovingHero = { id: "tot", name: "Tot", band: "little" };
+-
+ const UNPACK = "cat-move-unpack";
+ 
+ /** The floors of a house, bottom to top */
+ const FLOOR_ORDER: HouseFloor[] = ["B1", "1F", "2F"];
+ 
+ const templeFor = (extra: Partial<MovingAnswers> = {}) => {
+   const given = answers(extra);
+   const pack = buildMovingPack(given);
+   return { given, pack, temple: buildMovingTemple(pack, given)! };
+ };
+@@ -96,37 +92,20 @@ const neighboursOf = (graph: TempleGraph, room: GraphRoom): string[] =>
+ /** The token and the room table entry of the room with this name */
+ const recordNamed = (temple: MovingTemple, name: string): { token: string; room: Room } => {
+   const entry = Object.entries(temple.record.dungeonLayout!.rooms).find(([, room]) => room.content?.name === name);
+   if (!entry) throw new Error(`no room named ${name}`);
+   return { token: entry[0], room: entry[1] };
+ };
+ 
+ // ---------------------------------------------------------------------------------------------------------------
+ // The matrix: floors x basement x ticked rooms x families
+ 
+-const ROOM_SETS: [string, Partial<Record<MovingRoomId, number>>][] = [
+-  ["the default rooms", { ...DEFAULT_MOVING_ROOMS }],
+-  ["every room at its most", {
+-    bedroom: 8, bathroom: 5, kitchen: 1, living: 1, dining: 1, laundry: 1, storage: 1, garage: 1, yard: 1, guest: 4, office: 1, pets: 1,
+-  }],
+-  ["only a kitchen", { kitchen: 1 }],
+-  ["only one bedroom", { bedroom: 1 }],
+-  ["nothing ticked", {}],
+-];
+-
+-const FAMILIES: [string, MovingHero[]][] = [
+-  ["Dad, Twelve and Six", [PARENT, TWELVE, SIX]],
+-  ["Six alone", [SIX]],
+-  ["two grown-ups and four kids", [PARENT, MOM, TWELVE, SIX, TEEN, TOT]],
+-  ["Dad alone", [PARENT]],
+-];
+-
+ const MATRIX: [string, Partial<MovingAnswers>][] = ([1, 2] as const).flatMap((floors) =>
+   [false, true].flatMap((basement) =>
+     ROOM_SETS.flatMap(([roomsLabel, rooms]) =>
+       FAMILIES.map(([familyLabel, heroes]): [string, Partial<MovingAnswers>] => [
+         `${floors} floor${floors > 1 ? "s" : ""}${basement ? " and a basement" : ""}, ${roomsLabel}, ${familyLabel}`,
+         { floors, basement, rooms, heroes },
+       ]),
+     ),
+   ),
+ );
+diff --git a/tests/unit/projectQuests.spec.ts b/tests/unit/projectQuests.spec.ts
+new file mode 100644
+index 00000000..50188650
+--- /dev/null
++++ b/tests/unit/projectQuests.spec.ts
+@@ -0,0 +1,165 @@
++/**
++ * A project's chores as quests: each chore of the edited list becomes a one-off quest due at 20:00 on its phase's
++ * date, tied to its tower floor, woken at the build only on 1F, paid on the Fibonacci scale, and sent for approval
++ * when a child does a big chore without a grown-up. Pure: no storage, no Vue.
++ */
++import { dateKey } from "@/lib/services/core/packs/packCommon";
++import type { PackHero } from "@/lib/services/core/packs/packCommon";
++import type { ProjectType } from "@/lib/services/core/packs/projects";
++import type { ProjectChore } from "@/lib/services/projects/projectChores";
++import type { PhaseWindow } from "@/lib/services/projects/projectSchedule";
++import {
++  PROJECT_DUE_TIME,
++  projectQuestId,
++  projectStartsOn,
++  questsForProject,
++  type ProjectTowerInput,
++} from "@/lib/services/projects/projectQuests";
++
++const dad: PackHero = { id: "dad", name: "Dad", band: "grownup" };
++const kai: PackHero = { id: "kai", name: "Kai", band: "kid" };
++const kit: PackHero = { id: "kit", name: "Kit", band: "kid" };
++const lia: PackHero = { id: "lia", name: "Lia", band: "little" };
++const HEROES = [dad, kai, kit, lia];
++
++const TYPE: ProjectType = {
++  id: "spring-cleaning", name: "Test", towerName: "The Test Spire", element: "wind", defaultDays: 6,
++  phases: [
++    { id: "p1", name: "One", share: 0.5, chores: [] },
++    { id: "p2", name: "Two", share: 0.5, chores: [] },
++  ],
++  finale: { slug: "boss", name: "The Boss", rooms: "house", difficulty: 8, who: "team" },
++};
++
++const WINDOWS: PhaseWindow[] = [
++  { phaseId: "p1", opensOn: "2027-04-03", dueOn: "2027-04-05" },
++  { phaseId: "p2", opensOn: "2027-04-06", dueOn: "2027-04-08" },
++];
++
++const NOW = new Date(2027, 3, 3, 9, 30);
++
++const chore = (over: Partial<ProjectChore> & { id: string }): ProjectChore => ({
++  phaseId: "p1", roomId: "kitchen", name: `Chore ${over.id}`, difficulty: 2, assignee: ["kai"], ...over,
++});
++
++/** The input around these chores; `null` heroes leaves the heroes out */
++const inputOf = (chores: ProjectChore[], heroes: readonly PackHero[] | null = HEROES): ProjectTowerInput => ({
++  projectId: "spring-cleaning-2027-04-03",
++  type: TYPE,
++  house: { rooms: { kitchen: 1 } },
++  chores,
++  windows: WINDOWS,
++  now: NOW,
++  ...(heroes ? { heroes } : {}),
++});
++
++const FLOORS: Record<string, string> = { p1: "1F", p2: "2F", roof: "3F" };
++const floorOf = (phaseId: string): string => FLOORS[phaseId];
++
++const questOf = (one: ProjectChore, heroes: readonly PackHero[] | null = HEROES) => questsForProject(inputOf([one], heroes), floorOf)[0];
++
++describe("projectQuestId and the due time", () => {
++  it("names a quest pq-<projectId>-<choreId> and makes every chore due at 20:00", () => {
++    expect(projectQuestId("spring-cleaning-2027-04-03", "p1:sweep:kitchen")).toBe("pq-spring-cleaning-2027-04-03-p1:sweep:kitchen");
++    expect(PROJECT_DUE_TIME).toBe("20:00");
++  });
++});
++
++describe("questsForProject", () => {
++  it("makes a chore a one-off quest due at 20:00 on its phase's date, tied to its floor and still asleep above 1F", () => {
++    const quest = questOf(chore({ id: "p2:dust:kitchen", phaseId: "p2", name: "Dust the Shelves", difficulty: 3, beastId: "beast-dust", minutes: 25 }));
++    expect(quest).toEqual({
++      id: "pq-spring-cleaning-2027-04-03-p2:dust:kitchen",
++      achievementName: "Dust the Shelves",
++      categoryId: "",
++      beastId: "beast-dust",
++      subAchievementIds: [],
++      requiresApproval: false,
++      bonusAchievement: false,
++      type: "individual",
++      assignee: ["kai"],
++      startsOn: projectStartsOn("2027-04-06"),
++      endsOn: "",
++      dueByTime: "20:00",
++      basicSchedule: "once",
++      scheduleType: "basic",
++      showDailyUntilComplete: false,
++      customFrequency: 1,
++      customPeriodType: "day",
++      customPeriodNumber: 1,
++      repeatOnDays: [],
++      difficulty: 3,
++      estimatedMinutes: 25,
++      xp: 300,
++      gp: 30,
++      ap: 3,
++      adventureType: "beast",
++      project: { projectId: "spring-cleaning-2027-04-03", floor: "2F", dueOn: "2027-04-08" },
++    });
++  });
++
++  it("starts a quest on its window's first day, read as a local day", () => {
++    const quest = questOf(chore({ id: "c", phaseId: "p2" }));
++    expect(dateKey(new Date(quest.startsOn))).toBe("2027-04-06");
++    expect(new Date(quest.startsOn).getHours()).toBe(0);
++  });
++
++  it("wakes the 1F quests at the build", () => {
++    const quest = questOf(chore({ id: "c", phaseId: "p1" }));
++    expect(quest.project).toEqual({ projectId: "spring-cleaning-2027-04-03", floor: "1F", dueOn: "2027-04-05", wokenAt: NOW.toISOString() });
++  });
++
++  it("puts the finale on the roof, due on the last phase's date", () => {
++    const quest = questOf(chore({ id: "roof:boss:roof", phaseId: "roof", roomId: "roof", difficulty: 8, assignee: ["dad", "kai"] }));
++    expect(quest.project).toEqual({ projectId: "spring-cleaning-2027-04-03", floor: "3F", dueOn: "2027-04-08" });
++    expect(quest.startsOn).toBe(projectStartsOn("2027-04-06"));
++  });
++
++  it("makes a chore of several heroes a collaborate quest and one hero's an individual one, with its own copy of the list", () => {
++    const team = chore({ id: "team", assignee: ["dad", "kai", "lia"] });
++    const [shared, own] = questsForProject(inputOf([team, chore({ id: "own", assignee: ["lia"] })]), floorOf);
++    expect(shared.type).toBe("collaborate");
++    expect(shared.assignee).toEqual(["dad", "kai", "lia"]);
++    expect(shared.assignee).not.toBe(team.assignee);
++    expect(own.type).toBe("individual");
++  });
++
++  it("pays the Fibonacci rewards for the chore's size", () => {
++    expect(questOf(chore({ id: "c", difficulty: 13, assignee: ["dad"] }))).toMatchObject({ difficulty: 13, xp: 1300, gp: 130, ap: 13 });
++  });
++
++  it("leaves the beast and the minutes out when the chore has none, so the library and the default clock take over", () => {
++    const quest = questOf(chore({ id: "c" }));
++    expect(quest).not.toHaveProperty("beastId");
++    expect(quest).not.toHaveProperty("estimatedMinutes");
++    expect(quest).not.toHaveProperty("createdBy");
++  });
++
++  it("keeps the chore list's order", () => {
++    const quests = questsForProject(inputOf([chore({ id: "b", phaseId: "p2" }), chore({ id: "a" })]), floorOf);
++    expect(quests.map((quest) => quest.id)).toEqual(["pq-spring-cleaning-2027-04-03-b", "pq-spring-cleaning-2027-04-03-a"]);
++  });
++
++  it("throws for a chore whose phase has no window", () => {
++    expect(() => questsForProject(inputOf([chore({ id: "c", phaseId: "p9" })]), floorOf)).toThrow(/p9/);
++  });
++
++  describe("approval", () => {
++    it.each([
++      ["a kid alone on a size 5", 5, ["kai"], true],
++      ["a little one alone on a size 8", 8, ["lia"], true],
++      ["two kids together on a size 5", 5, ["kai", "kit"], true],
++      ["a kid alone on a size 3", 3, ["kai"], false],
++      ["a kid with a grown-up on a size 8", 8, ["kai", "dad"], false],
++      ["a grown-up alone on a size 13", 13, ["dad"], false],
++      ["nobody on a size 8", 8, [], false],
++      ["a hero the list does not know on a size 8", 8, ["ghost"], false],
++    ])("%s: approval %s", (_label, difficulty, assignee, expected) => {
++      expect(questOf(chore({ id: "c", difficulty: difficulty as number, assignee: assignee as string[] })).requiresApproval).toBe(expected);
++    });
++
++    it("asks for no approval when no heroes are given", () => {
++      expect(questOf(chore({ id: "c", difficulty: 8, assignee: ["kai"] }), null).requiresApproval).toBe(false);
++    });
++  });
++});
+diff --git a/tests/unit/projectTower.spec.ts b/tests/unit/projectTower.spec.ts
+new file mode 100644
+index 00000000..615d761d
+--- /dev/null
++++ b/tests/unit/projectTower.spec.ts
+@@ -0,0 +1,284 @@
++/**
++ * A project tower: a floor per phase, each the family's own rooms holding that phase's chores, climbed by floor-cleared
++ * stairs, with the finale on the roof behind the Boss Key door. A matrix of both project types, the Moving House
++ * fixtures' homes and families proves the solver and the audit accept every tower, the Old House's way.
++ */
++import { addDays } from "date-fns";
++import { PROJECT_TYPES } from "@/lib/services/core/packs/projects";
++import type { ProjectType } from "@/lib/services/core/packs/projects";
++import { dateKey, parseLocalDate } from "@/lib/services/core/packs/packCommon";
++import type { PackHero } from "@/lib/services/core/packs/packCommon";
++import type { MovingRoomId } from "@/lib/services/core/packs/movingPack";
++import * as planner from "@/lib/services/core/packs/movingTemple/housePlanner";
++import { suggestChores, type ProjectChore, type ProjectHouse } from "@/lib/services/projects/projectChores";
++import { ROOF_PHASE_ID, phaseWindows } from "@/lib/services/projects/projectSchedule";
++import { projectQuestId } from "@/lib/services/projects/projectQuests";
++import {
++  buildProjectTower,
++  roofFloorKey,
++  towerFloorKeys,
++  type ProjectTower,
++  type ProjectTowerInput,
++} from "@/lib/services/projects/projectTower";
++import { solveTemple } from "@/lib/engine/dungeons/generator";
++import { auditTemple } from "@/lib/services/temples/templeAudit";
++import type { Room } from "@/lib/engine/core/dungeons/types";
++import { FAMILIES, PARENT, ROOM_SETS, SIX, TWELVE } from "./movingHouseFixtures";
++
++const START = "2027-04-03";
++const NOW = new Date(2027, 3, 3, 9, 0);
++const SPRING = PROJECT_TYPES["spring-cleaning"];
++
++type Rooms = Partial<Record<MovingRoomId, number>>;
++
++const endOf = (type: ProjectType): string => dateKey(addDays(parseLocalDate(START), type.defaultDays - 1));
++
++/** The input the wizard would hand over: the suggested chores, the windows from the start to the type's default end */
++const inputFor = (type: ProjectType, rooms: Rooms, heroes: readonly PackHero[]): ProjectTowerInput => {
++  const house: ProjectHouse = { rooms };
++  const chores = suggestChores(type, house, heroes);
++  return { projectId: `${type.id}-${START}`, type, house, chores, windows: phaseWindows(type.phases, START, endOf(type)), now: NOW, heroes };
++};
++
++/** One placed room of the tower: its floor, cell, token and room table entry */
++interface Cell { floor: string; row: number; col: number; token: string; room: Room }
++
++const cellsOf = (tower: ProjectTower): Cell[] => {
++  const layout = tower.record.dungeonLayout!;
++  const maze = layout.maze as Record<string, string[][]>;
++  return Object.entries(maze).flatMap(([floor, grid]) =>
++    grid.flatMap((line, row) =>
++      line.flatMap((token, col) => {
++        const room = layout.rooms[token];
++        const isRoom = Boolean(room) && room.type !== "wall";
++        return isRoom ? [{ floor, row, col, token, room }] : [];
++      }),
++    ),
++  );
++};
++
++const holding = (cells: Cell[], questId: string): Cell[] => cells.filter((cell) => (cell.room.content?.questIds ?? []).includes(questId));
++
++/** The phase's biggest chore, the first on a tie */
++const biggestOf = (chores: ProjectChore[]): ProjectChore => chores.reduce((best, chore) => (chore.difficulty > best.difficulty ? chore : best));
++
++const isBeside = (a: Cell, b: Cell): boolean => Math.abs(a.row - b.row) + Math.abs(a.col - b.col) === 1;
++
++const choresOf = (input: ProjectTowerInput, phaseId: string): ProjectChore[] => input.chores.filter((chore) => chore.phaseId === phaseId);
++
++/** The tower floor a phase's chores belong to */
++const floorKeyOf = (type: ProjectType, phaseId: string): string =>
++  phaseId === ROOF_PHASE_ID ? roofFloorKey(type.phases.length) : towerFloorKeys(type.phases.length)[type.phases.findIndex((phase) => phase.id === phaseId)];
++
++// ---------------------------------------------------------------------------------------------------------------
++// The matrix: both types x the fixtures' ticked rooms (some room ticked) x families
++
++type Case = [string, ProjectType, Rooms, PackHero[]];
++
++const MATRIX: Case[] = Object.values(PROJECT_TYPES).flatMap((type) =>
++  ROOM_SETS.filter(([label]) => label !== "nothing ticked").flatMap(([roomsLabel, rooms]) =>
++    FAMILIES.map(([familyLabel, heroes]): Case => [`${type.name}, ${roomsLabel}, ${familyLabel}`, type, rooms, heroes]),
++  ),
++);
++
++describe("towerFloorKeys", () => {
++  it("numbers a floor per phase and puts the roof on the next number up", () => {
++    expect(towerFloorKeys(4)).toEqual(["1F", "2F", "3F", "4F", "5F"]);
++    expect(towerFloorKeys(1)).toEqual(["1F", "2F"]);
++    expect(roofFloorKey(4)).toBe("5F");
++  });
++});
++
++describe("every tower the wizard can build", () => {
++  const built = new Map<string, { input: ProjectTowerInput; tower: ProjectTower; cells: Cell[] }>();
++  const towerOf = (label: string, type: ProjectType, rooms: Rooms, heroes: PackHero[]) => {
++    if (!built.has(label)) {
++      const input = inputFor(type, rooms, heroes);
++      const tower = buildProjectTower(input);
++      built.set(label, { input, tower, cells: cellsOf(tower) });
++    }
++    return built.get(label)!;
++  };
++
++  it.each(MATRIX)("%s: can be finished, and the audit passes", (label, type, rooms, heroes) => {
++    const { tower } = towerOf(label, type, rooms, heroes);
++    const solved = solveTemple(tower.record.dungeonLayout!);
++    expect(solved.reasons).toEqual([]);
++    expect(solved.solvable).toBe(true);
++    expect(auditTemple(tower.record).passed).toBe(true);
++  });
++
++  it.each(MATRIX)("%s: is the type's generated tower, a floor per phase and the roof, entered on 1F", (label, type, rooms, heroes) => {
++    const { input, tower, cells } = towerOf(label, type, rooms, heroes);
++    const { record } = tower;
++    expect(record).toMatchObject({
++      id: `gen-project-${type.id}`,
++      name: type.towerName,
++      generated: true,
++      element: type.element,
++      themeId: "home",
++      seed: `project:${input.projectId}`,
++    });
++    const layout = record.dungeonLayout!;
++    const maze = layout.maze as Record<string, string[][]>;
++    expect(Object.keys(maze)).toEqual(towerFloorKeys(type.phases.length));
++    for (const grid of Object.values(maze)) expect(Math.max(grid.length, ...grid.map((line) => line.length))).toBeLessThanOrEqual(9);
++    const [floorIndex, row, col] = layout.entrance;
++    expect(Object.keys(maze)[floorIndex]).toBe("1F");
++    expect(layout.rooms[maze["1F"][row][col]].type).toBe("entrance");
++    expect(cells.filter((cell) => cell.room.type === "entrance")).toHaveLength(1);
++  });
++
++  it.each(MATRIX)("%s: holds every chore's quest in exactly one room, on its phase's floor", (label, type, rooms, heroes) => {
++    const { input, tower, cells } = towerOf(label, type, rooms, heroes);
++    for (const chore of input.chores) {
++      const held = holding(cells, projectQuestId(input.projectId, chore.id));
++      expect(held).toHaveLength(1);
++      expect(held[0].floor).toBe(floorKeyOf(type, chore.phaseId));
++    }
++    const everyHeld = cells.flatMap((cell) => (cell.room.content?.questIds ?? []) as string[]);
++    expect([...everyHeld].sort()).toEqual(tower.quests.map((quest) => String(quest.id)).sort());
++    expect(tower.quests.map((quest) => quest.id)).toEqual(input.chores.map((chore) => projectQuestId(input.projectId, chore.id)));
++  });
++
++  it.each(MATRIX)("%s: lists its floors with their phases, windows and quests", (label, type, rooms, heroes) => {
++    const { input, tower } = towerOf(label, type, rooms, heroes);
++    const last = input.windows[input.windows.length - 1];
++    expect(tower.floors.map((floor) => floor.floorKey)).toEqual(towerFloorKeys(type.phases.length));
++    expect(tower.floors.map((floor) => floor.phaseId)).toEqual([...type.phases.map((phase) => phase.id), ROOF_PHASE_ID]);
++    expect(tower.floors.map((floor) => floor.window)).toEqual([...input.windows, last]);
++    for (const floor of tower.floors) {
++      expect(floor.questIds).toEqual(choresOf(input, floor.phaseId).map((chore) => projectQuestId(input.projectId, chore.id)));
++    }
++  });
++
++  it.each(MATRIX)("%s: gives each phase's biggest chore the floor's boss room, the last one the sealed mini-boss with the Boss Key", (label, type, rooms, heroes) => {
++    const { input, cells } = towerOf(label, type, rooms, heroes);
++    const bossTokens = new Set<string>();
++    type.phases.forEach((phase, index) => {
++      const chores = choresOf(input, phase.id);
++      if (chores.length === 0) return;
++      const bossId = projectQuestId(input.projectId, biggestOf(chores).id);
++      const [boss] = holding(cells, bossId);
++      bossTokens.add(boss.token);
++      expect(boss.room.content).toMatchObject({ questIds: [bossId], difficulty: "boss" });
++      expect(boss.room.locked).toBeUndefined();
++      const isLast = index === type.phases.length - 1;
++      const sealed = { type: "miniboss", content: expect.objectContaining({ lockOnEnter: true, drops: { chest: "dungeon", dungeon: "master-key" } }) };
++      expect(boss.room).toMatchObject(isLast ? sealed : { type: "monster", content: expect.not.objectContaining({ lockOnEnter: true }) });
++    });
++    expect(cells.filter((cell) => cell.room.type === "miniboss")).toHaveLength(1);
++    // Every other chore room of a phase floor is an open monster room
++    const roof = roofFloorKey(type.phases.length);
++    const others = cells.filter((cell) => {
++      const isOtherChoreRoom = cell.floor !== roof && Boolean(cell.room.content?.questIds) && !bossTokens.has(cell.token);
++      return isOtherChoreRoom;
++    });
++    for (const cell of others) {
++      expect(cell.room.type).toBe("monster");
++      expect(cell.room.content?.lockOnEnter).toBeUndefined();
++      expect(cell.room.locked).toBeUndefined();
++    }
++  });
++
++  it.each(MATRIX)("%s: climbs by floor-cleared stairs beside the floor boss to the same cell of the next floor", (label, type, rooms, heroes) => {
++    const { input, cells } = towerOf(label, type, rooms, heroes);
++    const keys = towerFloorKeys(type.phases.length);
++    keys.slice(0, -1).forEach((floor, index) => {
++      const next = keys[index + 1];
++      const ups = cells.filter((cell) => cell.floor === floor && cell.room.type === "stairs-up");
++      expect(ups).toHaveLength(1);
++      const [up] = ups;
++      expect(up.room.content).toMatchObject({ locked: "floorCleared", targetLevel: next, targetCoords: { x: up.col, y: up.row } });
++      const downs = cells.filter((cell) => cell.floor === next && cell.room.type === "stairs-down");
++      expect(downs).toHaveLength(1);
++      expect([downs[0].row, downs[0].col]).toEqual([up.row, up.col]);
++      expect(downs[0].room.content).toMatchObject({ targetLevel: floor, targetCoords: { x: up.col, y: up.row } });
++      const chores = choresOf(input, type.phases[index].id);
++      if (chores.length === 0) return;
++      const [boss] = holding(cells, projectQuestId(input.projectId, biggestOf(chores).id));
++      expect(isBeside(up, boss)).toBe(true);
++    });
++    expect(cells.filter((cell) => cell.floor === keys[keys.length - 1] && cell.room.type === "stairs-up")).toEqual([]);
++  });
++
++  it.each(MATRIX)("%s: roofs the tower with the arrival, the finale behind the Boss Key door, and The Trophy", (label, type, rooms, heroes) => {
++    const { input, cells } = towerOf(label, type, rooms, heroes);
++    const roof = cells.filter((cell) => cell.floor === roofFloorKey(type.phases.length));
++    expect(roof.map((cell) => cell.room.type).sort()).toEqual(["boss", "master", "stairs-down"]);
++    const finale = input.chores.find((chore) => chore.phaseId === ROOF_PHASE_ID)!;
++    const boss = roof.find((cell) => cell.room.type === "boss")!;
++    expect(boss.room.content).toMatchObject({ questIds: [projectQuestId(input.projectId, finale.id)], difficulty: "boss", lockOnEnter: true });
++    const trophy = roof.find((cell) => cell.room.type === "master")!;
++    expect(trophy.room.content).toMatchObject({ name: "The Trophy", pegasus: true });
++    expect(isBeside(trophy, boss)).toBe(true);
++    expect(cells.filter((cell) => cell.room.type === "boss")).toHaveLength(1);
++  });
++});
++
++// ---------------------------------------------------------------------------------------------------------------
++// The edges: odd chore lists, and a planner that runs out of room
++
++describe("buildProjectTower", () => {
++  const family = [PARENT, TWELVE, SIX];
++  const base = (): ProjectTowerInput => inputFor(SPRING, { kitchen: 1, bedroom: 2, bathroom: 1 }, family);
++
++  it("builds the same tower from the same input", () => {
++    expect(buildProjectTower(base())).toEqual(buildProjectTower(base()));
++  });
++
++  it("puts a chore whose room the house lacks in The Whole House", () => {
++    const input = base();
++    const stray: ProjectChore = { id: "custom:attic", phaseId: SPRING.phases[0].id, roomId: "attic", name: "Sort the Attic", difficulty: 1, assignee: ["twelve"], custom: true };
++    const tower = buildProjectTower({ ...input, chores: [...input.chores, stray] });
++    const rooms = holding(cellsOf(tower), projectQuestId(input.projectId, stray.id));
++    expect(rooms).toHaveLength(1);
++    expect(rooms[0].room.content?.name).toBe("The Whole House");
++  });
++
++  it("climbs past a middle phase with no chores, from its arrival", () => {
++    const input = base();
++    const middle = SPRING.phases[1].id;
++    const tower = buildProjectTower({ ...input, chores: input.chores.filter((chore) => chore.phaseId !== middle) });
++    const floor = cellsOf(tower).filter((cell) => cell.floor === "2F");
++    expect(floor.map((cell) => cell.room.type).sort()).toEqual(["stairs-down", "stairs-up"]);
++    const solved = solveTemple(tower.record.dungeonLayout!);
++    expect(solved.reasons).toEqual([]);
++    expect(auditTemple(tower.record).passed).toBe(true);
++  });
++
++  it("refuses a chore of a floor the type does not have", () => {
++    const input = base();
++    const lost: ProjectChore = { id: "lost", phaseId: "p9", roomId: "kitchen", name: "Lost Chore", difficulty: 1, assignee: [] };
++    expect(() => buildProjectTower({ ...input, chores: [...input.chores, lost] })).toThrow(/Lost Chore/);
++  });
++
++  it("refuses a tower whose last phase has no chore, since its boss keeps the Boss Key", () => {
++    const input = base();
++    const last = SPRING.phases[SPRING.phases.length - 1].id;
++    expect(() => buildProjectTower({ ...input, chores: input.chores.filter((chore) => chore.phaseId !== last) })).toThrow(/last phase/i);
++  });
++
++  it("refuses a roof with no finale, or with more than one", () => {
++    const input = base();
++    const finale = input.chores.find((chore) => chore.phaseId === ROOF_PHASE_ID)!;
++    const others = input.chores.filter((chore) => chore !== finale);
++    expect(() => buildProjectTower({ ...input, chores: others })).toThrow(/finale/i);
++    const second = { ...finale, id: "roof:extra:roof", name: "Extra Boss" };
++    expect(() => buildProjectTower({ ...input, chores: [...input.chores, second] })).toThrow(/Extra Boss/);
++  });
++
++  it("names the floor when the planner has no room", () => {
++    const real = planner.planHouse;
++    const spy = jest.spyOn(planner, "planHouse").mockImplementation((cells, seed) => {
++      const isSecondFloor = spy.mock.calls.length === 2;
++      if (isSecondFloor) throw new Error("The house has no room for Kitchen");
++      return real(cells, seed);
++    });
++    try {
++      expect(() => buildProjectTower(base())).toThrow("2F: The house has no room for Kitchen");
++    } finally {
++      spy.mockRestore();
++    }
++  });
++});

@@ -1,0 +1,2818 @@
+# Review package: ef251dda..10038fbe
+
+## Commits
+10038fbe feat(projects): the Start a Project wizard (project towers T9)
+
+## Files changed
+ .../XpSettings/components/PacksSettings.vue        |  36 +-
+ .../XpSettings/components/XpProjectWizardModal.vue | 466 +++++++++++++++
+ .../components/_XpProjectWizardModal.scss          | 415 ++++++++++++++
+ src/lib/services/copy/catalog/index.ts             |   5 +-
+ src/lib/services/copy/catalog/projectWizard.ts     | 160 ++++++
+ src/lib/services/projects/projectChores.ts         |  17 +-
+ src/lib/services/projects/projectProgress.ts       |   3 +-
+ src/lib/services/projects/projectTower.ts          |  13 +-
+ src/lib/services/projects/projectWizard.ts         | 357 ++++++++++++
+ tests/unit/XpProjectWizardModal.spec.ts            | 400 +++++++++++++
+ tests/unit/projectWizard.spec.ts                   | 633 +++++++++++++++++++++
+ 11 files changed, 2485 insertions(+), 20 deletions(-)
+
+## Diff
+diff --git a/src/app/SideMenu/XpSettings/components/PacksSettings.vue b/src/app/SideMenu/XpSettings/components/PacksSettings.vue
+index 4bbde3c7..1374fe56 100644
+--- a/src/app/SideMenu/XpSettings/components/PacksSettings.vue
++++ b/src/app/SideMenu/XpSettings/components/PacksSettings.vue
+@@ -76,20 +76,40 @@
+               </div>
+             </ion-card-header>
+             <ion-card-content>
+               <p>Quests for packing and moving your home, sized for each hero, with your old house as a temple.</p>
+               <div class="pack-card__actions">
+                 <ion-button size="small" :disabled="isBusy" @click="openBuilder('moving')">Set up</ion-button>
+               </div>
+             </ion-card-content>
+           </ion-card>
+ 
++          <ion-card class="pack-card">
++            <ion-card-header>
++              <div class="pack-card__head">
++                <i class="fad fa-dungeon fa-2x icon-colors"></i>
++                <div>
++                  <ion-card-title>{{ t("projectWizard.card.title") }}</ion-card-title>
++                  <ion-card-subtitle>{{ t("projectWizard.card.subtitle") }}</ion-card-subtitle>
++                </div>
++              </div>
++            </ion-card-header>
++            <ion-card-content>
++              <p>{{ t("projectWizard.card.body") }}</p>
++              <div class="pack-card__actions">
++                <ion-button size="small" :disabled="isBusy" data-cy="packs-project" @click="openBuilder('project')">
++                  {{ t("projectWizard.card.action") }}
++                </ion-button>
++              </div>
++            </ion-card-content>
++          </ion-card>
++
+           <ion-card class="pack-card">
+             <ion-card-header>
+               <div class="pack-card__head">
+                 <i class="fad fa-broom fa-2x icon-colors"></i>
+                 <div>
+                   <ion-card-title>Home chores</ion-card-title>
+                   <ion-card-subtitle>Any household</ion-card-subtitle>
+                 </div>
+               </div>
+             </ion-card-header>
+@@ -98,20 +118,21 @@
+               <div class="pack-card__actions">
+                 <ion-button size="small" :disabled="isBusy" @click="openBuilder('home')">Set up</ion-button>
+               </div>
+             </ion-card-content>
+           </ion-card>
+         </div>
+       </div>
+ 
+       <moving-house-modal :is-open="showMoving" @close="closeBuilder" />
+       <home-chores-modal :is-open="showHome" @close="closeBuilder" />
++      <xp-project-wizard-modal :open="showProject" @close="closeBuilder" />
+     </ion-content>
+   </ion-page>
+ </template>
+ 
+ <script setup lang="ts">
+ import { onMounted, ref } from "vue";
+ import {
+   IonButton,
+   IonButtons,
+   IonCard,
+@@ -131,49 +152,54 @@ import XpPackCard from "@/components/molecules/PackCard/XpPackCard.vue";
+ import {
+   allowedToManagePacks,
+   confirmLoadPack,
+   confirmRemovePack,
+   exportPackFile,
+   importPackFile,
+   usePackLibrary,
+ } from "@/hooks/usePackLibrary";
+ import type { XpPack } from "@/lib/services/core/packs/packFormat";
+ import { BUILT_IN_PACKS } from "@/lib/services/core/packs/catalog";
++import { useCopy } from "@/hooks/useVoice";
+ import HomeChoresModal from "./HomeChoresModal.vue";
+ import MovingHouseModal from "./MovingHouseModal.vue";
++import XpProjectWizardModal from "./XpProjectWizardModal.vue";
+ 
+ const builtIns = BUILT_IN_PACKS;
+ const shelf = usePackLibrary();
+ const { added, isBusy, statuses, refreshPacks } = shelf;
+ const confirmLoad = (pack: XpPack) => confirmLoadPack(shelf, pack);
+ const confirmRemove = (pack: XpPack) => confirmRemovePack(shelf, pack);
+ const importFromFile = () => importPackFile(shelf);
+ const exportToFile = () => exportPackFile(shelf);
++const t = useCopy();
+ const showMoving = ref(false);
+ const showHome = ref(false);
++const showProject = ref(false);
+ 
+ onMounted(refreshPacks);
+ onIonViewWillEnter(refreshPacks);
+ 
+-/** The Moving House and Home chores packs are built from the family's answers, so they open a setup dialog */
+-const openBuilder = async (which: "moving" | "home") => {
++/** The Moving House and Home chores packs are built from the family's answers, so they open a setup dialog; so does a family project */
++const openBuilder = async (which: "moving" | "home" | "project") => {
+   const isPermitted = await allowedToManagePacks();
+   if (!isPermitted) return;
+   play$fx("select");
+-  const isMovingPack = which === "moving";
+-  if (isMovingPack) showMoving.value = true;
+-  else showHome.value = true;
++  showMoving.value = which === "moving";
++  showHome.value = which === "home";
++  showProject.value = which === "project";
+ };
+ 
+ const closeBuilder = () => {
+   showMoving.value = false;
+   showHome.value = false;
++  showProject.value = false;
+   refreshPacks();
+ };
+ </script>
+ 
+ <style lang="scss" scoped>
+ // The gap rule of the Settings grid: each card's border is a 16px box-shadow drawn outside it, so the page pads
+ // 16px more and cards sit 48px apart; every visible gap (edges, between cards, around the heading) comes out 16px
+ .packs {
+   padding: 16px;
+ 
+diff --git a/src/app/SideMenu/XpSettings/components/XpProjectWizardModal.vue b/src/app/SideMenu/XpSettings/components/XpProjectWizardModal.vue
+new file mode 100644
+index 00000000..0c5d4ba4
+--- /dev/null
++++ b/src/app/SideMenu/XpSettings/components/XpProjectWizardModal.vue
+@@ -0,0 +1,466 @@
++<template>
++  <ion-modal :is-open="open" class="project-wizard" :class="rootClass" :style="rootStyle" :backdrop-dismiss="false" @didDismiss="emit('close')">
++    <!-- A project is already running: one at a time, so there is nothing to build -->
++    <template v-if="view === 'blocked'">
++      <ion-header>
++        <ion-toolbar>
++          <xp-app-header :title="t('projectWizard.title')" icon="dungeon">
++            <template #end><xp-close-button size="lg" color="light" aria-label="Close" data-test="wizard-close" @click="emit('close')" /></template>
++          </xp-app-header>
++        </ion-toolbar>
++      </ion-header>
++      <ion-content :scroll-y="true">
++        <p class="pw-blocked" role="status" data-test="blocked">
++          <i class="fad fa-hourglass-half" aria-hidden="true"></i>
++          <span>{{ t("projectWizard.blocked", { name: runningName }) }}</span>
++        </p>
++      </ion-content>
++      <ion-footer>
++        <div class="pw-bar">
++          <button type="button" class="xp-app-btn xp-app-btn--ghost pw-bar__btn" data-test="blocked-close" @click="emit('close')">
++            <i class="fad fa-door-open" aria-hidden="true"></i>
++            {{ t("projectWizard.blocked.close") }}
++          </button>
++        </div>
++      </ion-footer>
++    </template>
++
++    <xp-wizard-shell
++      v-else-if="view === 'wizard'"
++      v-model:index="position"
++      :steps="steps"
++      :draft="draft"
++      :title="t('projectWizard.title')"
++      icon="dungeon"
++      :verb="t('projectWizard.build.verb')"
++      verb-icon="hammer"
++      :busy="isBuilding"
++      @close="emit('close')"
++      @submit="build"
++    >
++      <!-- 1. THE PROJECT: a card for each type -->
++      <template #type>
++        <section class="pw-section" data-test="step-type">
++          <button
++            v-for="kind in types"
++            :key="kind.id"
++            type="button"
++            class="pw-type"
++            :class="{ 'is-picked': draft.typeId === kind.id }"
++            :aria-pressed="draft.typeId === kind.id"
++            :data-test="`type-${kind.id}`"
++            @click="pickType(kind.id)"
++          >
++            <i :class="['fad', `fa-${projectTypeIcon(kind.id)}`, 'pw-type__icon']" aria-hidden="true"></i>
++            <span class="pw-type__name">{{ kind.name }}</span>
++            <span class="pw-type__tower">{{ kind.towerName }}</span>
++            <span class="pw-type__meta">{{ t("projectWizard.type.meta", { floors: kind.phases.length, days: kind.defaultDays }) }}</span>
++            <i v-if="draft.typeId === kind.id" class="fad fa-check-circle pw-type__check" aria-hidden="true"></i>
++          </button>
++          <p v-if="isRerunChosen" class="pw-note" data-test="rerun-note">
++            <i class="fad fa-history" aria-hidden="true"></i>
++            <span>{{ t("projectWizard.type.rerun") }}</span>
++          </p>
++        </section>
++      </template>
++
++      <!-- 2. THE HOUSE: the rooms the chores are made for -->
++      <template #house>
++        <section class="pw-section" data-test="step-house">
++          <h2 class="pw-sub">{{ t("projectWizard.house.rooms") }}</h2>
++          <div v-for="room in rooms" :key="room.id" class="pw-room">
++            <template v-if="room.counted">
++              <span class="pw-room__label">{{ room.label }}</span>
++              <span class="pw-stepper">
++                <button
++                  type="button"
++                  class="pw-stepper__btn"
++                  :aria-label="t('projectWizard.house.fewer')"
++                  :disabled="!canLower(room.id)"
++                  :data-test="`room-less-${room.id}`"
++                  @click="bumpRoom(room.id, -1)"
++                >
++                  -
++                </button>
++                <span class="pw-stepper__n" :data-test="`room-count-${room.id}`">{{ roomsOf(room.id) }}</span>
++                <button
++                  type="button"
++                  class="pw-stepper__btn"
++                  :aria-label="t('projectWizard.house.more')"
++                  :disabled="!canRaise(room)"
++                  :data-test="`room-more-${room.id}`"
++                  @click="bumpRoom(room.id, 1)"
++                >
++                  +
++                </button>
++              </span>
++            </template>
++            <button
++              v-else
++              type="button"
++              class="pw-check"
++              :class="{ 'is-on': roomsOf(room.id) > 0 }"
++              role="checkbox"
++              :aria-checked="roomsOf(room.id) > 0"
++              :data-test="`room-toggle-${room.id}`"
++              @click="toggleRoom(room.id)"
++            >
++              <i :class="['fad', roomsOf(room.id) > 0 ? 'fa-check-square' : 'fa-square']" aria-hidden="true"></i>
++              {{ room.label }}
++            </button>
++          </div>
++          <!-- A basement is a way to read the storage room, so it is asked only while storage is ticked -->
++          <button
++            v-if="hasStorage"
++            type="button"
++            class="pw-check"
++            :class="{ 'is-on': isBasement }"
++            role="checkbox"
++            :aria-checked="isBasement"
++            data-test="basement"
++            @click="toggleBasement"
++          >
++            <i :class="['fad', isBasement ? 'fa-check-square' : 'fa-square']" aria-hidden="true"></i>
++            {{ t("projectWizard.house.basement") }}
++          </button>
++        </section>
++      </template>
++
++      <!-- 3. THE CHORES: grouped by floor, every row editable -->
++      <template #chores>
++        <section class="pw-section" data-test="step-chores">
++          <p v-if="isRerunChosen" class="pw-note" data-test="rerun-note">
++            <i class="fad fa-history" aria-hidden="true"></i>
++            <span>{{ t("projectWizard.type.rerun") }}</span>
++          </p>
++          <section v-for="group in groups" :key="group.id" class="pw-phase" :data-test="`phase-${group.id}`" :data-phase="group.id">
++            <h2 class="pw-sub">
++              {{ group.name }}
++              <span class="pw-sub__n">{{ t("projectWizard.chores.count", { count: group.chores.length }) }}</span>
++            </h2>
++            <p v-if="group.isRoof" class="pw-note">{{ t("projectWizard.chores.roofNote") }}</p>
++            <article
++              v-for="chore in group.chores"
++              :key="chore.id"
++              class="pw-chore"
++              data-test="chore-row"
++              :data-chore="chore.id"
++              :data-custom="chore.custom ? 'true' : undefined"
++            >
++              <div class="pw-chore__top">
++                <input
++                  type="text"
++                  class="pw-chore__name"
++                  :value="chore.name"
++                  maxlength="80"
++                  autocomplete="off"
++                  :aria-label="t('projectWizard.chores.name')"
++                  data-test="chore-name"
++                  @input="onName(chore.id, $event)"
++                />
++                <button
++                  v-if="!group.isRoof"
++                  type="button"
++                  class="pw-chore__drop"
++                  :aria-label="t('projectWizard.chores.drop', { name: chore.name })"
++                  data-test="chore-drop"
++                  @click="onDrop(chore.id)"
++                >
++                  <i class="fad fa-times" aria-hidden="true"></i>
++                </button>
++              </div>
++              <p class="pw-chore__room" data-test="chore-room">{{ roomNameOf(chore) }}</p>
++              <div class="pw-chore__controls">
++                <input
++                  type="range"
++                  class="pw-chore__size"
++                  min="0"
++                  :max="sizeSteps.length - 1"
++                  step="1"
++                  :value="sizeIndexOf(chore)"
++                  :aria-label="t('projectWizard.chores.size', { name: chore.name })"
++                  :aria-valuetext="String(chore.difficulty)"
++                  data-test="chore-size"
++                  @input="onSize(chore.id, $event)"
++                />
++                <span class="pw-chore__worth" data-test="chore-worth">{{ chore.difficulty }} / {{ xpOf(chore) }} XP</span>
++                <button
++                  type="button"
++                  class="xp-app-btn pw-chip"
++                  :aria-label="t('projectWizard.chores.who', { name: chore.name })"
++                  data-test="chore-who"
++                  @click="onWho(chore.id)"
++                >
++                  <i class="fad fa-user" aria-hidden="true"></i>
++                  {{ whoOf(chore) }}
++                </button>
++              </div>
++            </article>
++            <button v-if="!group.isRoof" type="button" class="xp-app-btn xp-app-btn--ghost pw-add" :data-test="`chore-add-${group.id}`" @click="onAdd(group.id)">
++              <i class="fad fa-plus" aria-hidden="true"></i>
++              {{ t("projectWizard.chores.add") }}
++            </button>
++          </section>
++        </section>
++      </template>
++
++      <!-- 4. THE DATES: each floor's days read above; the last day and the reward are asked at the bottom -->
++      <template #dates>
++        <section class="pw-section" data-test="step-dates">
++          <ol class="pw-windows">
++            <li v-for="line in windowTexts" :key="line.id" class="pw-window" data-test="window">{{ line.text }}</li>
++          </ol>
++        </section>
++      </template>
++
++      <!-- 5. BUILD: what will be raised -->
++      <template #build>
++        <section class="pw-section" data-test="step-build">
++          <article v-if="chosen" class="pw-summary" data-test="build-summary">
++            <i :class="['fad', `fa-${projectTypeIcon(chosen.id)}`, 'pw-summary__icon']" aria-hidden="true"></i>
++            <h2 class="pw-summary__tower">{{ chosen.towerName }}</h2>
++            <p class="pw-summary__kind">{{ chosen.name }}</p>
++            <ul class="pw-summary__facts">
++              <li><i class="fad fa-layer-group" aria-hidden="true"></i><span>{{ t("projectWizard.build.floors", { floors: chosen.phases.length }) }}</span></li>
++              <li><i class="fad fa-tasks" aria-hidden="true"></i><span>{{ t("projectWizard.build.chores", { count: draft.chores.length }) }}</span></li>
++              <li><i class="fad fa-calendar-check" aria-hidden="true"></i><span>{{ t("projectWizard.build.ends", { date: dayText(draft.endOn) }) }}</span></li>
++              <li><i class="fad fa-gift" aria-hidden="true"></i><span>{{ t("projectWizard.build.reward", { text: draft.rewardText.trim() }) }}</span></li>
++            </ul>
++          </article>
++        </section>
++      </template>
++
++      <!-- The step's fields sit at the bottom, above Back / Next, in thumb reach -->
++      <template #above-nav="{ step: asked }">
++        <div v-if="asked.id === 'dates'" class="pw-fields">
++          <label class="pw-field">
++            <span class="pw-field__label">{{ t("projectWizard.dates.endLabel") }}</span>
++            <input v-model="draft.endOn" type="date" class="pw-date" :min="earliestEnd" :aria-label="t('projectWizard.dates.endLabel')" data-test="end-on" />
++          </label>
++          <label class="xp-app-search">
++            <i class="fad fa-gift" aria-hidden="true"></i>
++            <input
++              v-model="draft.rewardText"
++              type="text"
++              maxlength="80"
++              autocomplete="off"
++              enterkeyhint="done"
++              :placeholder="t('projectWizard.dates.rewardPlaceholder')"
++              :aria-label="t('projectWizard.dates.rewardLabel')"
++              data-test="reward"
++            />
++          </label>
++        </div>
++      </template>
++    </xp-wizard-shell>
++  </ion-modal>
++</template>
++
++<script setup lang="ts">
++import { computed, ref, watch } from "vue";
++import { IonContent, IonFooter, IonHeader, IonModal, IonToolbar } from "@ionic/vue";
++import { play$fx } from "@/assets/fx";
++import XpCloseButton from "@/components/atoms/CloseButton/XpCloseButton.vue";
++import XpWizardShell from "@/components/organisms/WizardShell/XpWizardShell.vue";
++import XpAppHeader from "@/components/organisms/XpApp/XpAppHeader.vue";
++import { useAppSkin } from "@/components/organisms/XpApp/useAppSkin";
++import { useToast } from "@/hooks/useToast";
++import { useCopy, useVoice } from "@/hooks/useVoice";
++import { getProjectDb } from "@/lib/databases/ProjectDb";
++import { MOVING_ROOMS } from "@/lib/services/core/packs/movingPack";
++import type { MovingRoomId } from "@/lib/services/core/packs/movingPack";
++import { FIBONACCI_STEPS, dateKey, nearestDifficulty, rewardsFor } from "@/lib/services/core/packs/packCommon";
++import { PROJECT_TYPES, projectTypeOf } from "@/lib/services/core/packs/projects";
++import type { ProjectTypeId } from "@/lib/services/core/packs/projects";
++import { houseRoomsOf } from "@/lib/services/projects/projectChores";
++import type { ProjectChore, ProjectHouse } from "@/lib/services/projects/projectChores";
++import type { ProjectRecord } from "@/lib/services/projects/projectRecord";
++import { ROOF_PHASE_ID, minimumEndOn } from "@/lib/services/projects/projectSchedule";
++import { startProject } from "@/lib/services/projects/projectService";
++import * as wizard from "@/lib/services/projects/projectWizard";
++import { useUserStore } from "@/lib/store/stores/user";
++import debug from "@/lib/utils/debug";
++
++const { dayText, draftType, projectTypeIcon } = wizard;
++
++/**
++ * The Start a Project wizard (docs: Project Towers, section 4): a Game Master picks a big family project, says which
++ * rooms the home has, edits the chores floor by floor, sets the last day and the family reward, and builds the tower.
++ * The chrome is the shared XpWizardShell and every rule (what each step needs, what choosing a type fills, how edits
++ * change the list, what the tower is built from) lives in projectWizard.ts; this file holds the draft and the body of
++ * each step. One project runs at a time, so with one running the wizard only says to finish or abandon it first.
++ */
++const props = defineProps<{ open: boolean }>();
++const emit = defineEmits<{ close: [] }>();
++
++const { rootClass, rootStyle } = useAppSkin("quests");
++const t = useCopy();
++const { voice } = useVoice();
++const { showToast } = useToast();
++const userStore = useUserStore();
++
++const types = Object.values(PROJECT_TYPES);
++const rooms = MOVING_ROOMS;
++const sizeSteps = FIBONACCI_STEPS;
++
++// ---- Opening --------------------------------------------------------------------------------------------------------
++
++const today = ref(dateKey(new Date()));
++const draft = ref<wizard.ProjectDraft>(wizard.newProjectDraft(today.value));
++const position = ref(0);
++const isLoaded = ref(false);
++const isBuilding = ref(false);
++const running = ref<ProjectRecord | null>(null);
++/** Each type's last cleared run, read once when the wizard opens so choosing a type needs no wait */
++const lastRuns = ref<Partial<Record<ProjectTypeId, ProjectRecord | null>>>({});
++
++let opening = 0;
++
++/** A read that fails reads as "nothing there": starting a project still refuses while one is running */
++const readOrNull = async (read: () => Promise<ProjectRecord | null>): Promise<ProjectRecord | null> => {
++  try {
++    return await read();
++  } catch (error) {
++    debug.warn("[ProjectWizard] the family's projects could not be read", error);
++    return null;
++  }
++};
++
++const begin = async () => {
++  opening += 1;
++  const ticket = opening;
++  today.value = dateKey(new Date());
++  draft.value = wizard.newProjectDraft(today.value);
++  position.value = 0;
++  isLoaded.value = false;
++  const db = getProjectDb();
++  const ids = types.map((kind) => kind.id);
++  const [active, ...runs] = await Promise.all([readOrNull(() => db.getActive()), ...ids.map((id) => readOrNull(() => db.lastOfType(id)))]);
++  const isStale = ticket !== opening;
++  if (isStale) return;
++  running.value = active;
++  const found: Partial<Record<ProjectTypeId, ProjectRecord | null>> = {};
++  ids.forEach((id, index) => {
++    found[id] = runs[index];
++  });
++  lastRuns.value = found;
++  isLoaded.value = true;
++};
++
++watch(
++  () => props.open,
++  (isOpen) => {
++    if (isOpen) void begin();
++  },
++  { immediate: true }
++);
++
++const view = computed(() => {
++  if (!isLoaded.value) return "loading";
++  return running.value ? "blocked" : "wizard";
++});
++
++const runningName = computed(() => (running.value ? projectTypeOf(running.value.typeId)?.towerName ?? running.value.id : ""));
++
++// ---- The draft ------------------------------------------------------------------------------------------------------
++
++const heroes = computed(() => wizard.heroesFrom(userStore.usersAz));
++const lastChoresOf = (typeId: ProjectTypeId | undefined): ProjectChore[] | null => (typeId ? lastRuns.value[typeId]?.chores ?? null : null);
++const context = () => ({ today: today.value, heroes: heroes.value, lastChores: lastChoresOf(draft.value.typeId) });
++
++const steps = computed(() => wizard.projectWizardSteps(voice.value, () => today.value));
++const chosen = computed(() => draftType(draft.value));
++const isRerunChosen = computed(() => wizard.isRerun(chosen.value, lastChoresOf(draft.value.typeId)));
++
++const pickType = (typeId: ProjectTypeId) => {
++  const isAlready = draft.value.typeId === typeId;
++  if (isAlready) return;
++  play$fx("select");
++  draft.value = wizard.withType(draft.value, typeId, { ...context(), lastChores: lastChoresOf(typeId) });
++};
++
++// ---- The house ------------------------------------------------------------------------------------------------------
++
++const roomsOf = (id: MovingRoomId): number => Number(draft.value.house.rooms[id]) || 0;
++const hasStorage = computed(() => roomsOf("storage") > 0);
++const isBasement = computed(() => draft.value.house.basement === true);
++const canLower = (id: MovingRoomId): boolean => roomsOf(id) > 0;
++const canRaise = (room: (typeof MOVING_ROOMS)[number]): boolean => roomsOf(room.id) < (room.max ?? 5);
++
++const changeHouse = (change: Partial<ProjectHouse>) => {
++  draft.value = wizard.withHouse(draft.value, { ...draft.value.house, ...change }, context());
++};
++const setRooms = (id: MovingRoomId, count: number) => {
++  const next: ProjectHouse["rooms"] = { ...draft.value.house.rooms };
++  next[id] = count;
++  changeHouse({ rooms: next });
++};
++const bumpRoom = (id: MovingRoomId, by: number) => setRooms(id, Math.max(0, roomsOf(id) + by));
++const toggleRoom = (id: MovingRoomId) => setRooms(id, roomsOf(id) > 0 ? 0 : 1);
++const toggleBasement = () => changeHouse({ basement: !isBasement.value });
++
++// ---- The chores -----------------------------------------------------------------------------------------------------
++
++/** The floors bottom to top, the roof last: its own heading, no drop button and no way to add a second finale */
++const groups = computed(() => {
++  const floors = (chosen.value?.phases ?? []).map((phase) => ({ id: phase.id, name: phase.name, isRoof: false }));
++  const roof = { id: ROOF_PHASE_ID, name: t("projectWizard.chores.roof"), isRoof: true };
++  return [...floors, roof].map((floor) => ({ ...floor, chores: wizard.choresOfPhase(draft.value, floor.id) }));
++});
++
++const roomNames = computed(() => new Map(houseRoomsOf(draft.value.house).map((room) => [room.id, room.name])));
++
++/** Where a chore lands: its room, "The Whole House" for one whose room is gone, the roof for the finale */
++const roomNameOf = (chore: ProjectChore): string => (chore.phaseId === ROOF_PHASE_ID ? t("projectWizard.chores.roof") : roomNames.value.get(chore.roomId) ?? "");
++const sizeIndexOf = (chore: ProjectChore): number => sizeSteps.indexOf(nearestDifficulty(chore.difficulty));
++const xpOf = (chore: ProjectChore): number => rewardsFor(chore.difficulty).xp;
++const whoOf = (chore: ProjectChore): string =>
++  wizard.whoLabel(chore, heroes.value, { nobody: t("projectWizard.chores.nobody"), everyone: t("projectWizard.chores.everyone") });
++
++const inputValue = (event: Event): string => (event.target as HTMLInputElement).value;
++const onName = (id: string, event: Event) => {
++  draft.value = wizard.renameChore(draft.value, id, inputValue(event));
++};
++const onSize = (id: string, event: Event) => {
++  draft.value = wizard.resizeChore(draft.value, id, sizeSteps[Number(inputValue(event))] ?? sizeSteps[0]);
++};
++const onWho = (id: string) => {
++  play$fx("cursor");
++  draft.value = wizard.reassignChore(draft.value, id, heroes.value);
++};
++const onAdd = (phaseId: string) => {
++  play$fx("select");
++  draft.value = wizard.addChore(draft.value, phaseId, t("projectWizard.chores.newName"), heroes.value);
++};
++const onDrop = (id: string) => {
++  play$fx("cursor");
++  draft.value = wizard.dropChore(draft.value, id);
++};
++
++// ---- The dates and Build --------------------------------------------------------------------------------------------
++
++const earliestEnd = computed(() => minimumEndOn(chosen.value?.phases.length ?? 1, today.value));
++const windowTexts = computed(() => wizard.windowLines(draft.value, today.value, voice.value));
++
++const build = async () => {
++  if (isBuilding.value) return;
++  const type = chosen.value;
++  if (!type) return;
++  isBuilding.value = true;
++  try {
++    const input = wizard.towerInputOf(draft.value, { today: today.value, now: new Date(), heroes: heroes.value });
++    await startProject(input, draft.value.rewardText.trim());
++    play$fx("select");
++    void showToast(t("projectWizard.built", { tower: type.towerName }), 4000);
++    emit("close");
++  } catch (error) {
++    debug.warn("[ProjectWizard] the project could not be started", error);
++    play$fx("no");
++    void showToast(t("projectWizard.failed"), 4000);
++  } finally {
++    isBuilding.value = false;
++  }
++};
++</script>
++
++<style lang="scss" scoped src="./_XpProjectWizardModal.scss" />
+diff --git a/src/app/SideMenu/XpSettings/components/_XpProjectWizardModal.scss b/src/app/SideMenu/XpSettings/components/_XpProjectWizardModal.scss
+new file mode 100644
+index 00000000..433faeaa
+--- /dev/null
++++ b/src/app/SideMenu/XpSettings/components/_XpProjectWizardModal.scss
+@@ -0,0 +1,415 @@
++// A full-screen app sheet; the kit's tokens give both skins (Retro / Modern).
++.project-wizard {
++  background: transparent;
++  --background: var(--xp-app-bg);
++  --box-shadow: none;
++  --width: 100%;
++  --height: 100%;
++  --border-radius: 0;
++
++  &::part(content) {
++    max-width: 700px;
++    margin: 0 auto;
++    background: var(--xp-app-bg);
++  }
++}
++
++.pw-section {
++  padding: 4px 12px 12px;
++}
++
++.pw-sub {
++  display: flex;
++  align-items: baseline;
++  justify-content: space-between;
++  gap: 8px;
++  margin: 16px 2px 8px;
++  color: var(--xp-app-text);
++  font-family: var(--xp-app-font-title);
++  font-size: 1rem;
++  text-transform: var(--xp-app-title-transform);
++
++  &__n {
++    color: var(--xp-app-text-dim);
++    font-size: 0.8rem;
++  }
++}
++
++.pw-note {
++  display: flex;
++  align-items: center;
++  gap: 8px;
++  margin: 8px 2px;
++  color: var(--xp-app-text-dim);
++  font-size: 0.9rem;
++
++  i {
++    color: var(--xp-app-accent);
++  }
++}
++
++// ---- 1. The type cards ----------------------------------------------------------------------------------------------
++
++.pw-type {
++  position: relative;
++  display: grid;
++  grid-template-columns: 56px minmax(0, 1fr);
++  grid-template-areas:
++    "icon name"
++    "icon tower"
++    "icon meta";
++  column-gap: 12px;
++  align-items: center;
++  width: 100%;
++  min-height: 84px;
++  margin: 0 0 10px;
++  padding: 10px 40px 10px 12px;
++  background: var(--xp-app-surface);
++  border: var(--xp-app-section-border);
++  border-radius: var(--xp-app-radius-tile);
++  color: var(--xp-app-text);
++  cursor: pointer;
++  text-align: left;
++  -webkit-tap-highlight-color: transparent;
++
++  &:active {
++    background: var(--xp-app-press);
++  }
++
++  &.is-picked {
++    background: var(--xp-app-surface-2);
++    border-color: var(--xp-app-accent);
++    box-shadow: 0 0 0 2px var(--xp-app-accent);
++  }
++
++  &__icon {
++    grid-area: icon;
++    color: var(--xp-app-accent);
++    font-size: 2.4rem;
++    text-align: center;
++  }
++
++  &__name {
++    grid-area: name;
++    font-family: var(--xp-app-font-title);
++    font-size: 1.05rem;
++    text-transform: var(--xp-app-title-transform);
++  }
++
++  &__tower,
++  &__meta {
++    color: var(--xp-app-text-dim);
++    font-size: 0.85rem;
++  }
++
++  &__tower {
++    grid-area: tower;
++  }
++
++  &__meta {
++    grid-area: meta;
++  }
++
++  &__check {
++    position: absolute;
++    top: 50%;
++    right: 12px;
++    color: var(--xp-app-accent);
++    font-size: 1.4rem;
++    transform: translateY(-50%);
++  }
++}
++
++// ---- 2. The rooms ---------------------------------------------------------------------------------------------------
++
++.pw-room {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 8px;
++  min-height: 48px;
++}
++
++.pw-room__label {
++  flex: 1 1 auto;
++}
++
++.pw-stepper {
++  display: inline-flex;
++  align-items: center;
++  gap: 8px;
++
++  &__btn {
++    width: 44px;
++    height: 44px;
++    background: var(--xp-app-surface);
++    border: var(--xp-app-section-border);
++    border-radius: var(--xp-app-radius-control);
++    color: var(--xp-app-text);
++    font-size: 1.3rem;
++    cursor: pointer;
++
++    &:disabled {
++      opacity: 0.35;
++      cursor: not-allowed;
++    }
++  }
++
++  &__n {
++    min-width: 24px;
++    font-family: var(--xp-app-font-title);
++    text-align: center;
++  }
++}
++
++.pw-check {
++  display: flex;
++  align-items: center;
++  gap: 10px;
++  width: 100%;
++  min-height: 48px;
++  padding: 0 4px;
++  background: none;
++  border: 0;
++  color: var(--xp-app-text);
++  font-size: 1rem;
++  text-align: left;
++  cursor: pointer;
++
++  i {
++    color: var(--xp-app-text-dim);
++  }
++
++  &.is-on i {
++    color: var(--xp-app-accent);
++  }
++}
++
++// ---- 3. The chores --------------------------------------------------------------------------------------------------
++
++.pw-chore {
++  margin: 0 0 10px;
++  padding: 8px 10px 10px;
++  background: var(--xp-app-surface);
++  border: var(--xp-app-section-border);
++  border-radius: var(--xp-app-radius-tile);
++
++  &__top {
++    display: flex;
++    align-items: center;
++    gap: 8px;
++  }
++
++  &__name {
++    flex: 1 1 auto;
++    min-width: 0;
++    height: 40px;
++    padding: 0 10px;
++    background: var(--xp-app-bg);
++    border: var(--xp-app-section-border);
++    border-radius: var(--xp-app-radius-control);
++    color: var(--xp-app-text);
++    font-family: var(--xp-app-font-body);
++    font-size: 1rem;
++
++    &:focus {
++      border-color: var(--xp-app-accent);
++      outline: none;
++    }
++  }
++
++  &__drop {
++    flex: 0 0 auto;
++    width: 40px;
++    height: 40px;
++    background: transparent;
++    border: 0;
++    color: var(--xp-app-text-dim);
++    font-size: 1.2rem;
++    cursor: pointer;
++  }
++
++  &__room {
++    margin: 4px 2px 2px;
++    color: var(--xp-app-text-dim);
++    font-size: 0.8rem;
++  }
++
++  &__controls {
++    display: grid;
++    grid-template-columns: minmax(0, 1fr) auto;
++    grid-template-areas:
++      "size worth"
++      "who who";
++    align-items: center;
++    gap: 6px 10px;
++  }
++
++  &__size {
++    grid-area: size;
++    width: 100%;
++    min-height: 40px;
++    accent-color: var(--xp-app-accent);
++  }
++
++  &__worth {
++    grid-area: worth;
++    color: var(--xp-app-text);
++    font-family: var(--xp-app-font-title);
++    font-size: 0.8rem;
++    white-space: nowrap;
++  }
++}
++
++.pw-chip {
++  grid-area: who;
++  justify-self: start;
++  min-height: 40px;
++  max-width: 100%;
++  overflow: hidden;
++  text-overflow: ellipsis;
++}
++
++.pw-add {
++  width: 100%;
++  min-height: 44px;
++  margin: 2px 0 6px;
++}
++
++// ---- 4. The dates and 5. Build --------------------------------------------------------------------------------------
++
++.pw-windows {
++  display: flex;
++  flex-direction: column;
++  gap: 8px;
++  margin: 8px 0 0;
++  padding: 0;
++  list-style: none;
++}
++
++.pw-window {
++  padding: 10px 12px;
++  background: var(--xp-app-surface);
++  border: var(--xp-app-section-border);
++  border-radius: var(--xp-app-radius-tile);
++  color: var(--xp-app-text);
++}
++
++.pw-fields {
++  display: flex;
++  flex-direction: column;
++  gap: 8px;
++}
++
++.pw-field {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 10px;
++  color: var(--xp-app-text);
++
++  &__label {
++    font-family: var(--xp-app-font-title);
++    font-size: 0.85rem;
++    text-transform: var(--xp-app-title-transform);
++  }
++}
++
++.pw-date {
++  flex: 1 1 auto;
++  min-width: 0;
++  height: 46px;
++  padding: 0 12px;
++  background: var(--xp-app-surface);
++  border: var(--xp-app-section-border);
++  border-radius: var(--xp-app-radius-control);
++  color: var(--xp-app-text);
++  font-size: 1rem;
++  color-scheme: dark;
++}
++
++.pw-summary {
++  display: flex;
++  flex-direction: column;
++  align-items: center;
++  gap: 6px;
++  margin-top: 12px;
++  padding: 18px 14px;
++  background: var(--xp-app-surface);
++  border: 2px solid var(--xp-app-accent);
++  border-radius: var(--xp-app-radius-tile);
++  color: var(--xp-app-text);
++  text-align: center;
++
++  &__icon {
++    color: var(--xp-app-accent);
++    font-size: 3rem;
++  }
++
++  &__tower {
++    margin: 0;
++    font-family: var(--xp-app-font-title);
++    font-size: 1.3rem;
++    text-transform: var(--xp-app-title-transform);
++  }
++
++  &__kind {
++    margin: 0;
++    color: var(--xp-app-text-dim);
++  }
++
++  &__facts {
++    display: flex;
++    flex-direction: column;
++    gap: 8px;
++    margin: 10px 0 0;
++    padding: 0;
++    list-style: none;
++    text-align: left;
++
++    li {
++      display: flex;
++      align-items: center;
++      gap: 10px;
++    }
++
++    i {
++      width: 1.4em;
++      color: var(--xp-app-accent);
++      text-align: center;
++    }
++  }
++}
++
++// ---- A project already running --------------------------------------------------------------------------------------
++
++.pw-blocked {
++  display: flex;
++  flex-direction: column;
++  align-items: center;
++  gap: 14px;
++  margin: 40px 20px;
++  color: var(--xp-app-text);
++  font-family: var(--xp-app-font-title);
++  font-size: 1.15rem;
++  line-height: 1.3;
++  text-align: center;
++  text-transform: var(--xp-app-title-transform);
++
++  i {
++    color: var(--xp-app-accent);
++    font-size: 2.6rem;
++  }
++}
++
++.pw-bar {
++  display: flex;
++  padding: 8px 12px calc(10px + var(--ion-safe-area-bottom, 0px));
++  background: var(--xp-app-bar-bg);
++  border-top: 1px solid var(--xp-app-line);
++
++  &__btn {
++    flex: 1 1 auto;
++    min-height: 46px;
++  }
++}
+diff --git a/src/lib/services/copy/catalog/index.ts b/src/lib/services/copy/catalog/index.ts
+index 678a29f1..ff12ce86 100644
+--- a/src/lib/services/copy/catalog/index.ts
++++ b/src/lib/services/copy/catalog/index.ts
+@@ -2,23 +2,24 @@
+  * The copy catalogue: every line the game says, keyed by screen. Each screen's lines live in a file of their own in
+  * this folder (`export const questWizard = { ... } satisfies CopyCatalog`); add the file here and `t("questWizard.title")`
+  * is typed. Keys are unique across files (the catalogue spec checks it).
+  */
+ import type { CopyCatalog } from "../voices";
+ import { apps } from "./apps";
+ import { beastCard } from "./beastCard";
+ import { demo } from "./demo";
+ import { family } from "./family";
+ import { npc } from "./npc";
++import { projectWizard } from "./projectWizard";
+ import { questWizard } from "./questWizard";
+ import { quickStart } from "./quickStart";
+ import { speech } from "./speech";
+ import { sync } from "./sync";
+ import { temple } from "./temple";
+ import { wallet } from "./wallet";
+ 
+ /** The files the catalogue is made of, so a spec can check that no key is written twice */
+-export const CATALOG_PARTS: readonly CopyCatalog[] = [demo, questWizard, beastCard, apps, npc, speech, family, wallet, temple, sync, quickStart];
++export const CATALOG_PARTS: readonly CopyCatalog[] = [demo, questWizard, beastCard, apps, npc, speech, family, wallet, temple, sync, quickStart, projectWizard];
+ 
+-export const CATALOG = { ...demo, ...questWizard, ...beastCard, ...apps, ...npc, ...speech, ...family, ...wallet, ...temple, ...sync, ...quickStart } satisfies CopyCatalog;
++export const CATALOG = { ...demo, ...questWizard, ...beastCard, ...apps, ...npc, ...speech, ...family, ...wallet, ...temple, ...sync, ...quickStart, ...projectWizard } satisfies CopyCatalog;
+ 
+ export type CopyKey = keyof typeof CATALOG;
+diff --git a/src/lib/services/copy/catalog/projectWizard.ts b/src/lib/services/copy/catalog/projectWizard.ts
+new file mode 100644
+index 00000000..fcac9436
+--- /dev/null
++++ b/src/lib/services/copy/catalog/projectWizard.ts
+@@ -0,0 +1,160 @@
++/**
++ * The Start a Project wizard's words (XpProjectWizardModal, projectWizard.ts, the Packs card): the guide on each step,
++ * the reasons Next is shut, the small headings and the toasts. Project, tower, phase, room and hero names stay the same
++ * in every voice, and so does a plain step title.
++ */
++import type { CopyCatalog } from "../voices";
++
++export const projectWizard = {
++  "projectWizard.title": { adventure: "Start a Project" },
++
++  // The Packs card that opens the wizard
++  "projectWizard.card.title": { adventure: "Family projects" },
++  "projectWizard.card.subtitle": { adventure: "Spring Cleaning, Moving Out" },
++  "projectWizard.card.body": {
++    adventure: "Turn a big job into a tower: a floor for each stage, a boss on the roof and a prize at the end.",
++  },
++  "projectWizard.card.action": { adventure: "Start a project" },
++
++  // The steps: a plain title for the dot, and the guide's question (the simple voice is read aloud)
++  "projectWizard.step.type": { adventure: "The project" },
++  "projectWizard.step.house": { adventure: "The house" },
++  "projectWizard.step.chores": { adventure: "The chores" },
++  "projectWizard.step.dates": { adventure: "The dates" },
++  "projectWizard.step.build": { adventure: "Build" },
++
++  "projectWizard.guide.type": {
++    simple: "Pick a big project.",
++    adventure: "Which tower shall we raise?",
++    classic: "Select a project.",
++  },
++  "projectWizard.guide.house": {
++    simple: "Which rooms does your home have?",
++    adventure: "Which rooms are in your castle?",
++    classic: "Set the rooms in the house.",
++  },
++  "projectWizard.guide.chores": {
++    simple: "Check the chores on each floor.",
++    adventure: "Review the beasts on each floor.",
++    classic: "Review the chores on each floor.",
++  },
++  "projectWizard.guide.dates": {
++    simple: "When does it end? What is the prize?",
++    adventure: "When does the quest end, and what is the prize?",
++    classic: "Set the end date and the family reward.",
++  },
++  "projectWizard.guide.build": {
++    simple: "Ready? Tap Build!",
++    adventure: "Ready to raise the tower?",
++    classic: "Confirm and build.",
++  },
++
++  // Why Next is shut: one line, in the Game Master's reading voice
++  "projectWizard.problem.house": {
++    simple: "Pick at least 1 room.",
++    adventure: "Pick at least one room for the tower.",
++    classic: "Select at least one room.",
++  },
++  "projectWizard.problem.floor": {
++    simple: "{phase} needs a chore.",
++    adventure: "The {phase} floor needs a chore.",
++    classic: "{phase} has no chores.",
++  },
++  "projectWizard.problem.name": {
++    simple: "Give each chore a name.",
++    adventure: "Every beast needs a name.",
++    classic: "Name every chore.",
++  },
++  "projectWizard.problem.date": {
++    simple: "Pick a real date.",
++    adventure: "That is not a real day.",
++    classic: "Enter a valid date.",
++  },
++  "projectWizard.problem.tooSoon": {
++    simple: "Pick {date} or later.",
++    adventure: "Every floor needs a day. Pick {date} or later.",
++    classic: "The earliest end date is {date}.",
++  },
++  "projectWizard.problem.reward": {
++    simple: "Name the family prize.",
++    adventure: "What is the family's prize?",
++    classic: "Enter the family reward.",
++  },
++
++  // 1. The project
++  "projectWizard.type.meta": {
++    simple: "{floors} floors. {days} days.",
++    adventure: "{floors} floors and a roof, {days} days",
++    classic: "{floors} floors and a roof, {days} days.",
++  },
++  "projectWizard.type.rerun": {
++    simple: "Same chores as last time. Change what you like.",
++    adventure: "Started from your last run. Change anything you like.",
++    classic: "Loaded from the last run. All of it can be edited.",
++  },
++
++  // 2. The house
++  "projectWizard.house.rooms": { adventure: "Rooms in the home" },
++  "projectWizard.house.fewer": { adventure: "Fewer" },
++  "projectWizard.house.more": { adventure: "More" },
++  "projectWizard.house.basement": { adventure: "Storage is a basement" },
++
++  // 3. The chores
++  "projectWizard.chores.count": {
++    simple: "{count} chores",
++    adventure: "{count} chores",
++    classic: "{count} chores",
++  },
++  "projectWizard.chores.roof": { adventure: "The roof" },
++  "projectWizard.chores.roofNote": {
++    simple: "The last boss.",
++    adventure: "The final boss waits up here.",
++    classic: "The final chore.",
++  },
++  "projectWizard.chores.add": { adventure: "Add a chore" },
++  "projectWizard.chores.newName": { adventure: "New chore" },
++  "projectWizard.chores.name": { adventure: "Chore name" },
++  "projectWizard.chores.size": { adventure: "Size of {name}" },
++  "projectWizard.chores.who": { adventure: "Who does {name}" },
++  "projectWizard.chores.drop": { adventure: "Drop {name}" },
++  "projectWizard.chores.nobody": { adventure: "Nobody" },
++  "projectWizard.chores.everyone": { adventure: "Everyone" },
++
++  // 4. The dates and the reward
++  "projectWizard.dates.endLabel": { adventure: "Last day" },
++  "projectWizard.dates.rewardLabel": { adventure: "Family reward" },
++  "projectWizard.dates.rewardPlaceholder": { adventure: "Pizza night at the new house" },
++  "projectWizard.dates.window": { adventure: "{phase}: {from} to {to}" },
++  "projectWizard.dates.windowDay": { adventure: "{phase}: {day}" },
++
++  // 5. Build
++  "projectWizard.build.verb": { adventure: "Build" },
++  "projectWizard.build.floors": {
++    simple: "{floors} floors and a roof",
++    adventure: "{floors} floors and a roof",
++    classic: "{floors} floors and a roof",
++  },
++  "projectWizard.build.chores": { adventure: "{count} chores" },
++  "projectWizard.build.ends": { adventure: "Ends {date}" },
++  "projectWizard.build.reward": { adventure: "Reward: {text}" },
++
++  // A project already running
++  "projectWizard.blocked": {
++    simple: "Finish or abandon {name} first.",
++    adventure: "Finish or abandon {name} first.",
++    classic: "Finish or abandon {name} first.",
++  },
++  "projectWizard.blocked.close": { adventure: "Close" },
++
++  // After Build
++  "projectWizard.built": {
++    simple: "{tower} is built! Find it in Hometown.",
++    adventure: "{tower} rises in Hometown!",
++    classic: "{tower} is built. It is in Hometown.",
++  },
++  "projectWizard.failed": {
++    simple: "The tower did not build. Try again.",
++    adventure: "The tower could not be raised. Try again.",
++    classic: "The build failed. Try again.",
++  },
++} satisfies CopyCatalog;
+diff --git a/src/lib/services/projects/projectChores.ts b/src/lib/services/projects/projectChores.ts
+index adefd77b..d27d52e0 100644
+--- a/src/lib/services/projects/projectChores.ts
++++ b/src/lib/services/projects/projectChores.ts
+@@ -42,20 +42,23 @@ export interface ProjectChore {
+   assignee: string[];
+   beastId?: string;
+   minutes?: number;
+   /** Added by the Game Master, not suggested by the type */
+   custom?: boolean;
+ }
+ 
+ // ---------------------------------------------------------------------------------------------------------------
+ // The rooms
+ 
++/** The room every house has: a chore with no room of its own, or whose room is gone, lands here */
++export const WHOLE_HOUSE_ID = "house";
++
+ const WHOLE_HOUSE_NAME = "The Whole House";
+ 
+ const roomCountOf = (house: ProjectHouse, room: (typeof MOVING_ROOMS)[number]): number => {
+   const count = Math.max(0, Math.floor(Number(house.rooms[room.id]) || 0));
+   return room.counted ? Math.min(count, room.max ?? count) : Math.min(count, 1);
+ };
+ 
+ /** "Bedrooms" is "Bedroom" once the room is numbered */
+ const singularOf = (label: string): string => label.replace(/s$/, "");
+ 
+@@ -64,23 +67,35 @@ const roomsOfKind = (room: (typeof MOVING_ROOMS)[number], count: number): Projec
+   return Array.from({ length: count }, (_, index) => ({
+     id: `${room.id}-${index + 1}`,
+     kind: room.id,
+     name: `${singularOf(room.label)} ${index + 1}`,
+   }));
+ };
+ 
+ /** The rooms a house has, in the setup's order: counted ones numbered, then "The Whole House" */
+ export const houseRoomsOf = (house: ProjectHouse): ProjectRoom[] => [
+   ...MOVING_ROOMS.flatMap((room) => roomsOfKind(room, roomCountOf(house, room))),
+-  { id: "house", kind: "house", name: WHOLE_HOUSE_NAME },
++  { id: WHOLE_HOUSE_ID, kind: "house", name: WHOLE_HOUSE_NAME },
+ ];
+ 
++/**
++ * The chores as the house holds them: one whose room the house lacks (a re-run into a smaller home) goes to the Whole
++ * House, none is dropped, and the roof's finale stays where it is. Chores are copied only when they move.
++ */
++export const rehomeChores = (chores: readonly ProjectChore[], house: ProjectHouse): ProjectChore[] => {
++  const known = new Set(houseRoomsOf(house).map((room) => room.id));
++  return chores.map((chore) => {
++    const isLost = chore.phaseId !== ROOF_PHASE_ID && !known.has(chore.roomId);
++    return isLost ? { ...chore, roomId: WHOLE_HOUSE_ID } : chore;
++  });
++};
++
+ // ---------------------------------------------------------------------------------------------------------------
+ // The heroes: who can take a chore, and in what turn
+ 
+ /** The sizes a band takes on the slider, both ends included */
+ const BAND_RANGES: Record<PackBand, readonly [number, number]> = { little: [1, 2], kid: [2, 5], grownup: [5, 13] };
+ 
+ /** Where a band's chore goes when the band has no hero: the next band up first, the younger ones last */
+ const BAND_FALLBACKS: Record<PackBand, readonly PackBand[]> = {
+   little: ["little", "kid", "grownup"],
+   kid: ["kid", "grownup", "little"],
+diff --git a/src/lib/services/projects/projectProgress.ts b/src/lib/services/projects/projectProgress.ts
+index 0032cc29..f24577b2 100644
+--- a/src/lib/services/projects/projectProgress.ts
++++ b/src/lib/services/projects/projectProgress.ts
+@@ -236,21 +236,22 @@ const totalGrants = (settled: readonly SettledFloor[]): Record<string, FloorBonu
+  * Game Master deleted its last open chore, is settled the next time anything asks. Null when there is nothing to settle
+  * (also for a project that is not running). `floors` has each floor settled with its own grants (the bonus is paid per
+  * floor); `wake` and `finished` are those of the last one. The record given is not touched.
+  */
+ export function settleReady(
+   project: ProjectRecord,
+   quests: readonly Achievement[],
+   paid: readonly QuestLogEntry[],
+   now: Date
+ ): ReadySettlement | null {
+-  if (project.status !== "active") return null;
++  const isRunning = project.status === "active";
++  if (!isRunning) return null;
+   const readyIn = (record: ProjectRecord): ProjectFloor | undefined => record.floors.find((floor) => isReadyToSettle(floor, quests, paid));
+   let current = project;
+   let last: FloorSettlement | null = null;
+   const floors: SettledFloor[] = [];
+   for (let ready = readyIn(current); ready; ready = readyIn(current)) {
+     const settlement = settleFloor(current, ready.floorKey, quests, paid, now);
+     if (!settlement) break;
+     floors.push({ floorKey: ready.floorKey, grants: settlement.grants });
+     current = settlement.project;
+     last = settlement;
+diff --git a/src/lib/services/projects/projectTower.ts b/src/lib/services/projects/projectTower.ts
+index 0e728fb1..75cdbe3d 100644
+--- a/src/lib/services/projects/projectTower.ts
++++ b/src/lib/services/projects/projectTower.ts
+@@ -9,21 +9,21 @@
+  * next floor's arrival is pinned to the stairs' cell. The last phase's boss guards the Boss Key: it is sealed, so it
+  * stands in a wing of its own (as the Old House's junk drawer does) and goes in after every chore room, its stairs last,
+  * so no chore room hangs off it and none waits behind the phase's biggest chore. The roof, the next floor up, holds the
+  * arrival, the finale behind the Boss Key door and the Trophy. towerRecord.ts writes the cells as rooms;
+  * projectQuests.ts makes the quests. The same input always gives the same tower.
+  */
+ import type { Achievement } from "@/lib/databases/AchievementDb";
+ import type { TempleInterface } from "@/lib/databases/TempleDb";
+ import { HOUSE_FRAME, planHouse, type HousePlan } from "@/lib/services/core/packs/movingTemple/housePlanner";
+ import type { HouseCell, HouseCellKind, HouseZone } from "@/lib/services/core/packs/movingTemple/houseRooms";
+-import { houseRoomsOf, type ProjectChore, type ProjectRoom } from "./projectChores";
++import { houseRoomsOf, rehomeChores, type ProjectChore, type ProjectRoom } from "./projectChores";
+ import { ROOF_PHASE_ID, type PhaseWindow } from "./projectSchedule";
+ import { projectQuestId, questsForProject, windowOfPhase, type ProjectTowerInput } from "./projectQuests";
+ import { roofFloorKey, towerFloorKeys, towerLayout, type PlacedTowerCell, type TowerCell, type TowerFloor, type TowerRole } from "./towerRecord";
+ 
+ export { PROJECT_DUE_TIME, projectQuestId, type ProjectTowerInput } from "./projectQuests";
+ export { roofFloorKey, towerFloorKeys } from "./towerRecord";
+ 
+ /** What makes the screens know a project tower among the generated temples */
+ export const PROJECT_TEMPLE_PREFIX = "gen-project-";
+ 
+@@ -43,23 +43,20 @@ export interface ProjectTowerFloor {
+ export interface ProjectTower {
+   record: TempleInterface;
+   quests: Achievement[];
+   /** Bottom to top, the roof last */
+   floors: ProjectTowerFloor[];
+ }
+ 
+ /** The way in: the middle of the frame's bottom row, where the Old House has its porch */
+ const DOOR_AT: [number, number] = [HOUSE_FRAME - 1, Math.floor(HOUSE_FRAME / 2)];
+ 
+-/** The room a chore goes to when its own is not in the house (houseRoomsOf always ends with it) */
+-const WHOLE_HOUSE_ID = "house";
+-
+ /** What the planner is told each cell is; it only treats the Boss Key's drawer differently, and that is not used here */
+ const PLANNER_KINDS: Record<TowerRole, HouseCellKind> = {
+   entrance: "entrance", arrival: "stairsDown", chores: "quest", floorBoss: "quest", keyGuard: "guard", stairsUp: "stairsUp", finale: "boss", trophy: "master",
+ };
+ 
+ /** A cell before it is placed: what it hangs off (first placed wins), or the frame cell it is pinned to */
+ interface Draft {
+   cell: TowerCell;
+   parents: string[];
+   at?: [number, number];
+@@ -197,27 +194,21 @@ const planTower = (input: ProjectTowerInput, chores: readonly ProjectChore[], se
+     arrivalAt = stairsOf(keys[index], placed);
+   });
+   const roofKey = roofFloorKey(type.phases.length);
+   const finale = chores.find((chore) => chore.phaseId === ROOF_PHASE_ID);
+   if (!finale) throw new Error(`${type.towerName} has no finale for its roof`);
+   floors.push({ key: roofKey, cells: planFloor(roofKey, roofDrafts(way("arrival", "Stairs down", "arrival", [], arrivalAt), finale, questId), seed) });
+   return floors;
+ };
+ 
+ /** The chores as the tower places them: one whose room the house lacks goes to the Whole House (the roof's stay put) */
+-const rehomed = (input: ProjectTowerInput): ProjectChore[] => {
+-  const known = new Set(houseRoomsOf(input.house).map((room) => room.id));
+-  return input.chores.map((chore) => {
+-    const isLost = chore.phaseId !== ROOF_PHASE_ID && !known.has(chore.roomId);
+-    return isLost ? { ...chore, roomId: WHOLE_HOUSE_ID } : chore;
+-  });
+-};
++const rehomed = (input: ProjectTowerInput): ProjectChore[] => rehomeChores(input.chores, input.house);
+ 
+ /**
+  * The tower for a project: its temple record, a quest for every chore and its floors with their windows. Throws for a
+  * chore list the tower cannot hold (see checkChores), a phase with no window, or a floor the planner has no room for
+  * (the planner's message, with the floor named).
+  */
+ export function buildProjectTower(input: ProjectTowerInput): ProjectTower {
+   checkChores(input);
+   const { type } = input;
+   const keys = towerFloorKeys(type.phases.length);
+diff --git a/src/lib/services/projects/projectWizard.ts b/src/lib/services/projects/projectWizard.ts
+new file mode 100644
+index 00000000..34776aff
+--- /dev/null
++++ b/src/lib/services/projects/projectWizard.ts
+@@ -0,0 +1,357 @@
++/**
++ * The Start a Project wizard's rules (XpProjectWizardModal): the five steps and when each is valid, what choosing a type
++ * fills in, how a change of rooms rebuilds the list, how the Game Master's edits change the draft, and the tower input
++ * the draft ends as. Pure: no storage, no Vue; every change returns a new draft and never touches the type's data.
++ *
++ * The chores are filled when a type is chosen and again when the rooms change, so rooms come before chores: the list
++ * the Game Master edits on the chores step is never replaced under them unless they go back and change the rooms. A
++ * re-run (the last run of the type, `lastChores`) starts from that run's list, each chore whose room is gone moved to
++ * the Whole House (none is dropped); a run that no longer fits the type's floors is not used.
++ */
++import { addDays, format } from "date-fns";
++import { copyFor } from "@/lib/services/copy/copy";
++import type { Voice } from "@/lib/services/copy/voices";
++import { DEFAULT_MOVING_ROOMS } from "@/lib/services/core/packs/movingPack";
++import { dateKey, heroBandFor, nearestDifficulty, parseLocalDate } from "@/lib/services/core/packs/packCommon";
++import type { PackHero } from "@/lib/services/core/packs/packCommon";
++import { projectTypeOf } from "@/lib/services/core/packs/projects";
++import type { ProjectType, ProjectTypeId } from "@/lib/services/core/packs/projects";
++import type { WizardStep } from "@/lib/services/wizard/wizardSteps";
++import { WHOLE_HOUSE_ID, choresFromLastRun, houseRoomsOf, rehomeChores, suggestChores } from "./projectChores";
++import type { ProjectChore, ProjectHouse } from "./projectChores";
++import type { ProjectTowerInput } from "./projectQuests";
++import { ROOF_PHASE_ID, minimumEndOn, phaseWindows } from "./projectSchedule";
++import type { PhaseWindow } from "./projectSchedule";
++
++export type ProjectStepId = "type" | "house" | "chores" | "dates" | "build";
++
++/** What the Game Master has answered so far; `startOn` is not asked, a project always starts today */
++export interface ProjectDraft {
++  typeId?: ProjectTypeId;
++  house: ProjectHouse;
++  /** Grouped by floor when shown; the roof's finale is in the list too */
++  chores: ProjectChore[];
++  /** The last day, "YYYY-MM-DD" */
++  endOn: string;
++  /** The family reward, in the Game Master's words */
++  rewardText: string;
++}
++
++/** What filling the list needs besides the draft */
++export interface DraftContext {
++  /** Local "YYYY-MM-DD" */
++  today: string;
++  heroes: readonly PackHero[];
++  /** The last run of the chosen type, if there is one */
++  lastChores: readonly ProjectChore[] | null;
++}
++
++/** What the tower input needs besides the draft */
++export interface BuildContext {
++  today: string;
++  /** The build time: the 1F quests are woken at it */
++  now: Date;
++  heroes: readonly PackHero[];
++}
++
++/** The id the project's record, its quests and its temple's seed are made from */
++export const projectIdOf = (typeId: ProjectTypeId, startOn: string): string => `${typeId}-${startOn}`;
++
++/** A new chore starts mid-slider; the Game Master sizes it */
++const NEW_CHORE_SIZE = 3;
++
++const copyHouse = (house: ProjectHouse): ProjectHouse => ({ ...house, rooms: { ...house.rooms } });
++
++const copyChore = (chore: ProjectChore): ProjectChore => ({ ...chore, assignee: [...chore.assignee] });
++
++export const newProjectDraft = (today: string): ProjectDraft => ({
++  house: { rooms: { ...DEFAULT_MOVING_ROOMS } },
++  chores: [],
++  endOn: today,
++  rewardText: "",
++});
++
++/** The type the draft has chosen; undefined before one is chosen (or for an id this version does not know) */
++export const draftType = (draft: Pick<ProjectDraft, "typeId">): ProjectType | undefined =>
++  draft.typeId === undefined ? undefined : projectTypeOf(draft.typeId);
++
++/** The picture on a type's card; a type added later without one gets the dungeon */
++const TYPE_ICON: Readonly<Record<string, string>> = { "spring-cleaning": "broom", "moving-out": "truck-moving" };
++
++export const projectTypeIcon = (typeId: string): string => TYPE_ICON[typeId] ?? "dungeon";
++
++/** A real "YYYY-MM-DD" day: "2026-02-31" is not one, though a date parser would read it as March 3rd */
++export const isRealDay = (text: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(text) && dateKey(parseLocalDate(text)) === text;
++
++/** How many rooms the house has (the Whole House every house has is not counted) */
++export const roomCount = (house: ProjectHouse): number => houseRoomsOf(house).filter((room) => room.id !== WHOLE_HOUSE_ID).length;
++
++/** The type's suggested length from today */
++const endOnFor = (type: ProjectType, today: string): string => dateKey(addDays(parseLocalDate(today), type.defaultDays));
++
++// ---------------------------------------------------------------------------------------------------------------
++// Filling the list
++
++/** A last run is used when it has chores and every one stands on a floor the type still has, with one finale */
++const fitsType = (type: ProjectType, last: readonly ProjectChore[]): boolean => {
++  const floors = new Set([...type.phases.map((phase) => phase.id), ROOF_PHASE_ID]);
++  const isOnFloors = last.every((chore) => floors.has(chore.phaseId));
++  const finales = last.filter((chore) => chore.phaseId === ROOF_PHASE_ID).length;
++  return isOnFloors && finales === 1;
++};
++
++/** Whether this list is a last run the type can start from (the chores step and the type card say so) */
++export const isRerun = (type: ProjectType | undefined, lastChores: readonly ProjectChore[] | null): boolean =>
++  type !== undefined && lastChores !== null && fitsType(type, lastChores);
++
++/** The chores for a type and a house: last run's list when there is one, else the type's suggestions; always new copies */
++const filledChores = (type: ProjectType, house: ProjectHouse, ctx: Pick<DraftContext, "heroes" | "lastChores">): ProjectChore[] => {
++  const list = isRerun(type, ctx.lastChores)
++    ? rehomeChores(choresFromLastRun(ctx.lastChores ?? [], ctx.heroes), house)
++    : suggestChores(type, house, ctx.heroes);
++  return list.map(copyChore);
++};
++
++/** The draft with a type chosen: its suggested end, and the chores it fills for the house the draft has */
++export const withType = (draft: ProjectDraft, typeId: ProjectTypeId, ctx: DraftContext): ProjectDraft => {
++  const type = projectTypeOf(typeId);
++  if (!type) return draft;
++  return { ...draft, typeId, house: copyHouse(draft.house), endOn: endOnFor(type, ctx.today), chores: filledChores(type, draft.house, ctx) };
++};
++
++const roomsKey = (house: ProjectHouse): string => houseRoomsOf(house).map((room) => room.id).join("|");
++
++/**
++ * The draft with other rooms. When the rooms themselves changed (not just the basement) and a type is chosen, the list
++ * is filled again for them, so a room that comes back gets its chores back; edits made to the list are replaced.
++ */
++export const withHouse = (draft: ProjectDraft, house: ProjectHouse, ctx: Pick<DraftContext, "heroes" | "lastChores">): ProjectDraft => {
++  const own = copyHouse(house);
++  const type = draftType(draft);
++  if (!type) return { ...draft, house: own };
++  const hasSameRooms = roomsKey(draft.house) === roomsKey(own);
++  if (hasSameRooms) return { ...draft, house: own };
++  return { ...draft, house: own, chores: filledChores(type, own, ctx) };
++};
++
++// ---------------------------------------------------------------------------------------------------------------
++// The heroes and the words on the screen
++
++/** As much of a profile as the heroes list reads */
++export interface HeroProfile {
++  id: unknown;
++  name?: { nick?: string; first?: string; full?: string };
++  isAdult?: unknown;
++  birthday?: unknown;
++}
++
++/** Everyone in the family plays: a hero's band is what the profile says (an adult is a grown-up, a child's age decides) */
++export const heroesFrom = (profiles: readonly HeroProfile[]): PackHero[] =>
++  profiles.map((profile) => ({
++    id: String(profile.id),
++    name: profile.name?.nick || profile.name?.first || profile.name?.full || "Hero",
++    band: heroBandFor(profile),
++  }));
++
++/** Who has a chore: the hero's name, "everyone" when all who play have it, the names together, or "nobody" */
++export const whoLabel = (chore: ProjectChore, heroes: readonly PackHero[], words: { nobody: string; everyone: string }): string => {
++  const names = chore.assignee.map((id) => heroes.find((hero) => hero.id === id)?.name ?? "Hero");
++  const hasNobody = names.length === 0;
++  if (hasNobody) return words.nobody;
++  const playing = heroes.filter((hero) => hero.band !== "out").length;
++  const isEveryone = names.length > 1 && names.length === playing;
++  return isEveryone ? words.everyone : names.join(", ");
++};
++
++/** "Tue Nov 10" */
++export const dayText = (day: string): string => format(parseLocalDate(day), "EEE MMM d");
++
++// ---------------------------------------------------------------------------------------------------------------
++// Editing the list
++
++const changeChore = (draft: ProjectDraft, choreId: string, change: (chore: ProjectChore) => ProjectChore): ProjectDraft => {
++  const isThere = draft.chores.some((chore) => chore.id === choreId);
++  if (!isThere) return draft;
++  return { ...draft, chores: draft.chores.map((chore) => (chore.id === choreId ? change(chore) : chore)) };
++};
++
++export const renameChore = (draft: ProjectDraft, choreId: string, name: string): ProjectDraft =>
++  changeChore(draft, choreId, (chore) => ({ ...chore, name }));
++
++/** Any size lands on the slider's nearest step (a tie goes to the bigger); the hero is not asked, the Game Master's choice wins */
++export const resizeChore = (draft: ProjectDraft, choreId: string, difficulty: number): ProjectDraft =>
++  changeChore(draft, choreId, (chore) => ({ ...chore, difficulty: nearestDifficulty(difficulty) }));
++
++/** Who a chore can go to in turn: each hero playing by themselves, then all of them together (when there are two or more) */
++export const assigneeOptions = (heroes: readonly PackHero[]): string[][] => {
++  const playing = heroes.filter((hero) => hero.band !== "out").map((hero) => hero.id);
++  const each = playing.map((id) => [id]);
++  const canWorkTogether = playing.length > 1;
++  return canWorkTogether ? [...each, playing] : each;
++};
++
++const sameHeroes = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id) => b.includes(id));
++
++/** The hands after these: the next option in turn, the first when the chore is nobody's or someone else's */
++export const nextAssignee = (current: readonly string[], heroes: readonly PackHero[]): string[] => {
++  const options = assigneeOptions(heroes);
++  const hasNobody = options.length === 0;
++  if (hasNobody) return [];
++  const at = options.findIndex((option) => sameHeroes(option, current));
++  return [...options[(at + 1) % options.length]];
++};
++
++/** Hands the chore to the next hero in turn; the size stays as it was */
++export const reassignChore = (draft: ProjectDraft, choreId: string, heroes: readonly PackHero[]): ProjectDraft =>
++  changeChore(draft, choreId, (chore) => ({ ...chore, assignee: nextAssignee(chore.assignee, heroes) }));
++
++/** `${phaseId}:custom-1`, `-2`... the lowest the list does not use yet, so an id is never reused by two chores */
++const customIdFor = (chores: readonly ProjectChore[], phaseId: string): string => {
++  const used = new Set(chores.map((chore) => chore.id));
++  let serial = 1;
++  while (used.has(`${phaseId}:custom-${serial}`)) serial += 1;
++  return `${phaseId}:custom-${serial}`;
++};
++
++const floorRank = (type: ProjectType, phaseId: string): number => {
++  const rank = type.phases.findIndex((phase) => phase.id === phaseId);
++  return rank === -1 ? type.phases.length : rank;
++};
++
++/**
++ * The Game Master's own chore on a floor: in the whole house, mid-sized, the first hero playing, last of its floor.
++ * Not on the roof (it holds the one finale) and not on a floor the type does not have: the draft comes back as it was.
++ */
++export const addChore = (draft: ProjectDraft, phaseId: string, name: string, heroes: readonly PackHero[]): ProjectDraft => {
++  const type = draftType(draft);
++  if (!type) return draft;
++  const isFloor = type.phases.some((phase) => phase.id === phaseId);
++  if (!isFloor) return draft;
++  const first = heroes.find((hero) => hero.band !== "out");
++  const chore: ProjectChore = {
++    id: customIdFor(draft.chores, phaseId),
++    phaseId,
++    roomId: WHOLE_HOUSE_ID,
++    name,
++    difficulty: NEW_CHORE_SIZE,
++    assignee: first ? [first.id] : [],
++    custom: true,
++  };
++  const byFloor = [...draft.chores, chore].sort((a, b) => floorRank(type, a.phaseId) - floorRank(type, b.phaseId));
++  return { ...draft, chores: byFloor };
++};
++
++/** Takes a chore off the list; the finale stays, since a tower's roof always holds one */
++export const dropChore = (draft: ProjectDraft, choreId: string): ProjectDraft => {
++  const chore = draft.chores.find((each) => each.id === choreId);
++  const canDrop = chore !== undefined && chore.phaseId !== ROOF_PHASE_ID;
++  if (!canDrop) return draft;
++  return { ...draft, chores: draft.chores.filter((each) => each.id !== choreId) };
++};
++
++export const choresOfPhase = (draft: ProjectDraft, phaseId: string): ProjectChore[] => draft.chores.filter((chore) => chore.phaseId === phaseId);
++
++// ---------------------------------------------------------------------------------------------------------------
++// The steps
++
++const problem = (key: string, voice: Voice, vars?: Record<string, string>): string => copyFor(`projectWizard.problem.${key}`, voice, vars);
++
++const choresVerdict = (draft: ProjectDraft, voice: Voice): boolean | string => {
++  const type = draftType(draft);
++  if (!type) return false;
++  const bare = type.phases.find((phase) => !draft.chores.some((chore) => chore.phaseId === phase.id));
++  if (bare) return problem("floor", voice, { phase: bare.name });
++  const hasNameless = draft.chores.some((chore) => chore.name.trim() === "");
++  return hasNameless ? problem("name", voice) : true;
++};
++
++/** The end date's trouble in words, or empty when it is a real day and no earlier than a day for each floor */
++const endProblem = (draft: ProjectDraft, type: ProjectType, voice: Voice, today: string): string => {
++  if (!isRealDay(draft.endOn)) return problem("date", voice);
++  const earliest = minimumEndOn(type.phases.length, today);
++  const isTooSoon = draft.endOn < earliest;
++  return isTooSoon ? problem("tooSoon", voice, { date: earliest }) : "";
++};
++
++const datesVerdict = (draft: ProjectDraft, voice: Voice, today: string): boolean | string => {
++  const type = draftType(draft);
++  if (!type) return false;
++  const trouble = endProblem(draft, type, voice, today);
++  if (trouble) return trouble;
++  const hasReward = draft.rewardText.trim() !== "";
++  return hasReward || problem("reward", voice);
++};
++
++const STEP_IDS: readonly ProjectStepId[] = ["type", "house", "chores", "dates", "build"];
++
++/** The picture that stands for each step in the header (Font Awesome duotone, no prefix) */
++const STEP_ICON: Record<ProjectStepId, string> = { type: "dungeon", house: "home", chores: "tasks", dates: "calendar-alt", build: "hammer" };
++
++/** Whether the draft is good for each step: true, a reason in words, or false for no words */
++const VERDICTS: Record<ProjectStepId, (draft: ProjectDraft, voice: Voice, today: string) => boolean | string> = {
++  type: (draft) => draftType(draft) !== undefined,
++  house: (draft, voice) => (roomCount(draft.house) > 0 ? true : problem("house", voice)),
++  chores: (draft, voice) => choresVerdict(draft, voice),
++  dates: (draft, voice, today) => datesVerdict(draft, voice, today),
++  build: (draft) => draftType(draft) !== undefined,
++};
++
++/**
++ * The five steps in a voice: type, house, chores, dates (the end day and the family reward) and build (the summary,
++ * whose verb is Build). The dates step reads today from `todayOf`, the wizard's own clock or the real one. Nothing is
++ * skipped. Ready (every step valid) is what lets Build through, so the reward is asked on the dates step and a project
++ * can't start without one.
++ */
++export const projectWizardSteps = (voice: Voice = "adventure", todayOf: () => string = () => dateKey(new Date())): readonly WizardStep<ProjectDraft>[] =>
++  STEP_IDS.map((id) => ({
++    id,
++    title: copyFor(`projectWizard.step.${id}`, voice),
++    guide: copyFor(`projectWizard.guide.${id}`, voice),
++    icon: STEP_ICON[id],
++    isValid: (draft: ProjectDraft) => VERDICTS[id](draft, voice, todayOf()),
++  }));
++
++/** The steps in the adventure voice on the real clock */
++export const PROJECT_WIZARD_STEPS: readonly WizardStep<ProjectDraft>[] = projectWizardSteps();
++
++// ---------------------------------------------------------------------------------------------------------------
++// The build
++
++/** The floors' days for the draft's dates; empty while the end is not a real day or leaves a floor no day */
++export const previewWindows = (draft: ProjectDraft, today: string): PhaseWindow[] => {
++  const type = draftType(draft);
++  if (!type) return [];
++  const hasTrouble = endProblem(draft, type, "adventure", today) !== "";
++  return hasTrouble ? [] : phaseWindows(type.phases, today, draft.endOn);
++};
++
++/** The floors' days as lines to read: "Declutter: Tue Oct 27 to Fri Oct 30" (one day reads without the "to") */
++export const windowLines = (draft: ProjectDraft, today: string, voice: Voice): { id: string; text: string }[] => {
++  const phases = draftType(draft)?.phases ?? [];
++  return previewWindows(draft, today).map((window) => {
++    const phase = phases.find((each) => each.id === window.phaseId)?.name ?? window.phaseId;
++    const isOneDay = window.opensOn === window.dueOn;
++    const key = isOneDay ? "projectWizard.dates.windowDay" : "projectWizard.dates.window";
++    return { id: window.phaseId, text: copyFor(key, voice, { phase, day: dayText(window.opensOn), from: dayText(window.opensOn), to: dayText(window.dueOn) }) };
++  });
++};
++
++/**
++ * What the tower is built from: the draft's own copies (the record outlives the wizard), the names trimmed, the floors'
++ * windows from today to the end, and the heroes, who decide whose big chores wait for approval. Throws for a draft with
++ * no type, an end that is not a real day, or one too near for the floors (RangeError).
++ */
++export const towerInputOf = (draft: ProjectDraft, ctx: BuildContext): ProjectTowerInput => {
++  const type = draftType(draft);
++  if (!type) throw new Error("Pick a project before building");
++  if (!isRealDay(draft.endOn)) throw new RangeError(`"${draft.endOn}" is not a day`);
++  return {
++    projectId: projectIdOf(type.id, ctx.today),
++    type,
++    house: copyHouse(draft.house),
++    chores: draft.chores.map((chore) => ({ ...copyChore(chore), name: chore.name.trim() })),
++    windows: phaseWindows(type.phases, ctx.today, draft.endOn),
++    now: ctx.now,
++    heroes: ctx.heroes,
++  };
++};
+diff --git a/tests/unit/XpProjectWizardModal.spec.ts b/tests/unit/XpProjectWizardModal.spec.ts
+new file mode 100644
+index 00000000..1bd91055
+--- /dev/null
++++ b/tests/unit/XpProjectWizardModal.spec.ts
+@@ -0,0 +1,400 @@
++import { flushPromises, mount } from "@vue/test-utils";
++import { addDays } from "date-fns";
++import { createPinia, setActivePinia } from "pinia";
++import XpProjectWizardModal from "@/app/SideMenu/XpSettings/components/XpProjectWizardModal.vue";
++import { getProjectDb } from "@/lib/databases/ProjectDb";
++import { DEFAULT_MOVING_ROOMS } from "@/lib/services/core/packs/movingPack";
++import { dateKey, FIBONACCI_STEPS } from "@/lib/services/core/packs/packCommon";
++import { PROJECT_TYPES } from "@/lib/services/core/packs/projects";
++import { suggestChores } from "@/lib/services/projects/projectChores";
++import type { ProjectChore } from "@/lib/services/projects/projectChores";
++import { minimumEndOn } from "@/lib/services/projects/projectSchedule";
++import { startProject } from "@/lib/services/projects/projectService";
++import { useUserStore } from "@/lib/store/stores/user";
++
++/**
++ * The Start a Project wizard in the shared wizard shell: five steps (the project, the house, the chores, the dates and
++ * the reward, Build), a Build that starts the project once and closes, and a Game Master who has a project running
++ * being told to finish it first. The Ionic frame, the speech engine, the toast, the project service and the project
++ * database are stubs; the stores, the shell, the steps and the rules are real.
++ */
++
++const mockToast = jest.fn();
++jest.mock("@/hooks/useToast", () => ({ __esModule: true, useToast: () => ({ showToast: mockToast }) }));
++jest.mock("@/assets/fx", () => ({ __esModule: true, play$fx: jest.fn(), default: {} }));
++jest.mock("@/lib/engine/audio/speech", () => ({
++  __esModule: true,
++  speak: jest.fn(() => true),
++  stop: jest.fn(),
++  hasReadingVoice: () => false,
++  onReadingVoiceChange: () => () => undefined,
++}));
++jest.mock("@/lib/services/projects/projectService", () => ({ __esModule: true, startProject: jest.fn() }));
++jest.mock("@/lib/databases/ProjectDb", () => ({ __esModule: true, getProjectDb: jest.fn() }));
++jest.mock("@/lib/api", () => ({ __esModule: true, default: { get: jest.fn() } }));
++jest.mock("@/lib/databases/ProfileDb", () => ({ __esModule: true, ProfileDb: class { setProfile() { return Promise.resolve(); } }, default: class {} }));
++jest.mock("@/lib/databases/profileStorage", () => ({ __esModule: true, profileStorage: {}, default: {} }));
++jest.mock("@/lib/services/gp/GPService", () => ({ getGPService: () => ({ syncGP: jest.fn() }) }));
++jest.mock("@/lib/services/notifications/notify", () => ({ notify: jest.fn() }));
++
++const start = startProject as jest.Mock;
++const projectDb = { getActive: jest.fn(), lastOfType: jest.fn() };
++const slot = { template: "<div><slot /></div>" };
++const stubs = {
++  IonModal: { props: ["isOpen"], template: "<div class='modal-stub'><slot /></div>" },
++  IonHeader: slot,
++  IonToolbar: slot,
++  IonFooter: slot,
++  IonContent: slot,
++  XpCloseButton: { template: "<button class='close-stub' data-test='wizard-close'></button>" },
++  XpSpeakButton: { props: ["text"], template: "<button class='speak-stub' :data-text='text'></button>" },
++};
++
++const TODAY = dateKey(new Date());
++const SPRING = PROJECT_TYPES["spring-cleaning"];
++const USUAL_HOUSE = { rooms: DEFAULT_MOVING_ROOMS };
++
++const thirtyYearsAgo = `${new Date().getFullYear() - 30}-01-01`;
++const aged = (years: number): string => `${new Date().getFullYear() - years}-01-01`;
++
++const mountWizard = async (props: Record<string, unknown> = { open: true }) => {
++  localStorage.clear();
++  setActivePinia(createPinia());
++  const store = useUserStore();
++  store.addUser({ id: "mom", isAdult: true, birthday: thirtyYearsAgo, name: { first: "Mom", nick: "Mom" } } as never);
++  store.addUser({ id: "kai", isAdult: false, birthday: aged(12), name: { first: "Kai", nick: "Kai" } } as never);
++  store.addUser({ id: "lia", isAdult: false, birthday: aged(6), name: { first: "Lia", nick: "Lia" } } as never);
++  store.loginUser(store.users.mom);
++  const wrapper = mount(XpProjectWizardModal, { props, global: { stubs } });
++  await flushPromises();
++  return wrapper;
++};
++
++type Wizard = Awaited<ReturnType<typeof mountWizard>>;
++
++const tap = async (wrapper: Wizard, test: string) => {
++  await wrapper.get(`[data-test="${test}"]`).trigger("click");
++  await flushPromises();
++};
++
++const typed = async (wrapper: Wizard, test: string, text: string) => {
++  await wrapper.get(`[data-test="${test}"]`).setValue(text);
++  await flushPromises();
++};
++
++/** Picks the type, then walks Next to the screen of the given step */
++const goTo = async (wrapper: Wizard, step: "house" | "chores" | "dates" | "build", typeId = "spring-cleaning") => {
++  await tap(wrapper, `type-${typeId}`);
++  const order = ["house", "chores", "dates", "build"];
++  const nexts = order.indexOf(step) + 1;
++  for (let screen = 0; screen < nexts; screen += 1) {
++    if (step === "build" && screen === 3) await typed(wrapper, "reward", "Pizza night");
++    await tap(wrapper, "next");
++  }
++};
++
++const rows = (wrapper: Wizard) => wrapper.findAll('[data-test="chore-row"]');
++
++beforeEach(() => {
++  start.mockReset();
++  start.mockResolvedValue({ id: "ok" });
++  mockToast.mockReset();
++  projectDb.getActive.mockReset();
++  projectDb.getActive.mockResolvedValue(null);
++  projectDb.lastOfType.mockReset();
++  projectDb.lastOfType.mockResolvedValue(null);
++  (getProjectDb as jest.Mock).mockReturnValue(projectDb);
++});
++
++describe("the Start a Project wizard in the shell", () => {
++  it("opens on the project step: 1 / 5, Close, a card for each type and Next shut until one is picked", async () => {
++    const wrapper = await mountWizard();
++    expect(wrapper.get(".xp-app-header__meta").text()).toBe("1 / 5");
++    expect(wrapper.get('[data-test="back"]').text()).toBe("Close");
++    Object.keys(PROJECT_TYPES).forEach((id) => expect(wrapper.find(`[data-test="type-${id}"]`).exists()).toBe(true));
++    expect(wrapper.get('[data-test="guide"] span').text()).not.toBe("");
++    expect(wrapper.get('[data-test="next"]').attributes("disabled")).toBeDefined();
++    await tap(wrapper, "type-spring-cleaning");
++    expect(wrapper.get('[data-test="next"]').attributes("disabled")).toBeUndefined();
++  });
++
++  it("closes from Back on the first step and from the header's close button", async () => {
++    const wrapper = await mountWizard();
++    await tap(wrapper, "back");
++    await tap(wrapper, "wizard-close");
++    expect(wrapper.emitted("close")).toHaveLength(2);
++  });
++
++  it("walks the five steps, Build starts the project once with the whole answer and the modal closes", async () => {
++    const wrapper = await mountWizard();
++    await goTo(wrapper, "build");
++    expect(wrapper.get(".xp-app-header__meta").text()).toBe("5 / 5");
++    expect(wrapper.find('[data-test="next"]').exists()).toBe(false);
++    expect(wrapper.get('[data-test="build-summary"]').text()).toContain(SPRING.towerName);
++    expect(start).not.toHaveBeenCalled();
++
++    await tap(wrapper, "submit");
++    expect(start).toHaveBeenCalledTimes(1);
++    const [input, reward] = start.mock.calls[0];
++    expect(reward).toBe("Pizza night");
++    expect(input.projectId).toBe(`spring-cleaning-${TODAY}`);
++    expect(input.type).toBe(SPRING);
++    expect(input.windows[0].opensOn).toBe(TODAY);
++    expect(input.windows[input.windows.length - 1].dueOn).toBe(dateKey(addDays(new Date(), SPRING.defaultDays)));
++    expect(input.heroes.map((hero: { id: string }) => hero.id).sort()).toEqual(["kai", "lia", "mom"]);
++    expect(input.heroes.find((hero: { id: string }) => hero.id === "lia").band).toBe("little");
++    expect(input.chores).toEqual(suggestChores(SPRING, input.house, input.heroes));
++    expect(wrapper.emitted("close")).toHaveLength(1);
++    expect(mockToast).toHaveBeenCalledTimes(1);
++  });
++
++  it("starts the project once however many times Build is tapped", async () => {
++    let finish: (value: unknown) => void = () => undefined;
++    start.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
++    const wrapper = await mountWizard();
++    await goTo(wrapper, "build");
++    await wrapper.get('[data-test="submit"]').trigger("click");
++    await wrapper.get('[data-test="submit"]').trigger("click");
++    finish({ id: "ok" });
++    await flushPromises();
++    expect(start).toHaveBeenCalledTimes(1);
++  });
++
++  it("stays open and says so when the project cannot be started", async () => {
++    start.mockRejectedValue(new Error("boom"));
++    const wrapper = await mountWizard();
++    await goTo(wrapper, "build");
++    await tap(wrapper, "submit");
++    expect(wrapper.emitted("close")).toBeUndefined();
++    expect(mockToast).toHaveBeenCalledTimes(1);
++    expect(wrapper.find('[data-test="submit"]').exists()).toBe(true);
++    expect(wrapper.get('[data-test="submit"]').attributes("disabled")).toBeUndefined();
++  });
++
++  it("starts again from the project step with an empty draft each time it opens", async () => {
++    const wrapper = await mountWizard();
++    await tap(wrapper, "type-moving-out");
++    await tap(wrapper, "next");
++    await wrapper.setProps({ open: false });
++    await wrapper.setProps({ open: true });
++    await flushPromises();
++    expect(wrapper.get(".xp-app-header__meta").text()).toBe("1 / 5");
++    expect(wrapper.get('[data-test="next"]').attributes("disabled")).toBeDefined();
++  });
++});
++
++describe("a project already running", () => {
++  const running = { id: "spring-cleaning-2026-10-01", typeId: "spring-cleaning", status: "active" };
++
++  it("says to finish or abandon it first, by the tower's name, and has no Build", async () => {
++    projectDb.getActive.mockResolvedValue(running);
++    const wrapper = await mountWizard();
++    expect(wrapper.get('[data-test="blocked"]').text()).toContain(`Finish or abandon ${SPRING.towerName} first`);
++    expect(wrapper.find('[data-test="submit"]').exists()).toBe(false);
++    expect(wrapper.find('[data-test="next"]').exists()).toBe(false);
++    expect(wrapper.find('[data-test="type-spring-cleaning"]').exists()).toBe(false);
++    expect(start).not.toHaveBeenCalled();
++  });
++
++  it("closes from the header's close button and from its own Close", async () => {
++    projectDb.getActive.mockResolvedValue(running);
++    const wrapper = await mountWizard();
++    await tap(wrapper, "wizard-close");
++    await tap(wrapper, "blocked-close");
++    expect(wrapper.emitted("close")).toHaveLength(2);
++  });
++
++  it("asks again each time it opens, so a project finished meanwhile no longer blocks", async () => {
++    projectDb.getActive.mockResolvedValue(running);
++    const wrapper = await mountWizard();
++    expect(wrapper.find('[data-test="blocked"]').exists()).toBe(true);
++    await wrapper.setProps({ open: false });
++    projectDb.getActive.mockResolvedValue(null);
++    await wrapper.setProps({ open: true });
++    await flushPromises();
++    expect(wrapper.find('[data-test="blocked"]').exists()).toBe(false);
++    expect(wrapper.find('[data-test="type-spring-cleaning"]').exists()).toBe(true);
++  });
++
++  it("names the project by its id when the type is one this version does not know", async () => {
++    projectDb.getActive.mockResolvedValue({ id: "holiday-prep-2026-12-01", typeId: "holiday-prep", status: "active" });
++    const wrapper = await mountWizard();
++    expect(wrapper.get('[data-test="blocked"]').text()).toContain("holiday-prep-2026-12-01");
++    expect(wrapper.find('[data-test="submit"]').exists()).toBe(false);
++  });
++});
++
++describe("a project run before", () => {
++  it("starts from the last run's chores, with new ids", async () => {
++    const lastChores: ProjectChore[] = suggestChores(SPRING, USUAL_HOUSE, [
++      { id: "mom", name: "Mom", band: "grownup" },
++      { id: "kai", name: "Kai", band: "kid" },
++      { id: "lia", name: "Lia", band: "little" },
++    ]);
++    projectDb.lastOfType.mockImplementation(async (typeId: string) => (typeId === "spring-cleaning" ? { id: "old", typeId, chores: lastChores } : null));
++    const wrapper = await mountWizard();
++    expect(projectDb.lastOfType).toHaveBeenCalledWith("spring-cleaning");
++    await goTo(wrapper, "build");
++    await tap(wrapper, "submit");
++    const { chores } = start.mock.calls[0][0];
++    expect(chores).toHaveLength(lastChores.length);
++    expect(chores.every((chore: ProjectChore) => chore.id.includes("~r1"))).toBe(true);
++  });
++
++  it("tells the Game Master the list came from the last run", async () => {
++    const movingOut = PROJECT_TYPES["moving-out"];
++    const chores = suggestChores(movingOut, USUAL_HOUSE, [{ id: "mom", name: "Mom", band: "grownup" }]);
++    projectDb.lastOfType.mockImplementation(async (typeId: string) => (typeId === "moving-out" ? { id: "old", typeId, chores } : null));
++    const wrapper = await mountWizard();
++    await tap(wrapper, "type-moving-out");
++    expect(wrapper.find('[data-test="rerun-note"]').exists()).toBe(true);
++    await tap(wrapper, "type-spring-cleaning");
++    expect(wrapper.find('[data-test="rerun-note"]').exists()).toBe(false);
++  });
++
++  it("starts from the suggestions when the last run has no chores a tower could be built from", async () => {
++    projectDb.lastOfType.mockImplementation(async (typeId: string) => ({ id: "old", typeId, chores: [] }));
++    const wrapper = await mountWizard();
++    await goTo(wrapper, "build");
++    await tap(wrapper, "submit");
++    const { chores } = start.mock.calls[0][0];
++    expect(chores.length).toBeGreaterThan(0);
++    expect(chores.some((chore: ProjectChore) => chore.id.includes("~r"))).toBe(false);
++  });
++});
++
++describe("the house step", () => {
++  it("rebuilds the chores for the rooms and carries the basement to the tower", async () => {
++    const wrapper = await mountWizard();
++    await goTo(wrapper, "chores");
++    const before = rows(wrapper).length;
++    await tap(wrapper, "back");
++    await tap(wrapper, "room-more-bedroom");
++    await tap(wrapper, "basement");
++    await tap(wrapper, "next");
++    expect(rows(wrapper).length).toBeGreaterThan(before);
++    expect(wrapper.text()).toContain("Bedroom 4");
++    await tap(wrapper, "next");
++    await typed(wrapper, "reward", "Pizza night");
++    await tap(wrapper, "next");
++    await tap(wrapper, "submit");
++    const { house } = start.mock.calls[0][0];
++    expect(house.rooms.bedroom).toBe(4);
++    expect(house.basement).toBe(true);
++  });
++
++  it("says why Next is shut once no room is left", async () => {
++    const wrapper = await mountWizard();
++    await tap(wrapper, "type-spring-cleaning");
++    await tap(wrapper, "next");
++    const toggles = ["kitchen", "living", "dining", "laundry", "storage", "garage", "yard"];
++    for (const id of toggles) await tap(wrapper, `room-toggle-${id}`);
++    for (const id of ["bedroom", "bathroom"]) {
++      for (let count = 0; count < 4; count += 1) {
++        if (wrapper.get(`[data-test="room-less-${id}"]`).attributes("disabled") === undefined) await tap(wrapper, `room-less-${id}`);
++      }
++    }
++    expect(wrapper.get('[data-test="next"]').attributes("disabled")).toBeDefined();
++    expect(wrapper.get('[data-test="why"]').text().length).toBeGreaterThan(0);
++  });
++});
++
++describe("the chores step", () => {
++  it("groups the chores by floor, with the finale on the roof, and shows where each one lands", async () => {
++    const wrapper = await mountWizard();
++    await goTo(wrapper, "chores");
++    SPRING.phases.forEach((phase) => expect(wrapper.find(`[data-test="phase-${phase.id}"]`).exists()).toBe(true));
++    expect(wrapper.find('[data-test="phase-roof"]').exists()).toBe(true);
++    expect(wrapper.find('[data-test="chore-add-roof"]').exists()).toBe(false);
++    SPRING.phases.forEach((phase) => expect(wrapper.find(`[data-test="chore-add-${phase.id}"]`).exists()).toBe(true));
++    expect(wrapper.get('[data-test="chore-room"]').text().length).toBeGreaterThan(0);
++  });
++
++  it("edits a chore's name, size and hero, and Build sends the edits", async () => {
++    const wrapper = await mountWizard();
++    await goTo(wrapper, "chores");
++    const first = rows(wrapper)[0];
++    const id = first.attributes("data-chore") as string;
++    const rowOf = () => wrapper.get(`[data-chore="${id}"]`);
++
++    await rowOf().get('[data-test="chore-name"]').setValue("Sweep the porch");
++    await rowOf().get('[data-test="chore-size"]').setValue("5");
++    const whoBefore = rowOf().get('[data-test="chore-who"]').text();
++    await rowOf().get('[data-test="chore-who"]').trigger("click");
++    await flushPromises();
++    expect(rowOf().get('[data-test="chore-who"]').text()).not.toBe(whoBefore);
++
++    await tap(wrapper, "next");
++    await typed(wrapper, "reward", "Pizza night");
++    await tap(wrapper, "next");
++    await tap(wrapper, "submit");
++    const { chores, house, heroes } = start.mock.calls[0][0];
++    const sent = chores.find((chore: ProjectChore) => chore.id === id);
++    const original = suggestChores(SPRING, house, heroes).find((chore) => chore.id === id) as ProjectChore;
++    expect(sent.name).toBe("Sweep the porch");
++    expect(sent.difficulty).toBe(FIBONACCI_STEPS[5]);
++    expect(sent.assignee).not.toEqual(original.assignee);
++  });
++
++  it("adds a chore to a floor and drops one, and a floor left with none stops Next with its name", async () => {
++    const wrapper = await mountWizard();
++    await goTo(wrapper, "chores");
++    const before = rows(wrapper).length;
++    await tap(wrapper, "chore-add-organize");
++    expect(rows(wrapper)).toHaveLength(before + 1);
++    expect(wrapper.get('[data-phase="organize"]').findAll('[data-test="chore-row"]').pop()?.attributes("data-custom")).toBe("true");
++
++    const organize = wrapper.get('[data-phase="organize"]');
++    while (organize.findAll('[data-test="chore-row"]').length > 0) {
++      await organize.get('[data-test="chore-drop"]').trigger("click");
++      await flushPromises();
++    }
++    expect(wrapper.get('[data-test="next"]').attributes("disabled")).toBeDefined();
++    expect(wrapper.get('[data-test="why"]').text()).toContain("Organize");
++  });
++
++  it("gives the finale no drop button", async () => {
++    const wrapper = await mountWizard();
++    await goTo(wrapper, "chores");
++    const roof = wrapper.get('[data-phase="roof"]');
++    expect(roof.findAll('[data-test="chore-row"]')).toHaveLength(1);
++    expect(roof.find('[data-test="chore-drop"]').exists()).toBe(false);
++  });
++});
++
++describe("the dates step", () => {
++  it("opens on the type's default end, with the floors' days above and the end date and reward below", async () => {
++    const wrapper = await mountWizard();
++    await goTo(wrapper, "dates");
++    const endOn = wrapper.get('[data-test="end-on"]').element as HTMLInputElement;
++    expect(endOn.value).toBe(dateKey(addDays(new Date(), SPRING.defaultDays)));
++    expect(wrapper.findAll('[data-test="window"]')).toHaveLength(SPRING.phases.length);
++    expect(wrapper.find('[data-test="reward"]').exists()).toBe(true);
++    expect(wrapper.get('[data-test="next"]').attributes("disabled")).toBeDefined();
++    expect(wrapper.get('[data-test="why"]').text().length).toBeGreaterThan(0);
++  });
++
++  it("refuses an end before the earliest and names that date", async () => {
++    const wrapper = await mountWizard();
++    await goTo(wrapper, "dates");
++    await typed(wrapper, "reward", "Pizza night");
++    expect(wrapper.get('[data-test="next"]').attributes("disabled")).toBeUndefined();
++    await typed(wrapper, "end-on", TODAY);
++    expect(wrapper.get('[data-test="next"]').attributes("disabled")).toBeDefined();
++    expect(wrapper.get('[data-test="why"]').text()).toContain(minimumEndOn(SPRING.phases.length, TODAY));
++    await typed(wrapper, "end-on", minimumEndOn(SPRING.phases.length, TODAY));
++    expect(wrapper.get('[data-test="next"]').attributes("disabled")).toBeUndefined();
++  });
++
++  it("holds Build back while the reward is empty, and the summary names the reward once it is given", async () => {
++    const wrapper = await mountWizard();
++    await goTo(wrapper, "dates");
++    await typed(wrapper, "reward", "Pizza night");
++    await tap(wrapper, "next");
++    expect(wrapper.get('[data-test="build-summary"]').text()).toContain("Pizza night");
++    await tap(wrapper, "back");
++    await typed(wrapper, "reward", "   ");
++    expect(wrapper.get('[data-test="next"]').attributes("disabled")).toBeDefined();
++    expect(start).not.toHaveBeenCalled();
++  });
++});
+diff --git a/tests/unit/projectWizard.spec.ts b/tests/unit/projectWizard.spec.ts
+new file mode 100644
+index 00000000..b1d44fcc
+--- /dev/null
++++ b/tests/unit/projectWizard.spec.ts
+@@ -0,0 +1,633 @@
++/**
++ * The Start a Project wizard's rules: which step is valid when, what choosing a type fills in, how the house re-homes
++ * the chores, and how the Game Master's edits to the list change the draft. Pure: no storage, no Vue.
++ */
++import { addDays } from "date-fns";
++import { CATALOG } from "@/lib/services/copy/catalog";
++import { VOICES } from "@/lib/services/copy/voices";
++import type { CopyCatalog } from "@/lib/services/copy/voices";
++import { DEFAULT_MOVING_ROOMS } from "@/lib/services/core/packs/movingPack";
++import { FIBONACCI_STEPS, dateKey, parseLocalDate } from "@/lib/services/core/packs/packCommon";
++import type { PackHero } from "@/lib/services/core/packs/packCommon";
++import { PROJECT_TYPES } from "@/lib/services/core/packs/projects";
++import {
++  WHOLE_HOUSE_ID,
++  choresFromLastRun,
++  houseRoomsOf,
++  rehomeChores,
++  suggestChores,
++} from "@/lib/services/projects/projectChores";
++import type { ProjectChore } from "@/lib/services/projects/projectChores";
++import { minimumEndOn, phaseWindows } from "@/lib/services/projects/projectSchedule";
++import {
++  PROJECT_WIZARD_STEPS,
++  addChore,
++  dayText,
++  dropChore,
++  heroesFrom,
++  isRealDay,
++  isRerun,
++  newProjectDraft,
++  projectIdOf,
++  projectWizardSteps,
++  reassignChore,
++  renameChore,
++  resizeChore,
++  roomCount,
++  towerInputOf,
++  whoLabel,
++  windowLines,
++  withHouse,
++  withType,
++} from "@/lib/services/projects/projectWizard";
++import type { ProjectDraft } from "@/lib/services/projects/projectWizard";
++
++const TODAY = "2026-10-27";
++
++const mom: PackHero = { id: "mom", name: "Mom", band: "grownup" };
++const kai: PackHero = { id: "kai", name: "Kai", band: "kid" };
++const lia: PackHero = { id: "lia", name: "Lia", band: "little" };
++const HEROES = [mom, kai, lia];
++
++const context = (lastChores: readonly ProjectChore[] | null = null) => ({ today: TODAY, heroes: HEROES, lastChores });
++
++const picked = (typeId: "spring-cleaning" | "moving-out" = "spring-cleaning", lastChores: readonly ProjectChore[] | null = null): ProjectDraft =>
++  withType(newProjectDraft(TODAY), typeId, context(lastChores));
++
++const stepOf = (id: string, steps = projectWizardSteps("adventure", () => TODAY)) => {
++  const found = steps.find((step) => step.id === id);
++  if (!found) throw new Error(`no step ${id}`);
++  return found;
++};
++
++const SPRING = PROJECT_TYPES["spring-cleaning"];
++const phaseName = (index: number): string => SPRING.phases[index].name;
++
++/** The draft with every chore of one phase taken out */
++const without = (draft: ProjectDraft, phaseId: string): ProjectDraft => ({
++  ...draft,
++  chores: draft.chores.filter((chore) => chore.phaseId !== phaseId),
++});
++
++describe("projectIdOf", () => {
++  it("is the type and the first day, the id the quests and the record are kept under", () => {
++    expect(projectIdOf("spring-cleaning", TODAY)).toBe("spring-cleaning-2026-10-27");
++    expect(projectIdOf("moving-out", "2027-01-02")).toBe("moving-out-2027-01-02");
++  });
++});
++
++describe("the wizard's steps", () => {
++  it("are type, house, chores, dates and build, each with a title, a guide line and an icon", () => {
++    expect(PROJECT_WIZARD_STEPS.map((step) => step.id)).toEqual(["type", "house", "chores", "dates", "build"]);
++    PROJECT_WIZARD_STEPS.forEach((step) => {
++      expect(step.title.length).toBeGreaterThan(0);
++      expect(step.guide.length).toBeGreaterThan(0);
++      expect(step.icon).toBeTruthy();
++    });
++  });
++
++  it("speak in the voice they are built for", () => {
++    const guides = VOICES.map((voice) => projectWizardSteps(voice)[0].guide);
++    expect(new Set(guides).size).toBe(3);
++  });
++
++  it("skip nothing", () => {
++    const draft = picked();
++    PROJECT_WIZARD_STEPS.forEach((step) => expect(step.isSkipped?.(draft) ?? false).toBe(false));
++  });
++});
++
++describe("a new draft", () => {
++  it("has no type, the usual rooms, no chores, today as the end and no reward", () => {
++    const draft = newProjectDraft(TODAY);
++    expect(draft.typeId).toBeUndefined();
++    expect(draft.house.rooms).toEqual(DEFAULT_MOVING_ROOMS);
++    expect(draft.chores).toEqual([]);
++    expect(draft.endOn).toBe(TODAY);
++    expect(draft.rewardText).toBe("");
++  });
++
++  it("owns its rooms: one draft's edit never reaches the next", () => {
++    const first = newProjectDraft(TODAY);
++    first.house.rooms.bedroom = 7;
++    expect(newProjectDraft(TODAY).house.rooms.bedroom).toBe(DEFAULT_MOVING_ROOMS.bedroom);
++    expect(DEFAULT_MOVING_ROOMS.bedroom).toBe(3);
++  });
++});
++
++describe("the type step", () => {
++  const type = stepOf("type");
++
++  it("is valid only with a type chosen", () => {
++    expect(type.isValid(newProjectDraft(TODAY))).not.toBe(true);
++    expect(type.isValid(picked())).toBe(true);
++  });
++
++  it("does not take a type it does not know", () => {
++    const stray = { ...newProjectDraft(TODAY), typeId: "holiday-prep" } as unknown as ProjectDraft;
++    expect(type.isValid(stray)).not.toBe(true);
++  });
++});
++
++describe("choosing a type", () => {
++  it("ends the project the type's default days from today", () => {
++    expect(picked("spring-cleaning").endOn).toBe(dateKey(addDays(parseLocalDate(TODAY), PROJECT_TYPES["spring-cleaning"].defaultDays)));
++    expect(picked("moving-out").endOn).toBe(dateKey(addDays(parseLocalDate(TODAY), PROJECT_TYPES["moving-out"].defaultDays)));
++  });
++
++  it("fills the chores from the suggestions for the house and the heroes", () => {
++    const draft = picked("spring-cleaning");
++    expect(draft.typeId).toBe("spring-cleaning");
++    expect(draft.chores).toEqual(suggestChores(SPRING, draft.house, HEROES));
++    expect(draft.chores.length).toBeGreaterThan(0);
++  });
++
++  it("starts from the last run's list when there is one, with its ids made new", () => {
++    const last = suggestChores(SPRING, newProjectDraft(TODAY).house, HEROES);
++    const draft = picked("spring-cleaning", last);
++    expect(draft.chores).toEqual(rehomeChores(choresFromLastRun(last, HEROES), draft.house));
++    expect(draft.chores.every((chore) => chore.id.includes("~r1"))).toBe(true);
++  });
++
++  it("changes nothing else the Game Master said: the rooms and the reward stay", () => {
++    const before = { ...newProjectDraft(TODAY), rewardText: "Pizza night", house: { rooms: { kitchen: 1, bedroom: 2 } } };
++    const after = withType(before, "moving-out", context());
++    expect(after.house).toEqual({ rooms: { kitchen: 1, bedroom: 2 } });
++    expect(after.rewardText).toBe("Pizza night");
++  });
++
++  it("hands over its own copies: an edit never reaches the type or the last run", () => {
++    const typeBefore = JSON.stringify(SPRING);
++    const last = suggestChores(SPRING, newProjectDraft(TODAY).house, HEROES);
++    const lastBefore = JSON.stringify(last);
++    const fresh = picked("spring-cleaning");
++    const fromRun = picked("spring-cleaning", last);
++    [fresh, fromRun].forEach((draft) => {
++      draft.chores.forEach((chore) => {
++        chore.name = "Edited";
++        chore.assignee.push("x");
++      });
++      draft.house.rooms.kitchen = 9;
++    });
++    expect(JSON.stringify(SPRING)).toBe(typeBefore);
++    expect(JSON.stringify(last)).toBe(lastBefore);
++    expect(suggestChores(SPRING, newProjectDraft(TODAY).house, HEROES)).toEqual(JSON.parse(lastBefore));
++  });
++
++  it("does not change the draft it was given", () => {
++    const blank = newProjectDraft(TODAY);
++    const before = JSON.stringify(blank);
++    withType(blank, "spring-cleaning", context());
++    expect(JSON.stringify(blank)).toBe(before);
++  });
++
++  it("gives a chore to every phase of each type on the usual house", () => {
++    (["spring-cleaning", "moving-out"] as const).forEach((typeId) => {
++      expect(stepOf("chores").isValid(picked(typeId))).toBe(true);
++    });
++  });
++});
++
++describe("a last run that cannot be started from", () => {
++  it("is not used when it has no chores, or a floor the type no longer has, or two finales: the suggestions fill in", () => {
++    const suggested = suggestChores(SPRING, newProjectDraft(TODAY).house, HEROES);
++    const stray = suggested.map((chore, index) => (index === 0 ? { ...chore, phaseId: "attic" } : chore));
++    const twoFinales = [...suggested, { ...suggested[suggested.length - 1], id: "roof:again" }];
++    [[], stray, twoFinales].forEach((last) => {
++      const draft = picked("spring-cleaning", last);
++      expect(draft.chores).toEqual(suggested);
++      expect(isRerun(SPRING, last)).toBe(false);
++    });
++  });
++
++  it("is used when it fits, and no type means no re-run", () => {
++    const last = suggestChores(SPRING, newProjectDraft(TODAY).house, HEROES);
++    expect(isRerun(SPRING, last)).toBe(true);
++    expect(isRerun(SPRING, null)).toBe(false);
++    expect(isRerun(undefined, last)).toBe(false);
++  });
++});
++
++describe("re-homing a re-run", () => {
++  it("sends a chore whose room is gone to the whole house and loses none", () => {
++    const big = { rooms: { bedroom: 3, kitchen: 1 } };
++    const last = suggestChores(SPRING, big, HEROES);
++    expect(last.some((chore) => chore.roomId === "bedroom-3")).toBe(true);
++    const small = { ...newProjectDraft(TODAY), house: { rooms: { bedroom: 1, kitchen: 1 } } };
++    const draft = withType(small, "spring-cleaning", context(last));
++    expect(draft.chores).toHaveLength(last.length);
++    expect(draft.chores.some((chore) => chore.roomId === "bedroom-3")).toBe(false);
++    const lost = last.filter((chore) => chore.roomId === "bedroom-3" || chore.roomId === "bedroom-2").length;
++    expect(draft.chores.filter((chore) => chore.roomId === WHOLE_HOUSE_ID).length).toBeGreaterThanOrEqual(lost);
++  });
++
++  it("keeps the finale on the roof", () => {
++    const last = suggestChores(SPRING, { rooms: { kitchen: 1 } }, HEROES);
++    const draft = withType({ ...newProjectDraft(TODAY), house: { rooms: { yard: 1 } } }, "spring-cleaning", context(last));
++    const finale = draft.chores.filter((chore) => chore.phaseId === "roof");
++    expect(finale).toHaveLength(1);
++    expect(finale[0].roomId).toBe("roof");
++  });
++
++  it("is one rule for the wizard and the builder: rooms the house has stay, others go to the whole house", () => {
++    const house = { rooms: { kitchen: 1 } };
++    const chores: ProjectChore[] = [
++      { id: "a", phaseId: "declutter", roomId: "kitchen", name: "A", difficulty: 2, assignee: [] },
++      { id: "b", phaseId: "declutter", roomId: "garage", name: "B", difficulty: 2, assignee: [] },
++      { id: "c", phaseId: "roof", roomId: "roof", name: "C", difficulty: 8, assignee: [] },
++    ];
++    expect(rehomeChores(chores, house).map((chore) => chore.roomId)).toEqual(["kitchen", WHOLE_HOUSE_ID, "roof"]);
++    expect(houseRoomsOf(house).some((room) => room.id === WHOLE_HOUSE_ID)).toBe(true);
++    expect(chores[1].roomId).toBe("garage");
++  });
++});
++
++describe("changing the house", () => {
++  it("rebuilds the suggestions for the new rooms", () => {
++    const draft = picked();
++    const smaller = { rooms: { kitchen: 1 } };
++    const after = withHouse(draft, smaller, context());
++    expect(after.house).toEqual(smaller);
++    expect(after.chores).toEqual(suggestChores(SPRING, smaller, HEROES));
++    expect(after.chores.length).toBeLessThan(draft.chores.length);
++  });
++
++  it("rebuilds a re-run from the last run, so a room that comes back gets its chores back", () => {
++    const last = suggestChores(SPRING, { rooms: { bedroom: 3, kitchen: 1 } }, HEROES);
++    const draft = picked("spring-cleaning", last);
++    const fewer = withHouse(draft, { rooms: { kitchen: 1 } }, context(last));
++    expect(fewer.chores.some((chore) => chore.roomId.startsWith("bedroom"))).toBe(false);
++    const back = withHouse(fewer, { rooms: { bedroom: 3, kitchen: 1 } }, context(last));
++    expect(back.chores.map((chore) => chore.roomId)).toEqual(rehomeChores(choresFromLastRun(last, HEROES), back.house).map((chore) => chore.roomId));
++    expect(back.chores.some((chore) => chore.roomId === "bedroom-3")).toBe(true);
++  });
++
++  it("leaves the edited list alone when only the basement changes, since the chores do not read it", () => {
++    const edited = renameChore(picked(), picked().chores[0].id, "My own name");
++    const after = withHouse(edited, { rooms: { ...edited.house.rooms }, basement: true }, context());
++    expect(after.house.basement).toBe(true);
++    expect(after.chores).toBe(edited.chores);
++  });
++
++  it("only keeps the rooms when no type is chosen yet", () => {
++    const after = withHouse(newProjectDraft(TODAY), { rooms: { kitchen: 1 } }, context());
++    expect(after.house.rooms).toEqual({ kitchen: 1 });
++    expect(after.chores).toEqual([]);
++  });
++
++  it("holds its own copy of the rooms", () => {
++    const rooms = { kitchen: 1 };
++    const after = withHouse(picked(), { rooms }, context());
++    rooms.kitchen = 5;
++    expect(after.house.rooms.kitchen).toBe(1);
++  });
++});
++
++describe("the house step", () => {
++  const house = stepOf("house");
++
++  it("counts the rooms the house has, not the Whole House", () => {
++    expect(roomCount({ rooms: {} })).toBe(0);
++    expect(roomCount({ rooms: { kitchen: 1, bedroom: 3 } })).toBe(4);
++    expect(roomCount({ rooms: { kitchen: 0, bedroom: 0 } })).toBe(0);
++  });
++
++  it("needs at least one room", () => {
++    expect(house.isValid(newProjectDraft(TODAY))).toBe(true);
++    const empty = { ...newProjectDraft(TODAY), house: { rooms: { kitchen: 0, bedroom: 0 } } };
++    const verdict = house.isValid(empty);
++    expect(typeof verdict).toBe("string");
++    expect((verdict as string).length).toBeGreaterThan(0);
++  });
++});
++
++describe("the chores step", () => {
++  const chores = stepOf("chores");
++
++  it("needs a chore in every phase and names the phase that has none", () => {
++    expect(chores.isValid(picked())).toBe(true);
++    SPRING.phases.forEach((phase, index) => {
++      const verdict = chores.isValid(without(picked(), phase.id));
++      expect(typeof verdict).toBe("string");
++      expect(verdict).toContain(phaseName(index));
++    });
++  });
++
++  it("names the phase in every voice", () => {
++    VOICES.forEach((voice) => {
++      const verdict = stepOf("chores", projectWizardSteps(voice, () => TODAY)).isValid(without(picked(), "organize"));
++      expect(verdict).toContain("Organize");
++    });
++  });
++
++  it("asks the last phase for a chore too, since its biggest chore guards the Boss Key", () => {
++    const lastPhase = SPRING.phases[SPRING.phases.length - 1];
++    expect(chores.isValid(without(picked(), lastPhase.id))).toContain(lastPhase.name);
++  });
++
++  it("does not count the roof's finale as a phase's chore", () => {
++    const onlyFinale = { ...picked(), chores: picked().chores.filter((chore) => chore.phaseId === "roof") };
++    expect(onlyFinale.chores).toHaveLength(1);
++    expect(chores.isValid(onlyFinale)).toContain(phaseName(0));
++  });
++
++  it("asks for a name on every chore", () => {
++    const draft = picked();
++    const nameless = renameChore(draft, draft.chores[0].id, "   ");
++    expect(typeof chores.isValid(nameless)).toBe("string");
++  });
++
++  it("is not valid before a type is chosen", () => {
++    expect(chores.isValid(newProjectDraft(TODAY))).not.toBe(true);
++  });
++});
++
++describe("the dates step", () => {
++  const dates = stepOf("dates");
++  const ready = (over: Partial<ProjectDraft> = {}): ProjectDraft => ({ ...picked(), rewardText: "Pizza night", ...over });
++  // Spring Cleaning has four phases: a day each at the least, so the earliest end is three days after the start
++  const earliest = minimumEndOn(SPRING.phases.length, TODAY);
++
++  it("takes the type's default end, with a reward", () => {
++    expect(dates.isValid(ready())).toBe(true);
++  });
++
++  it("takes the earliest end, a day for each phase", () => {
++    expect(earliest).toBe("2026-10-30");
++    expect(dates.isValid(ready({ endOn: earliest }))).toBe(true);
++  });
++
++  it("refuses an end before that and names the earliest date", () => {
++    const verdict = dates.isValid(ready({ endOn: "2026-10-29" }));
++    expect(typeof verdict).toBe("string");
++    expect(verdict).toContain(earliest);
++  });
++
++  it("names the earliest date in every voice", () => {
++    VOICES.forEach((voice) => {
++      const verdict = stepOf("dates", projectWizardSteps(voice, () => TODAY)).isValid(ready({ endOn: TODAY }));
++      expect(verdict).toContain(earliest);
++    });
++  });
++
++  it("refuses text that is not a real day before it asks the schedule anything", () => {
++    ["", "soon", "2026-02-31", "2026-13-01", "10/30/2026", "2026-10-30T00:00"].forEach((endOn) => {
++      const verdict = dates.isValid(ready({ endOn }));
++      expect(typeof verdict).toBe("string");
++      expect(verdict).not.toContain(earliest);
++    });
++  });
++
++  it("asks for the family reward, and a few spaces are not one", () => {
++    expect(typeof dates.isValid(ready({ rewardText: "" }))).toBe("string");
++    expect(typeof dates.isValid(ready({ rewardText: "    " }))).toBe("string");
++    expect(dates.isValid(ready({ rewardText: "Ice cream" }))).toBe(true);
++  });
++
++  it("is not valid before a type is chosen", () => {
++    expect(dates.isValid({ ...newProjectDraft(TODAY), rewardText: "x" })).not.toBe(true);
++  });
++
++  it("reads today from the clock when the steps are the ready-made ones", () => {
++    jest.useFakeTimers();
++    try {
++      jest.setSystemTime(new Date(2026, 9, 27, 9, 0, 0));
++      const verdict = stepOf("dates", PROJECT_WIZARD_STEPS).isValid(ready({ endOn: "2026-10-28" }));
++      expect(verdict).toContain("2026-10-30");
++      jest.setSystemTime(new Date(2026, 9, 20, 9, 0, 0));
++      expect(stepOf("dates", PROJECT_WIZARD_STEPS).isValid(ready({ endOn: "2026-10-28" }))).toBe(true);
++    } finally {
++      jest.useRealTimers();
++    }
++  });
++});
++
++describe("isRealDay", () => {
++  it("is true for a day that exists and false for anything else", () => {
++    expect(isRealDay("2026-10-27")).toBe(true);
++    expect(isRealDay("2028-02-29")).toBe(true);
++    expect(isRealDay("2026-02-29")).toBe(false);
++    expect(isRealDay("2026-04-31")).toBe(false);
++    expect(isRealDay("2026-1-5")).toBe(false);
++    expect(isRealDay("")).toBe(false);
++  });
++});
++
++describe("the heroes", () => {
++  it("are everyone in the family, banded by the profile: an adult is a grown-up, a child's age decides", () => {
++    const year = new Date().getFullYear();
++    const heroes = heroesFrom([
++      { id: 7, name: { nick: "Mom", first: "Maria" }, isAdult: true, birthday: `${year - 35}-03-04` },
++      { id: "kai", name: { first: "Kai" }, isAdult: false, birthday: `${year - 12}-01-01` },
++      { id: "lia", name: { full: "Lia Ray" }, isAdult: false, birthday: `${year - 6}-01-01` },
++      { id: "x" },
++    ]);
++    expect(heroes).toEqual([
++      { id: "7", name: "Mom", band: "grownup" },
++      { id: "kai", name: "Kai", band: "kid" },
++      { id: "lia", name: "Lia Ray", band: "little" },
++      { id: "x", name: "Hero", band: "kid" },
++    ]);
++  });
++
++  it("are named on a chore: the hero, everyone when all who play have it, the names together, or nobody", () => {
++    const words = { nobody: "Nobody", everyone: "Everyone" };
++    const sitter: PackHero = { id: "sit", name: "Sitter", band: "out" };
++    const chore = (assignee: string[]): ProjectChore => ({ id: "c", phaseId: "p", roomId: "house", name: "C", difficulty: 2, assignee });
++    expect(whoLabel(chore([]), HEROES, words)).toBe("Nobody");
++    expect(whoLabel(chore(["kai"]), HEROES, words)).toBe("Kai");
++    expect(whoLabel(chore(["mom", "kai", "lia"]), HEROES, words)).toBe("Everyone");
++    expect(whoLabel(chore(["mom", "kai"]), HEROES, words)).toBe("Mom, Kai");
++    expect(whoLabel(chore(["mom", "kai"]), [mom, kai, sitter], words)).toBe("Everyone");
++    expect(whoLabel(chore(["ghost"]), HEROES, words)).toBe("Hero");
++  });
++});
++
++describe("the dates, read out", () => {
++  it("names a day by its weekday, month and date", () => {
++    expect(dayText("2026-10-27")).toBe("Tue Oct 27");
++    expect(dayText("2026-11-10")).toBe("Tue Nov 10");
++  });
++
++  it("lists each floor's days in order, from today to the end, and one-day floors without the 'to'", () => {
++    const draft = { ...picked(), endOn: "2026-10-30" };
++    const lines = windowLines(draft, TODAY, "adventure");
++    expect(lines.map((line) => line.id)).toEqual(SPRING.phases.map((phase) => phase.id));
++    expect(lines[0].text).toBe("Declutter: Tue Oct 27");
++    expect(lines[3].text).toBe("Final Inspection: Fri Oct 30");
++    const longer = windowLines({ ...picked(), endOn: "2026-11-10" }, TODAY, "adventure");
++    expect(longer[0].text).toContain(" to ");
++    expect(longer[0].text.startsWith("Declutter: Tue Oct 27 to ")).toBe(true);
++  });
++
++  it("lists nothing while the end is not a real day or is too near, or before a type is chosen", () => {
++    expect(windowLines({ ...picked(), endOn: "soon" }, TODAY, "adventure")).toEqual([]);
++    expect(windowLines({ ...picked(), endOn: TODAY }, TODAY, "adventure")).toEqual([]);
++    expect(windowLines(newProjectDraft(TODAY), TODAY, "adventure")).toEqual([]);
++  });
++});
++
++describe("the build step", () => {
++  it("is the summary: valid once a type is chosen", () => {
++    expect(stepOf("build").isValid(picked())).toBe(true);
++    expect(stepOf("build").isValid(newProjectDraft(TODAY))).not.toBe(true);
++  });
++});
++
++describe("editing the list", () => {
++  const draft = picked();
++  const first = draft.chores[0];
++
++  it("renames a chore and nothing else", () => {
++    const after = renameChore(draft, first.id, "Sweep the porch");
++    expect(after.chores[0]).toEqual({ ...first, name: "Sweep the porch" });
++    expect(after.chores.slice(1)).toEqual(draft.chores.slice(1));
++    expect(draft.chores[0].name).toBe(first.name);
++  });
++
++  it("resizes onto the slider's steps: any size snaps to the nearest, a tie to the bigger", () => {
++    const sizes = [0, 1, 4, 6, 7, 10, 13, 40].map((raw) => resizeChore(draft, first.id, raw).chores[0].difficulty);
++    expect(sizes).toEqual([1, 1, 5, 5, 8, 8, 13, 13]);
++    sizes.forEach((size) => expect(FIBONACCI_STEPS).toContain(size));
++  });
++
++  it("keeps the size when the chore changes hands, even a size the new hero's age would not get", () => {
++    const big = resizeChore(draft, first.id, 13);
++    const owned = { ...big, chores: big.chores.map((chore) => ({ ...chore, assignee: ["mom"] })) };
++    const handed = reassignChore(owned, first.id, HEROES);
++    expect(handed.chores[0].assignee).toEqual(["kai"]);
++    expect(handed.chores[0].difficulty).toBe(13);
++  });
++
++  it("hands the chore to each hero in turn, then to everyone, then round again", () => {
++    let current = { ...draft, chores: draft.chores.map((chore) => ({ ...chore, assignee: [] as string[] })) };
++    const seen: string[][] = [];
++    for (let turn = 0; turn < 5; turn += 1) {
++      current = reassignChore(current, first.id, HEROES);
++      seen.push(current.chores[0].assignee);
++    }
++    expect(seen).toEqual([["mom"], ["kai"], ["lia"], ["mom", "kai", "lia"], ["mom"]]);
++  });
++
++  it("does not offer everyone to a family of one, and skips heroes who sit out", () => {
++    const sitter: PackHero = { id: "sit", name: "Sitter", band: "out" };
++    const solo = { ...draft, chores: draft.chores.map((chore) => ({ ...chore, assignee: [] as string[] })) };
++    const once = reassignChore(solo, first.id, [mom]);
++    expect(once.chores[0].assignee).toEqual(["mom"]);
++    expect(reassignChore(once, first.id, [mom]).chores[0].assignee).toEqual(["mom"]);
++    expect(reassignChore(solo, first.id, [sitter, kai]).chores[0].assignee).toEqual(["kai"]);
++    expect(reassignChore(solo, first.id, [sitter]).chores[0].assignee).toEqual([]);
++  });
++
++  it("adds the Game Master's own chore to a phase, in the whole house, marked as theirs", () => {
++    const after = addChore(draft, "organize", "Sort the toy bin", HEROES);
++    const added = after.chores.filter((chore) => !draft.chores.some((old) => old.id === chore.id));
++    expect(added).toHaveLength(1);
++    expect(added[0]).toMatchObject({ phaseId: "organize", roomId: WHOLE_HOUSE_ID, name: "Sort the toy bin", custom: true, assignee: ["mom"] });
++    expect(FIBONACCI_STEPS).toContain(added[0].difficulty);
++  });
++
++  it("gives every added chore an id of its own, also after one is dropped", () => {
++    let current = draft;
++    for (let count = 0; count < 3; count += 1) current = addChore(current, "organize", "Another", HEROES);
++    expect(new Set(current.chores.map((chore) => chore.id)).size).toBe(current.chores.length);
++    const mine = current.chores.filter((chore) => chore.custom);
++    expect(mine).toHaveLength(3);
++    const gone = dropChore(current, mine[1].id);
++    const again = addChore(gone, "organize", "Another", HEROES);
++    expect(again.chores).toHaveLength(current.chores.length);
++    expect(new Set(again.chores.map((chore) => chore.id)).size).toBe(again.chores.length);
++  });
++
++  it("puts a new chore last in its phase, where the list shows it", () => {
++    const after = addChore(draft, "declutter", "Last of declutter", HEROES);
++    const inPhase = after.chores.filter((chore) => chore.phaseId === "declutter");
++    expect(inPhase[inPhase.length - 1].name).toBe("Last of declutter");
++  });
++
++  it("will not add to the roof, which holds one finale, or to a floor the tower does not have", () => {
++    expect(addChore(draft, "roof", "Second boss", HEROES)).toBe(draft);
++    expect(addChore(draft, "attic", "Nowhere", HEROES)).toBe(draft);
++  });
++
++  it("drops a chore, but never the finale", () => {
++    const after = dropChore(draft, first.id);
++    expect(after.chores.some((chore) => chore.id === first.id)).toBe(false);
++    expect(after.chores).toHaveLength(draft.chores.length - 1);
++    const finale = draft.chores.find((chore) => chore.phaseId === "roof") as ProjectChore;
++    expect(dropChore(draft, finale.id)).toBe(draft);
++  });
++
++  it("leaves a name, a size or an owner it does not find as it was", () => {
++    expect(renameChore(draft, "nope", "x")).toEqual(draft);
++    expect(resizeChore(draft, "nope", 8)).toEqual(draft);
++    expect(reassignChore(draft, "nope", HEROES)).toEqual(draft);
++    expect(dropChore(draft, "nope")).toEqual(draft);
++  });
++
++  it("never changes the draft it was given or the type", () => {
++    const typeBefore = JSON.stringify(SPRING);
++    const draftBefore = JSON.stringify(draft);
++    renameChore(draft, first.id, "x");
++    resizeChore(draft, first.id, 13);
++    reassignChore(draft, first.id, HEROES);
++    addChore(draft, "organize", "y", HEROES);
++    dropChore(draft, first.id);
++    expect(JSON.stringify(draft)).toBe(draftBefore);
++    expect(JSON.stringify(SPRING)).toBe(typeBefore);
++  });
++});
++
++describe("the tower input", () => {
++  const now = new Date(2026, 9, 27, 18, 30, 0);
++  const draft = { ...picked(), rewardText: "Pizza night" };
++
++  it("is the type, the house, the chores, the phases' windows, the build time and the heroes", () => {
++    const input = towerInputOf(draft, { today: TODAY, now, heroes: HEROES });
++    expect(input.projectId).toBe(projectIdOf("spring-cleaning", TODAY));
++    expect(input.type).toBe(SPRING);
++    expect(input.house).toEqual(draft.house);
++    expect(input.chores).toEqual(draft.chores);
++    expect(input.windows).toEqual(phaseWindows(SPRING.phases, TODAY, draft.endOn));
++    expect(input.now).toBe(now);
++    expect(input.heroes).toEqual(HEROES);
++  });
++
++  it("trims the names and holds its own copy of the list, so the record outlives the wizard", () => {
++    const messy = renameChore(draft, draft.chores[0].id, "  Sweep the porch  ");
++    const input = towerInputOf(messy, { today: TODAY, now, heroes: HEROES });
++    expect(input.chores[0].name).toBe("Sweep the porch");
++    input.chores[1].assignee.push("x");
++    input.house.rooms.kitchen = 9;
++    expect(messy.chores[1].assignee).not.toContain("x");
++    expect(messy.house.rooms.kitchen).toBe(1);
++  });
++
++  it("refuses a draft with no type", () => {
++    expect(() => towerInputOf(newProjectDraft(TODAY), { today: TODAY, now, heroes: HEROES })).toThrow();
++  });
++
++  it("lets the schedule's own error through for an end too near, so a build never goes ahead on bad dates", () => {
++    expect(() => towerInputOf({ ...draft, endOn: TODAY }, { today: TODAY, now, heroes: HEROES })).toThrow(RangeError);
++  });
++});
++
++describe("the wizard's words", () => {
++  const lines = Object.entries(CATALOG as CopyCatalog).filter(([key]) => key.startsWith("projectWizard."));
++
++  it("are in the catalogue, written in all three voices for the guides and the problems", () => {
++    expect(lines.length).toBeGreaterThan(10);
++    const spoken = lines.filter(([key]) => /^projectWizard\.(guide|problem)\./.test(key));
++    expect(spoken.length).toBeGreaterThan(8);
++    spoken.forEach(([key, entry]) => {
++      expect([key, Boolean(entry.simple), Boolean(entry.classic)]).toEqual([key, true, true]);
++    });
++  });
++
++  it("have no em dashes", () => {
++    const withDash = lines
++      .filter(([, entry]) => [entry.simple, entry.adventure, entry.classic].some((line) => (line ?? "").includes("\u2014")))
++      .map(([key]) => key);
++    expect(withDash).toEqual([]);
++  });
++});

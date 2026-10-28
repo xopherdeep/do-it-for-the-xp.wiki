@@ -1,0 +1,1066 @@
+# Review package: d7b9b284..HEAD
+
+## Commits
+5d44c39b feat(temples): a floor-cleared climb lock the solver and the stairs sheet know (project towers T5)
+
+## Files changed
+ src/lib/engine/core/dungeons/TempleSystem.ts       |   2 +-
+ src/lib/engine/core/dungeons/templeSystem/doors.ts |   6 +-
+ src/lib/engine/core/dungeons/types.ts              |  11 +-
+ src/lib/engine/dungeons/generator/templeGraph.ts   |  36 ++-
+ src/lib/engine/dungeons/generator/templeSolver.ts  | 116 ++++++++--
+ src/lib/services/copy/catalog/temple.ts            |  12 +-
+ src/lib/services/temples/authoredDoors.ts          |   9 +-
+ .../services/temples/roomInteractions/travel.ts    |  57 ++++-
+ .../temples/roomInteractions/vocabulary.ts         |   5 +
+ tests/unit/FloorClearedClimb.spec.ts               | 257 +++++++++++++++++++++
+ 10 files changed, 465 insertions(+), 46 deletions(-)
+
+## Diff
+diff --git a/src/lib/engine/core/dungeons/TempleSystem.ts b/src/lib/engine/core/dungeons/TempleSystem.ts
+index c59aab34..e962bf24 100644
+--- a/src/lib/engine/core/dungeons/TempleSystem.ts
++++ b/src/lib/engine/core/dungeons/TempleSystem.ts
+@@ -407,21 +407,21 @@ export class TempleSystem {
+     return doors.unlockDoor(this.runs, templeId, position, direction);
+   }
+ 
+   /** Whether the locked climb from the stairs room at `position` on `level` was opened in this run (see doors.unlockClimb). */
+   public isClimbUnlocked(templeId: string, level: string, position: [number, number]): boolean {
+     return doors.isClimbUnlocked(this.runs, templeId, level, position);
+   }
+ 
+   /**
+    * Open the locked climb from the stairs room at `position` on `level`: a 'small' lock spends one small key, a 'master' lock
+-   * needs the Boss Key and keeps it; an open climb opens again for nothing.
++   * needs the Boss Key and keeps it; an open climb opens again for nothing; a 'floorCleared' lock is never opened here (false).
+    * @returns True if the climb is open now
+    */
+   public unlockClimb(templeId: string, level: string, position: [number, number], kind: ClimbLock): boolean {
+     return doors.unlockClimb(this.runs, templeId, level, position, kind);
+   }
+   
+   /**
+    * Open one locked side of a room without a key (a bomb, a solved riddle).
+    * @param level Floor the room is on; the floor the hero stands on when left out
+    * @returns True if the side was locked and is open now
+diff --git a/src/lib/engine/core/dungeons/templeSystem/doors.ts b/src/lib/engine/core/dungeons/templeSystem/doors.ts
+index 3a3b2a6a..7a31aead 100644
+--- a/src/lib/engine/core/dungeons/templeSystem/doors.ts
++++ b/src/lib/engine/core/dungeons/templeSystem/doors.ts
+@@ -320,24 +320,28 @@ export function isSealedByFight(runs: TempleRuns, templeId: string, level: strin
+ }
+ 
+ /** Whether the locked climb from the stairs room at `position` on `level` has been opened in this run (a free flight has no lock to open and reads as not opened). */
+ export function isClimbUnlocked(runs: TempleRuns, templeId: string, level: string, position: [number, number]): boolean {
+   return Boolean(runs.templeStates[templeId]?.openedDoors?.has(climbKey(level, position)));
+ }
+ 
+ /**
+  * Open the locked climb from the stairs room at `position` on `level`. A 'small' lock spends one small key (refused with
+  * none); a 'master' lock needs the Boss Key and keeps it. The opening is remembered with the hero's progress, so the climb
+- * is free for the rest of the run. A climb already open is opened again for nothing: no key is spent twice.
++ * is free for the rest of the run. A climb already open is opened again for nothing: no key is spent twice. A
++ * 'floorCleared' lock has no key to turn: nothing here opens it and nothing is written (the screen reads whether the
++ * floor is cleared each time it climbs, `RoomContext.floorCleared`).
+  * @returns True if the climb is open now
+  */
+ export function unlockClimb(runs: TempleRuns, templeId: string, level: string, position: [number, number], kind: ClimbLock): boolean {
++  const isFloorLock = kind === 'floorCleared';
++  if (isFloorLock) return false;
+   const templeState = runs.templeStates[templeId];
+   if (!templeState) return false;
+   if (isClimbUnlocked(runs, templeId, level, position)) return true;
+ 
+   const isSmallLock = kind === 'small';
+   if (isSmallLock) {
+     const isOutOfKeys = templeState.playerKeys <= 0;
+     if (isOutOfKeys) return false;
+     templeState.playerKeys -= 1;
+   } else if (!templeState.hasMasterKey) {
+diff --git a/src/lib/engine/core/dungeons/types.ts b/src/lib/engine/core/dungeons/types.ts
+index 5913e97b..d7856748 100644
+--- a/src/lib/engine/core/dungeons/types.ts
++++ b/src/lib/engine/core/dungeons/types.ts
+@@ -24,24 +24,26 @@ export interface RoomQuestTemplate {
+ }
+ 
+ /**
+  * What a beaten fight room leaves behind (`RoomContent.drops`): the same four fields a chest holds, read the same way
+  * (a Dungeon Item chest holds `dungeon`, a loot chest its `items` and `gold`). Only a monster, mini-boss or boss room
+  * has drops (services/temples/fightDrops.ts); on any other room they are ignored.
+  */
+ export type RoomDrops = Pick<RoomContent, 'chest' | 'dungeon' | 'items' | 'gold'>;
+ 
+ /**
+- * What bars a flight of stairs (`RoomContent.locked` on a stairs room): a small lock a small key opens, or the Boss
+- * Door's lock only the Boss Key opens. The doors between two rooms are locked with `Room.locked` and the Boss Door rule instead.
++ * What bars a flight of stairs (`RoomContent.locked` on a stairs room): a small lock a small key opens, the Boss
++ * Door's lock only the Boss Key opens, or the floor itself: 'floorCleared' opens when every chore on the floor is done
++ * (a project tower's stairs; no key, and the climb is never remembered as open: the screen asks each time).
++ * The doors between two rooms are locked with `Room.locked` and the Boss Door rule instead.
+  */
+-export type ClimbLock = 'small' | 'master';
++export type ClimbLock = 'small' | 'master' | 'floorCleared';
+ 
+ export interface RoomContent {
+   beasts?: string[];
+   /** A quest room: the family quest the Game Master picked in the editor (5.2 step 1) */
+   questId?: string;
+   /** A quest room: the quests it holds, in order; each hero meets the one open for them */
+   questIds?: string[];
+   /** What the room is called in the house: "Kitchen" */
+   name?: string;
+   /** A quest room: the shipped template, matched to a live quest by beast (5.2 step 2) */
+@@ -50,21 +52,22 @@ export interface RoomContent {
+   lockOnEnter?: boolean;
+   isMimic?: boolean;
+   mimicType?: 'random' | 'classic' | 'pick' | string;
+   mimicBeastId?: string | null;
+   chest?: 'dungeon' | 'loot' | 'gold' | 'consumable' | string;
+   items?: string[];
+   gold?: number;
+   dungeon?: string;
+   /**
+    * A stairs-up / stairs-down room: the climb FROM this room is locked, a small key or the Boss Key opens it (the Boss Key
+-   * is kept). The landing on the other floor climbs back freely. Remembered in a run as TempleState.openedDoors `climbKey`.
++   * is kept), or it waits for the floor to be cleared. The landing on the other floor climbs back freely. A key's opening
++   * is remembered in a run as TempleState.openedDoors `climbKey`; a floor-cleared climb is not (the context says each time).
+    */
+   locked?: ClimbLock;
+   /** A fight room (monster, mini-boss, boss): what the hero takes after winning, a key, the map or a Bomb included */
+   drops?: RoomDrops;
+   chestId?: string;
+   healthPoints?: number;
+   // Rewards (required for combat rooms)
+   xp?: number;
+   gp?: number;
+   ap?: number;
+diff --git a/src/lib/engine/dungeons/generator/templeGraph.ts b/src/lib/engine/dungeons/generator/templeGraph.ts
+index c003897d..f5820c6a 100644
+--- a/src/lib/engine/dungeons/generator/templeGraph.ts
++++ b/src/lib/engine/dungeons/generator/templeGraph.ts
+@@ -11,34 +11,36 @@
+  *   in), so a door is a directed edge and a key opens one direction;
+  * - every door into a boss room is the boss door and needs the master key (the engine's `doorKind` reads the room it
+  *   steps into, not `locked.master`, which the generator keeps as a note); walking out is not barred;
+  * - a room hands out keys only as play does (roomGrants): loot rooms with a Dungeon Item chest, their "key" rows, Key
+  *   rooms, and what a monster, mini-boss or boss drops (`content.drops`); a key written into a mini-boss room's chest
+  *   is never handed out;
+  * - Bombs never open a locked door: a cracked wall into a boss room is still the boss door (the Bomb breaks the wall,
+  *   the master key opens the door), and a small lock still wants its key;
+  * - stairs up lead to the next floor up in the climbing order (floorOrder: B1, 1F, 2F), stairs down to the next one
+  *   down, landing on the requested coordinates, else the first matching stairs on that floor, else the same cell
+- *   (R8 wants pairs at the same row and column); a flight with `content.locked` ('small' | 'master') is a stairs door
+- *   with that lock, one way: the climb from that room, never the landing's way back;
++ *   (R8 wants pairs at the same row and column); a flight with `content.locked` ('small' | 'master' | 'floorCleared') is
++ *   a stairs door with that lock, one way: the climb from that room, never the landing's way back. A floor-cleared flight
++ *   opens once every room to clear on its own floor (isRoomToClear: a fight, or a room holding quests) has been reached;
+  * - a teleport leads where `teleportTargetFor` sends the hero: the author's target, else the next circle on its
+  *   floor (wrapping), else the temple's next circle; a circle with none leads nowhere (R8);
+  * - a pit drops the hero to the lower floor and cell it names, else to the floor below (same cell, else that floor's
+  *   first stairs up) when there is one (pitDropOf), and is an ordinary room otherwise.
+  *
+  * A `rooms` entry is shared by every cell that uses its token (the authored temples do this), so a lock on a
+  * token locks every room spelled with it. Generated temples give each room a token of its own.
+  */
+ import type { Room } from "@/lib/engine/core/dungeons/types";
+ import { teleportTargetFor } from "@/lib/engine/core/dungeons/teleportPairing";
+ import { neighbourFloorOf, pitDropOf } from "@/lib/engine/core/dungeons/floorOrder";
+ import { barrierBetween, climbLockOf, isBossRoom } from "@/lib/services/temples/authoredDoors";
++import { FIGHT_ROOM_TYPES } from "@/lib/services/temples/fightDrops";
+ import { grantsBossKey, isBombSource, smallKeysGranted } from "@/lib/services/temples/roomGrants";
+ 
+ export type Direction = "north" | "south" | "east" | "west";
+ 
+ /** Clockwise from the top of the map, the order the screen looks at sides. */
+ export const DIRECTIONS: Direction[] = ["north", "east", "south", "west"];
+ 
+ export const OPPOSITE: Record<Direction, Direction> = { north: "south", south: "north", east: "west", west: "east" };
+ 
+ export const STEP: Record<Direction, [number, number]> = { north: [-1, 0], south: [1, 0], east: [0, 1], west: [0, -1] };
+@@ -53,22 +55,25 @@ export interface TempleLayout {
+   rooms: Record<string, Room>;
+ }
+ 
+ /** One cell of a temple. */
+ export interface RoomRef {
+   floor: string;
+   row: number;
+   col: number;
+ }
+ 
+-/** What opens a door: nothing, a small key, the master key (boss doors), or a Bomb (a cracked wall) */
+-export type LockKind = "none" | "small" | "master" | "bomb";
++/**
++ * What opens a door: nothing, a small key, the master key (boss doors), a Bomb (a cracked wall), or a cleared floor (a
++ * flight of stairs that waits for every chore on its floor)
++ */
++export type LockKind = "none" | "small" | "master" | "bomb" | "floorCleared";
+ 
+ export type DoorKind = "door" | "stairs" | "teleport" | "pit";
+ 
+ /** A one-way passage from one room to another. Walking doors come in both directions, pits only down. */
+ export interface Door {
+   /** `${from}>${to}`: what the solver stores when the door was opened */
+   id: string;
+   from: string;
+   to: string;
+   kind: DoorKind;
+@@ -121,20 +126,23 @@ const KIND_ALIASES: Record<string, string> = {
+   stairs_up: "stairs-up",
+   stairs_down: "stairs-down",
+   dungeon_map: "map",
+   "dungeon-map": "map",
+ };
+ 
+ const IMPASSABLE = new Set(["wall", "void"]);
+ 
+ export const roomKey = (ref: RoomRef): string => `${ref.floor}:${ref.row},${ref.col}`;
+ 
++/** The floor a room key belongs to (the part before the last colon, so a floor name may hold one). */
++export const floorOfKey = (key: string): string => key.slice(0, key.lastIndexOf(":"));
++
+ /** "1F (2,4) boss": how a room is named in a reason. */
+ export const describeRoom = (room: GraphRoom): string => `${room.ref.floor} (${room.ref.row},${room.ref.col}) ${room.kind}`;
+ 
+ export const kindOf = (room: Room | undefined): string => {
+   const type = room?.type ?? "wall";
+   return KIND_ALIASES[type] ?? type;
+ };
+ 
+ /** A floor map whatever the layout's shape: a single grid is the floor "1F". */
+ export const floorsOf = (maze: TempleLayout["maze"]): Record<string, string[][]> =>
+@@ -355,20 +363,40 @@ export const buildTempleGraph = (layout: TempleLayout): TempleGraph => {
+   const issues: GraphIssue[] = [];
+   const graph: TempleGraph = { floors, grids, rooms: collectRooms(layout, floors, grids, issues), doors: [], out: new Map(), issues };
+   linkNeighbours(graph);
+   linkStairs(graph);
+   linkTeleports(graph, layout);
+   linkPits(graph);
+   graph.entrance = findEntrance(layout, graph);
+   return graph;
+ };
+ 
++/**
++ * A room the hero has to clear: a monster, mini-boss or boss room, or any room that holds quests (`content.questIds`, a
++ * chore room of a house or a tower). A floor-cleared flight waits for every one of its floor.
++ */
++export const isRoomToClear = (room: GraphRoom): boolean => {
++  const isFightType = FIGHT_ROOM_TYPES.includes(room.kind);
++  const questIds = room.room.content?.questIds;
++  const holdsQuests = Array.isArray(questIds) && questIds.length > 0;
++  return isFightType || holdsQuests;
++};
++
++/** The keys of the rooms to clear on each floor of the graph (a floor with none has an empty list). */
++export const roomsToClearByFloor = (graph: Pick<TempleGraph, "floors" | "rooms">): Map<string, string[]> => {
++  const byFloor = new Map<string, string[]>(graph.floors.map((floor) => [floor, []]));
++  for (const room of graph.rooms.values()) {
++    if (isRoomToClear(room)) byFloor.get(room.ref.floor)?.push(room.key);
++  }
++  return byFloor;
++};
++
+ /** Rooms of a kind, in reading order. */
+ export const roomsOfKind = (graph: TempleGraph, kind: string): GraphRoom[] => [...graph.rooms.values()].filter((room) => room.kind === kind);
+ 
+ /**
+  * Rooms reachable from `start`, treating every door as open except the ones `closed` names and never entering
+  * `blocked` rooms. Pits still drop one way. Returns the room keys in the order they were reached.
+  */
+ export const reachableFrom = (graph: TempleGraph, start: string, blocked: ReadonlySet<string> = new Set(), closed: ReadonlySet<string> = new Set()): string[] => {
+   const isStartUnreachable = !graph.rooms.has(start) || blocked.has(start);
+   if (isStartUnreachable) return [];
+diff --git a/src/lib/engine/dungeons/generator/templeSolver.ts b/src/lib/engine/dungeons/generator/templeSolver.ts
+index acf7c216..d7d17466 100644
+--- a/src/lib/engine/dungeons/generator/templeSolver.ts
++++ b/src/lib/engine/dungeons/generator/templeSolver.ts
+@@ -1,28 +1,33 @@
+ /**
+  * Temple solver: can the hero clear a temple whatever order they spend their keys in?
+  *
+  * Section 4 of docs/Temple-Generation-Contract.md. Within a stretch of open doors the hero can walk anywhere, so
+  * the only choice that matters is which locked door to open next. The solver searches every such choice
+  * (depth first over the set of opened doors) and accepts a layout only when no order of openings leaves the hero
+  * stuck: that is the "worst key order" of R3. Picking up keys and beating fights never hurts, so the hero is
+  * taken to do both the moment a room is in reach (a monster's key drop included). So does taking a Bomb: a cracked
+  * wall is a door that opens, for good, once the hero has reached a room that gives out a Bomb (a shop, a Bomb chest,
+  * a Bomb drop). A Bomb is the only thing that opens one, and opens nothing else: no locked door, no boss door.
++ * A flight of stairs that waits for its floor to be cleared opens the moment the hero has reached every room to clear
++ * on that floor (a fight, or a room holding quests): no key, so it takes no part in the search over door orders.
+  *
+  * Each rule R1..R9 adds a reason that starts with its number; `solvable` is R2 alone.
+  */
+ import {
+   buildTempleGraph,
+   describeRoom,
++  floorOfKey,
++  isRoomToClear,
+   reachableFrom,
+   roomsOfKind,
++  roomsToClearByFloor,
+   type Door,
+   type GraphRoom,
+   type LockKind,
+   type RoomRef,
+   type TempleGraph,
+   type TempleLayout,
+ } from "./templeGraph";
+ 
+ export interface SolveResult {
+   /** The hero reaches the boss, the Pegasus chest and the gate whatever order they open doors in (R2) */
+@@ -37,87 +42,135 @@ export interface SolveResult {
+ 
+ /** What the hero holds and where they can walk with a given set of doors opened. */
+ interface Region {
+   reached: Set<string>;
+   /** Room keys in the order they came into reach */
+   order: string[];
+   keysFound: number;
+   master: boolean;
+   /** The hero has reached a room that gives out a Bomb (roomGrants.isBombSource): every cracked wall is theirs to blow */
+   bombs: boolean;
++  /** Floors whose every room to clear has been reached (a floor with none counts from the start): their floor-cleared stairs are open */
++  cleared: Set<string>;
+ }
+ 
+ type Verdict = { ok: true; history: string[] } | { ok: false; reason: string };
+ 
+ const NOTABLE = new Set(["entrance", "gate", "boss", "miniboss", "key", "master", "stairs-up", "stairs-down", "teleport"]);
+ 
+ const refOf = (graph: TempleGraph, key: string): RoomRef => graph.rooms.get(key)!.ref;
+ 
+ const name = (graph: TempleGraph, key: string): string => describeRoom(graph.rooms.get(key)!);
+ 
+ const doorName = (graph: TempleGraph, door: Door): string => `${name(graph, door.from)} -> ${name(graph, door.to)}`;
+ 
+ // --- walking with the doors opened so far ----------------------------------------------------------------------
+ 
+-/** What the hero carries that opens a door by itself, not a key spent door by door: the Boss Key, a Bomb. */
++/** What the hero carries that opens a door by itself, not a key spent door by door: the Boss Key, a Bomb, a cleared floor. */
+ interface Carried {
+   master: boolean;
+   bombs: boolean;
++  cleared: ReadonlySet<string>;
+ }
+ 
+-/** A door the hero can walk through now. A Bomb opens only a cracked wall, and the Boss Key only a boss door. */
+-const passable = (door: Door, opened: ReadonlySet<string>, carried: Carried): boolean =>
+-  door.lock === "none" || (door.lock === "small" && opened.has(door.id)) || (door.lock === "master" && carried.master) || (door.lock === "bomb" && carried.bombs);
++/** The locks that open by themselves once the hero has found what they wait for: the explorer parks a door behind one. */
++const WAITING_LOCKS = new Set<LockKind>(["master", "bomb", "floorCleared"]);
++
++/** The stairs that wait for `floor` to be cleared: the doors its last room to clear lets the hero through. */
++const waitsOnFloor =
++  (floor: string) =>
++  (door: Door): boolean => {
++    const isItsStairs = door.lock === "floorCleared" && floorOfKey(door.from) === floor;
++    return isItsStairs;
++  };
++
++/**
++ * A door the hero can walk through now. A Bomb opens only a cracked wall, the Boss Key only a boss door, and a cleared
++ * floor only the stairs of that floor.
++ */
++const passable = (door: Door, opened: ReadonlySet<string>, carried: Carried): boolean => {
++  switch (door.lock) {
++    case "none":
++      return true;
++    case "small":
++      return opened.has(door.id);
++    case "master":
++      return carried.master;
++    case "bomb":
++      return carried.bombs;
++    case "floorCleared":
++      return carried.cleared.has(floorOfKey(door.from));
++  }
++};
+ 
+ /**
+  * Everything in reach from the entrance with `opened` doors unlocked. Keys, the master key and Bombs are picked up on
+  * the way; a boss door waits until the master key turns up, a cracked wall until a room that gives out a Bomb is
+- * reached, and then each opens.
++ * reached, a floor-cleared flight until every room to clear on its floor is reached, and then each opens.
+  */
+ const explore = (graph: TempleGraph, opened: ReadonlySet<string>): Region => {
+-  const region: Region = { reached: new Set(), order: [], keysFound: 0, master: false, bombs: false };
++  const region: Region = { reached: new Set(), order: [], keysFound: 0, master: false, bombs: false, cleared: new Set() };
+   const { entrance } = graph;
+   if (!entrance) return region;
+   const waiting: Door[] = [];
+ 
++  // The rooms to clear on each floor that the hero has not reached yet: a floor with none is cleared from the start
++  const toClear = new Map([...roomsToClearByFloor(graph)].map(([floor, keys]) => [floor, new Set(keys)]));
++  for (const [floor, keys] of toClear) {
++    const hasNothingToClear = keys.size === 0;
++    if (hasNothingToClear) region.cleared.add(floor);
++  }
++
++  /** The floor this room finished clearing (its last room to clear), if it did */
++  const clearedBy = (room: GraphRoom): string | undefined => {
++    const left = toClear.get(room.ref.floor);
++    const isRoomToReach = Boolean(left?.delete(room.key));
++    const isFloorJustCleared = isRoomToReach && left?.size === 0;
++    if (!isFloorJustCleared) return undefined;
++    region.cleared.add(room.ref.floor);
++    return room.ref.floor;
++  };
++
+   const arrive = (key: string): void => {
+     const isReached = region.reached.has(key);
+     if (isReached) return;
+     region.reached.add(key);
+     region.order.push(key);
+     const room = graph.rooms.get(key)!;
+     region.keysFound += room.smallKeys;
+ 
+     // What the hero finds here opens the doors that were waiting for it: walk through them now
+-    const found: LockKind[] = [];
++    const opens: Array<(door: Door) => boolean> = [];
+     const isMasterKeyFound = room.masterKey && !region.master;
+     if (isMasterKeyFound) {
+       region.master = true;
+-      found.push("master");
++      opens.push((door) => door.lock === "master");
+     }
+     const isBombFound = room.bombs && !region.bombs;
+     if (isBombFound) {
+       region.bombs = true;
+-      found.push("bomb");
++      opens.push((door) => door.lock === "bomb");
+     }
+-    for (const lock of found) {
+-      const ready = waiting.filter((door) => door.lock === lock);
+-      waiting.splice(0, waiting.length, ...waiting.filter((door) => door.lock !== lock));
++    const floor = isRoomToClear(room) ? clearedBy(room) : undefined;
++    if (floor) opens.push(waitsOnFloor(floor));
++    for (const isOpened of opens) {
++      const ready = waiting.filter(isOpened);
++      waiting.splice(0, waiting.length, ...waiting.filter((door) => !isOpened(door)));
+       ready.forEach((door) => arrive(door.to));
+     }
+   };
+ 
+   arrive(entrance);
+   for (let i = 0; i < region.order.length; i++) {
+     for (const door of graph.out.get(region.order[i]) ?? []) {
+       const isPassable = passable(door, opened, region);
+-      const isWaitingDoor = door.lock === "master" || door.lock === "bomb";
++      const isWaitingDoor = WAITING_LOCKS.has(door.lock);
+       if (isPassable) arrive(door.to);
+       else if (isWaitingDoor) waiting.push(door);
+     }
+   }
+   return region;
+ };
+ 
+ /** Small-key doors the hero stands in front of and has not opened. */
+ const closedDoorsInReach = (graph: TempleGraph, region: Region, opened: ReadonlySet<string>): Door[] =>
+   graph.doors.filter((door) => door.lock === "small" && !opened.has(door.id) && region.reached.has(door.from));
+@@ -152,21 +205,21 @@ const exits = (graph: TempleGraph, goal: Goal): string[] => {
+ 
+ /** What a run still lacks, as text, or nothing when it is done. */
+ const missing = (graph: TempleGraph, goal: Goal, region: Region, opened: ReadonlySet<string>): string | undefined => {
+   const hasNoBoss = !goal.bosses.length;
+   if (hasNoBoss) return "no boss room to reach";
+   const boss = goal.bosses.find((key) => region.reached.has(key));
+   if (!boss) return region.master ? "the boss room is out of reach" : "the master key is out of reach";
+   const prize = goal.prizes.find((key) => region.reached.has(key));
+   const isPrizeOutOfReach = goal.prizes.length > 0 && !prize;
+   if (isPrizeOutOfReach) return "the Pegasus chest is out of reach";
+-  const closed = new Set(graph.doors.filter((door) => !passable(door, opened, { master: true, bombs: region.bombs })).map((door) => door.id));
++  const closed = new Set(graph.doors.filter((door) => !passable(door, opened, { master: true, bombs: region.bombs, cleared: region.cleared })).map((door) => door.id));
+   const back = new Set(reachableFrom(graph, prize ?? boss, new Set(), closed));
+   return exits(graph, goal).some((key) => back.has(key)) ? undefined : "no way back to the gate";
+ };
+ 
+ // --- the search over door orders ------------------------------------------------------------------------------
+ 
+ const stuckReason = (graph: TempleGraph, region: Region, opened: Set<string>, history: string[], lacking: string): string => {
+   const keys = region.keysFound - opened.size;
+   const doors = closedDoorsInReach(graph, region, opened).map((door) => doorName(graph, door));
+   const after = history.length ? ` after opening ${history.map((id) => doorName(graph, graph.doors.find((door) => door.id === id)!)).join(", then ")}` : "";
+@@ -318,43 +371,72 @@ const checkDeadKeys = (graph: TempleGraph, goal: Goal, reasons: string[]): void
+   const hasNoBoss = !goal.bosses.length;
+   if (hasNoBoss) return;
+   const all = openReach(graph);
+   const beforeBoss = openReach(graph, goal.bosses);
+   for (const room of graph.rooms.values()) {
+     const isDeadKey = room.smallKeys > 0 && all.has(room.key) && !beforeBoss.has(room.key);
+     if (isDeadKey) reasons.push(`R9: small key behind the boss door (${describeRoom(room)})`);
+   }
+ };
+ 
++/**
++ * R2, for the stairs that wait for their floor to be cleared: a flight no run opens. With every small key turned (and the
++ * Boss Key and a Bomb taken wherever they lie) the floor still has a room to clear the hero never reaches, a room walled
++ * off or cut off by this very flight, so the stairs lead nowhere. One reason per such flight, naming the stairs and the
++ * first room it waits on.
++ */
++const deadFloorClearedStairs = (graph: TempleGraph): string[] => {
++  const everyKeyTurned = new Set(graph.doors.filter((door) => door.lock === "small").map((door) => door.id));
++  const region = explore(graph, everyKeyTurned);
++  const toClear = roomsToClearByFloor(graph);
++  const reasons: string[] = [];
++  for (const door of graph.doors) {
++    const floor = floorOfKey(door.from);
++    const isDeadStairs = door.lock === "floorCleared" && !region.cleared.has(floor);
++    if (!isDeadStairs) continue;
++    const waitingOn = (toClear.get(floor) ?? []).find((key) => !region.reached.has(key));
++    const stuckOn = waitingOn ? name(graph, waitingOn) : "a room of its floor";
++    reasons.push(`R2: the floor-cleared stairs at ${name(graph, door.from)} never open: ${stuckOn} is out of reach`);
++  }
++  return reasons;
++};
++
+ // --- the entry points -----------------------------------------------------------------------------------------
+ 
+-/** Solve a layout: R1..R9 as reasons, R2 as `solvable`, and the rooms of one winning run. */
++/**
++ * Solve a layout: R1..R9 as reasons, R2 as `solvable`, and the rooms of one winning run. A floor-cleared flight no run
++ * opens is an R2 failure of its own (deadFloorClearedStairs): the temple is not solvable then, even if the keys alone
++ * would see the hero through.
++ */
+ export const solveTemple = (layout: TempleLayout): SolveResult => {
+   const graph = buildTempleGraph(layout);
+   const reasons = graph.issues.map((issue) => `${issue.rule}: ${issue.text}`);
+   const hasEntrance = Boolean(graph.entrance);
+   if (!hasEntrance) return { solvable: false, reasons: [...reasons, "R1: no entrance room"], order: [], criticalPath: [] };
+ 
+   const goal = goalOf(graph);
+   checkConnected(graph, reasons);
+   const verdict = search(graph, goal, [], new Map());
+   const isStuck = !verdict.ok;
+   if (isStuck) reasons.push(verdict.reason);
++  const deadStairs = deadFloorClearedStairs(graph);
++  reasons.push(...deadStairs);
+   checkKeyCount(graph, goal, reasons);
+   checkMasterKey(graph, goal, reasons);
+   checkAutoFights(graph, reasons);
+   checkBossDoor(graph, goal, reasons);
+   checkPegasus(graph, goal, reasons);
+   checkDeadKeys(graph, goal, reasons);
+ 
+-  const run = verdict.ok ? replay(graph, verdict.history) : { order: [], critical: [] };
+-  return { solvable: verdict.ok, reasons: sortByRule(reasons), order: run.order, criticalPath: run.critical };
++  const isSolvable = verdict.ok && deadStairs.length === 0;
++  const run = isSolvable ? replay(graph, verdict.history) : { order: [], critical: [] };
++  return { solvable: isSolvable, reasons: sortByRule(reasons), order: run.order, criticalPath: run.critical };
+ };
+ 
+ const sortByRule = (reasons: string[]): string[] => [...reasons].sort((a, b) => Number(a.slice(1, a.indexOf(":"))) - Number(b.slice(1, b.indexOf(":"))));
+ 
+ /** What the compass can point at: the locked doors the hero stands in front of, given the doors opened so far. */
+ export const openableDoors = (layout: TempleLayout, openedDoorIds: string[] = []): { doors: Door[]; keys: number } => {
+   const graph = buildTempleGraph(layout);
+   const opened = new Set(openedDoorIds);
+   const region = explore(graph, opened);
+   return { doors: closedDoorsInReach(graph, region, opened), keys: Math.max(0, region.keysFound - opened.size) };
+diff --git a/src/lib/services/copy/catalog/temple.ts b/src/lib/services/copy/catalog/temple.ts
+index 5e3bc6a7..2f75cd19 100644
+--- a/src/lib/services/copy/catalog/temple.ts
++++ b/src/lib/services/copy/catalog/temple.ts
+@@ -1,21 +1,27 @@
+ /**
+  * What a temple says as the hero moves through it (TempleGrounds): the beasts of a floor stirring the first time the
+- * hero arrives on it (wakeOnEntry.ts, "floor by floor"). Button names (Onward) and floor names (2F, B1) stay the same in
+- * every voice. {count} arrives as digits, {floor} as the floor's name. A voice that reads the same as adventure is left
+- * out: the adventure line is the fallback.
++ * hero arrives on it (wakeOnEntry.ts, "floor by floor"), and the stairs that stay shut until the floor's chores are done
++ * (travel.ts). Button names (Onward) and floor names (2F, B1) stay the same in every voice. {count} arrives as digits,
++ * {floor} as the floor's name. A voice that reads the same as adventure is left out: the adventure line is the fallback.
+  */
+ import type { CopyCatalog } from "../voices";
+ 
+ export const temple = {
+   // Several beasts stirred; a single one reads its own line (floorWakeOne) so no voice says "1 beasts"
+   "temple.floorWake": {
+     simple: "{count} beasts woke up on {floor}!",
+     adventure: "{count} beasts stir on {floor}.",
+     classic: "{count} beasts stir on {floor}.",
+   },
+   "temple.floorWakeOne": {
+     simple: "A beast woke up on {floor}!",
+     adventure: "A beast stirs on {floor}.",
+     classic: "A beast stirs on {floor}.",
+   },
++  // The stairs of a project tower, shut until every chore on the floor is done (the sheet's line and the turned-back toast)
++  "temple.floorClearedLock": {
++    simple: "Do every chore on this floor to go up",
++    adventure: "Clear every chore on this floor to climb",
++    classic: "The stairs stay sealed until this floor's chores are done",
++  },
+ } satisfies CopyCatalog;
+diff --git a/src/lib/services/temples/authoredDoors.ts b/src/lib/services/temples/authoredDoors.ts
+index f66ad108..c40d60dd 100644
+--- a/src/lib/services/temples/authoredDoors.ts
++++ b/src/lib/services/temples/authoredDoors.ts
+@@ -38,27 +38,28 @@ export interface DoorRoom {
+   [key: string]: any;
+ }
+ 
+ /** The kind of a room however the data spells it ("boss", "Boss ") */
+ export const roomKind = (room: { type?: string } | null | undefined): string => String(room?.type ?? '').trim().toLowerCase();
+ 
+ /** Whether a room is a boss room: the one every door into which is the Boss door */
+ export const isBossRoom = (room: { type?: string } | null | undefined): boolean => roomKind(room) === 'boss';
+ 
+ /**
+- * The lock on the climb FROM a stairs room (`content.locked`): 'small' for a small key, 'master' for the Boss Key, nothing
+- * for free stairs (and for any other spelling, so a stray value locks nothing). The engine's climb, the sheet and the
+- * solver's graph all ask this, so they agree on which flights are barred.
++ * The lock on the climb FROM a stairs room (`content.locked`): 'small' for a small key, 'master' for the Boss Key,
++ * 'floorCleared' for a floor whose chores must all be done, nothing for free stairs (and for any other spelling, so a
++ * stray value locks nothing). The engine's climb, the sheet and the solver's graph all ask this, so they agree on which
++ * flights are barred.
+  */
+ export const climbLockOf = (room: { content?: { locked?: unknown } } | null | undefined): ClimbLock | undefined => {
+   const drawn = room?.content?.locked;
+-  const isKnownLock = drawn === 'small' || drawn === 'master';
++  const isKnownLock = drawn === 'small' || drawn === 'master' || drawn === 'floorCleared';
+   return isKnownLock ? drawn : undefined;
+ };
+ 
+ /**
+  * The room as the engine plays its doors: a side drawn 'locked' is a small lock on that side, a side drawn
+  * 'masterlocked' carries the Boss Lock flag (`locked.master`, which the boss door rule does not need but the
+  * generator's contract keeps), a side drawn 'wall' or 'bombable' is a barrier on it (`barriers`: not a door, so no lock
+  * and no walking through; only a Bomb opens a cracked wall). The sides are the truth: a `locked` flag or a barrier the
+  * room still carries on a side drawn any other way (the Game Master opened that door in the editor) is not played. A
+  * room drawn without sides is returned as it is, and so is one whose `locked` and `barriers` already agree with its sides.
+diff --git a/src/lib/services/temples/roomInteractions/travel.ts b/src/lib/services/temples/roomInteractions/travel.ts
+index ca2e8bbc..73229459 100644
+--- a/src/lib/services/temples/roomInteractions/travel.ts
++++ b/src/lib/services/temples/roomInteractions/travel.ts
+@@ -1,21 +1,24 @@
+ /**
+  * Getting around a temple: what lies in each direction of a room, the doors between rooms, the stairs between
+- * floors (a flight can be locked: a small key or the Boss Key opens the climb), and the two lookups the pits and
+- * stairs share (the next floor, the first room of a kind).
++ * floors (a flight can be locked: a small key or the Boss Key opens the climb, or it waits for the floor's chores to be
++ * done), and the two lookups the pits and stairs share (the next floor, the first room of a kind).
+  */
+ import { DungeonManager } from '@/lib/engine/core/dungeons/DungeonManager';
+ import { BOSS_DOOR_LINE, TempleSystem } from '@/lib/engine/core/dungeons/TempleSystem';
+ import type { DoorKind } from '@/lib/engine/core/dungeons/TempleSystem';
+ import { CRACKED_WALL_LINE, SEALED_DOOR_LINE, SOLID_WALL_LINE } from '@/lib/engine/core/dungeons/templeSystem/doors';
+ import { neighbourFloorOf } from '@/lib/engine/core/dungeons/floorOrder';
+ import type { ClimbLock, Room } from '@/lib/engine/core/dungeons/types';
++import { copyFor } from '@/lib/services/copy/copy';
++import { voiceFor, type Voice } from '@/lib/services/copy/voices';
++import { useUserStore } from '@/lib/store/stores/user';
+ import { climbLockOf } from '../authoredDoors';
+ import { roomKind, SFX } from './vocabulary';
+ import type { Direction, RoomContext, RoomOutcome, RoomSheet } from './vocabulary';
+ 
+ const STEP: Record<Direction, [number, number]> = {
+   north: [-1, 0],
+   east: [0, 1],
+   south: [1, 0],
+   west: [0, -1],
+ };
+@@ -102,69 +105,99 @@ export const findRoomOfKind = (templeId: string, floor: string, kinds: string[])
+   const grid = manager.getMazeGrid(templeId, floor);
+   for (let row = 0; row < grid.length; row++) {
+     for (let col = 0; col < grid[row].length; col++) {
+       const isWantedKind = kinds.includes(roomKind(manager.getRoom(templeId, [row, col], floor)));
+       if (isWantedKind) return [row, col];
+     }
+   }
+   return undefined;
+ };
+ 
++/** The locks a key opens (the floor-cleared lock has no key: the screen says whether the floor is done) */
++type KeyLock = Exclude<ClimbLock, 'floorCleared'>;
++
+ /** What the stairs say of the lock that bars them: the sheet's subtitle, and the toast of a hero who cannot open it */
+-const CLIMB_LOCK_LINES: Record<ClimbLock, string> = {
++const CLIMB_LOCK_LINES: Record<KeyLock, string> = {
+   small: 'A small lock bars the way.',
+   master: "The Boss Door's lock bars the way.",
+ };
+ 
+ /** What the hero finds as the lock gives, ahead of the climb */
+-const CLIMB_UNLOCKED_LINES: Record<ClimbLock, string> = {
++const CLIMB_UNLOCKED_LINES: Record<KeyLock, string> = {
+   small: 'Unlocked!',
+   master: 'The big lock falls away.',
+ };
+ 
+-/** The lock a climb still has to open: the flight's lock, unless it is free or was opened already in this run. */
++/** What the stairs say of the lock that bars them, in the voice of the hero who stands before them (the floor line is in the copy catalogue) */
++const lockLine = (lock: ClimbLock, ctx: RoomContext): string => {
++  if (lock !== 'floorCleared') return CLIMB_LOCK_LINES[lock];
++  const voice: Voice = voiceFor(useUserStore().getUserById(ctx.userId));
++  return copyFor('temple.floorClearedLock', voice);
++};
++
++/**
++ * The lock a climb still has to open: the flight's lock, unless it is free or was opened already in this run. A
++ * floor-cleared flight is never remembered as open: it is shut until the context says the floor is cleared, each time.
++ */
+ const lockToOpen = (room: Room, ctx: RoomContext): ClimbLock | undefined => {
+   const lock = climbLockOf(room);
++  if (lock === 'floorCleared') return ctx.floorCleared === true ? undefined : lock;
+   const isFreeOrOpen = !lock || temples().isClimbUnlocked(ctx.templeId, ctx.level, ctx.position);
+   return isFreeOrOpen ? undefined : lock;
+ };
+ 
+-/** Whether the hero holds what the lock wants: a small key in the bag, or the Boss Key (kept, not spent). */
+-const canOpenClimb = (templeId: string, lock: ClimbLock): boolean =>
+-  lock === 'small' ? (temples().getTempleState(templeId)?.playerKeys ?? 0) > 0 : temples().hasMasterKey(templeId);
++/**
++ * Whether the hero holds what the lock wants: a small key in the bag, or the Boss Key (kept, not spent). Nothing in the
++ * bag opens a floor-cleared lock (`lockToOpen` has let a cleared floor through already).
++ */
++const canOpenClimb = (templeId: string, lock: ClimbLock): boolean => {
++  switch (lock) {
++    case 'small':
++      return (temples().getTempleState(templeId)?.playerKeys ?? 0) > 0;
++    case 'master':
++      return temples().hasMasterKey(templeId);
++    case 'floorCleared':
++      return false;
++  }
++};
+ 
+ /**
+- * The sheet of a flight of stairs: Climb on a free flight, or one already opened in this run. A locked flight says what
+- * bars it and, to a hero holding the key it wants, offers "Unlock and climb" (the key is spent by `climb`, not here).
++ * The sheet of a flight of stairs: Climb on a free flight, or one already opened in this run, or one whose floor is
++ * cleared (`ctx.floorCleared`). A locked flight says what bars it and, to a hero holding the key it wants, offers
++ * "Unlock and climb" (the key is spent by `climb`, not here); a flight that waits for its floor offers nothing until then.
+  */
+ export const stairsSheet = (room: Room, ctx: RoomContext, way: 'up' | 'down'): RoomSheet => {
+   const header = way === 'up' ? 'Stairs lead up.' : 'Stairs lead down.';
+   const lock = lockToOpen(room, ctx);
+   if (!lock) return { header, actions: [{ label: 'Climb', run: () => climb(room, ctx, way) }] };
+ 
+-  const subHeader = CLIMB_LOCK_LINES[lock];
++  const subHeader = lockLine(lock, ctx);
+   const hasTheKey = canOpenClimb(ctx.templeId, lock);
+   if (!hasTheKey) return { header, subHeader, actions: [] };
+   return { header, subHeader, actions: [{ label: 'Unlock and climb', run: () => climb(room, ctx, way) }] };
+ };
+ 
+ /**
+  * Take the stairs. A locked flight opens first (a small key is spent, the Boss Key is only shown) and stays open for the
+- * run; a hero without the key is turned back where they stand. Stairs to no floor are rubble before any key is taken.
++ * run; a hero without the key is turned back where they stand. A floor-cleared flight spends nothing and opens nothing:
++ * it climbs while `ctx.floorCleared` holds and turns the hero back while it does not. Stairs to no floor are rubble
++ * before any key is taken.
+  */
+ export const climb = (room: Room, ctx: RoomContext, way: 'up' | 'down'): RoomOutcome => {
+   const rubble: RoomOutcome = { message: 'The stairs are blocked by rubble.', sound: SFX.error };
+   const target = (room.content?.targetLevel as string | undefined) ?? neighbourFloor(ctx.templeId, ctx.level, way === 'up' ? 1 : -1);
+   const isStairwayBlocked = !target || !temples().getFloors(ctx.templeId).includes(target) || target === ctx.level;
+   if (isStairwayBlocked) return rubble;
+ 
+   const lock = lockToOpen(room, ctx);
++  const isFloorShut = lock === 'floorCleared';
++  if (isFloorShut) return { message: lockLine(lock, ctx), sound: SFX.error };
+   if (lock) {
+     const hasOpened = temples().unlockClimb(ctx.templeId, ctx.level, ctx.position, lock);
+     if (!hasOpened) return { message: CLIMB_LOCK_LINES[lock], sound: SFX.error };
+   }
+ 
+   const coords = room.content?.targetCoords;
+   const landing = findRoomOfKind(ctx.templeId, target, [way === 'up' ? 'stairs-down' : 'stairs-up']);
+   const requested: [number, number] | undefined = coords ? [Number(coords.y), Number(coords.x)] : undefined;
+   const hasArrived = arriveOn(ctx.templeId, target, [requested, landing, ctx.position]);
+   if (!hasArrived) return rubble;
+diff --git a/src/lib/services/temples/roomInteractions/vocabulary.ts b/src/lib/services/temples/roomInteractions/vocabulary.ts
+index c41e9246..b3d80b11 100644
+--- a/src/lib/services/temples/roomInteractions/vocabulary.ts
++++ b/src/lib/services/temples/roomInteractions/vocabulary.ts
+@@ -33,20 +33,25 @@ export const SFX = {
+ 
+ export interface RoomContext {
+   userId: string;
+   templeId: string;
+   level: string;
+   position: [number, number];
+   /** Dice. Tests pass a fixed one; the game uses Math.random. */
+   rng?: () => number;
+   /** The clock a quest room's due times and return days are read against. Tests pass a fixed one. */
+   now?: Date;
++  /**
++   * Every chore on the hero's current floor is done: a 'floorCleared' flight of stairs climbs only while this is true. Set
++   * for project towers, absent everywhere else (and then such a flight stays shut).
++   */
++  floorCleared?: boolean;
+ }
+ 
+ /** A multiple-choice riddle as the screen shows it: the answer stays here. */
+ export interface Riddle {
+   id: string;
+   question: string;
+   choices: string[];
+   /** Choices (by index) Night's Light faded this visit: the screen leaves them out */
+   faded?: number[];
+ }
+diff --git a/tests/unit/FloorClearedClimb.spec.ts b/tests/unit/FloorClearedClimb.spec.ts
+new file mode 100644
+index 00000000..c90d7d45
+--- /dev/null
++++ b/tests/unit/FloorClearedClimb.spec.ts
+@@ -0,0 +1,257 @@
++/**
++ * The third stairs lock, "floor cleared" (Project Towers): a flight of stairs whose `content.locked` is 'floorCleared'
++ * opens only when every chore on its floor is done. The solver opens it once every fight room of the floor has been
++ * reached, the stairs sheet reads `ctx.floorCleared` each time it is shown, and the engine never stores the climb as
++ * unlocked (there is no key to spend and nothing to remember).
++ */
++import { createPinia, setActivePinia } from "pinia";
++import { buildTempleGraph, solveTemple, type TempleLayout } from "@/lib/engine/dungeons/generator";
++import type { Room } from "@/lib/engine/core/dungeons/types";
++import { climbLockOf } from "@/lib/services/temples/authoredDoors";
++import { copyFor } from "@/lib/services/copy/copy";
++import { VOICES } from "@/lib/services/copy/voices";
++import { roomActions, type RoomOutcome } from "@/lib/services/temples/RoomInteractions";
++import { climb, stairsSheet } from "@/lib/services/temples/roomInteractions/travel";
++import { addHero, contextAt, dungeons, enter, hero, makeTemple, temples } from "./templeFixtures";
++
++jest.mock("@/lib/databases/ProfileDb", () => {
++  class MockProfileDb {
++    setProfile = jest.fn();
++    getAll = jest.fn().mockResolvedValue([]);
++  }
++  return { __esModule: true, ProfileDb: MockProfileDb, default: MockProfileDb };
++});
++jest.mock("@/lib/services/core/StorageService", () => ({
++  __esModule: true,
++  default: { saveUsers: jest.fn().mockResolvedValue(undefined) },
++}));
++
++const FLOOR_LINE = "Clear every chore on this floor to climb";
++
++beforeEach(() => {
++  setActivePinia(createPinia());
++  addHero();
++});
++
++// --- the solver ------------------------------------------------------------------------------------
++
++const _ = "_";
++const ROOMS: Record<string, Room> = {
++  [_]: { type: "wall" },
++  E: { type: "entrance", visited: true },
++  M1: { type: "monster" },
++  M2: { type: "monster" },
++  Q: { type: "empty", content: { questIds: ["chore-1"] } },
++  Z: { type: "empty", content: { questIds: [] } },
++  R: { type: "empty" },
++  U: { type: "stairs-up", content: { locked: "floorCleared" } },
++  D: { type: "stairs-down" },
++  m: { type: "miniboss", content: { lockOnEnter: true } },
++  K: { type: "loot", content: { chest: "dungeon", dungeon: "master-key" } },
++  B: { type: "boss", content: { lockOnEnter: true }, locked: { master: true } },
++  P: { type: "loot", content: { chest: "dungeon", dungeon: "Pegasus", pegasus: true } },
++};
++
++/** 2F: the stairs down at (0,1), the master key behind the mini-boss, the boss and the Pegasus chest below */
++const UPSTAIRS = [
++  [_, "D", "m", "K"],
++  ["B", "R", _, _],
++  ["P", _, _, _],
++];
++
++/**
++ * 1F: the entrance, the stairs up right beside it (the climb is in reach at once) and two rooms to clear, one past the
++ * other. `ground` changes cells; `rooms` changes what a token is.
++ */
++const tower = (ground: string[][] = [["E", "U", _], ["M1", "R", "M2"], [_, _, _]], rooms: Record<string, Room> = {}): TempleLayout => ({
++  entrance: [0, 0, 0],
++  maze: { "1F": ground, "2F": UPSTAIRS },
++  rooms: { ...JSON.parse(JSON.stringify(ROOMS)), ...rooms },
++});
++
++const floorOf = (ref: { floor: string }): string => ref.floor;
++
++describe("the floor-cleared lock in the solver", () => {
++  it("reads content.locked 'floorCleared' as a lock of its own", () => {
++    expect(climbLockOf({ content: { locked: "floorCleared" } })).toBe("floorCleared");
++    expect(climbLockOf({ content: { locked: "somethingElse" } })).toBeUndefined();
++    const stairsDoors = buildTempleGraph(tower()).doors.filter((door) => door.kind === "stairs");
++    expect(stairsDoors.map(({ id, lock }) => [id, lock])).toEqual([
++      ["1F:0,1>2F:0,1", "floorCleared"],
++      ["2F:0,1>1F:0,1", "none"],
++    ]);
++  });
++
++  it("is solvable, and the hero meets both rooms of 1F before any room of 2F", () => {
++    const result = solveTemple(tower());
++    expect(result).toMatchObject({ solvable: true, reasons: [] });
++
++    const floors = result.order.map(floorOf);
++    const firstUpstairs = floors.indexOf("2F");
++    const monsters = result.order.map((ref, at) => ({ ref, at })).filter(({ ref }) => ref.floor === "1F" && ["1,0", "1,2"].includes(`${ref.row},${ref.col}`));
++    expect(monsters).toHaveLength(2);
++    for (const { at } of monsters) expect(at).toBeLessThan(firstUpstairs);
++  });
++
++  it("would let the hero up before the fights if the stairs were free (the lock is what holds them back)", () => {
++    const free = solveTemple(tower(undefined, { U: { type: "stairs-up" } }));
++    const floors = free.order.map(floorOf);
++    const lastMonster = Math.max(...free.order.map((ref, at) => (ref.floor === "1F" && ref.row === 1 && ref.col !== 1 ? at : -1)));
++    expect(floors.indexOf("2F")).toBeLessThan(lastMonster);
++  });
++
++  it("is not solvable when a room of the floor is walled off, and the reason names the stairs", () => {
++    const walledOff = tower([["E", "U", _], ["M1", "R", _], [_, _, "M2"]]);
++    const result = solveTemple(walledOff);
++
++    expect(result.solvable).toBe(false);
++    const naming = result.reasons.filter((reason) => reason.includes("1F (0,1) stairs-up"));
++    expect(naming).toHaveLength(1);
++    expect(naming[0]).toMatch(/^R2: /);
++    expect(naming[0]).toContain("1F (2,2) monster");
++  });
++
++  it("counts a room that holds quests as a room to clear, and an empty list of quests as none", () => {
++    expect(solveTemple(tower([["E", "U", _], ["M1", "R", "Q"], [_, _, _]])).solvable).toBe(true);
++
++    const walledQuest = solveTemple(tower([["E", "U", _], ["M1", "R", _], [_, _, "Q"]]));
++    expect(walledQuest.solvable).toBe(false);
++    expect(walledQuest.reasons.some((reason) => reason.includes("1F (0,1) stairs-up") && reason.includes("1F (2,2) empty"))).toBe(true);
++
++    // A room with `questIds: []` is an ordinary room: nothing to clear there
++    expect(solveTemple(tower([["E", "U", _], ["M1", "R", _], [_, _, "Z"]])).reasons.filter((reason) => reason.includes("stairs-up"))).toEqual([]);
++  });
++
++  it("asks only for the rooms of its own floor: the fights upstairs do not hold the climb back", () => {
++    // 2F has a mini-boss and a boss; if they counted, the climb could never open
++    expect(solveTemple(tower()).solvable).toBe(true);
++  });
++
++  it("opens at once on a floor with nothing to clear", () => {
++    const bare = tower([["E", "U", _], ["R", _, _], [_, _, _]]);
++    expect(solveTemple(bare)).toMatchObject({ solvable: true, reasons: [] });
++  });
++});
++
++// --- the stairs sheet and the climb ----------------------------------------------------------------
++
++/** 1F: the entrance and the locked stairs at [0,1]; 2F: a room and the stairs down. */
++const lockedTower = () =>
++  makeTemple(
++    { E: { type: "entrance" }, U: { type: "stairs-up", content: { locked: "floorCleared" } }, D: { type: "stairs-down" }, F: { type: "empty" } },
++    { "1F": [["E", "U"]], "2F": [["F", "D"]] }
++  );
++
++const standAtStairs = (extra: { floorCleared?: boolean } = {}) => {
++  const id = lockedTower();
++  enter(id, [0, 1]);
++  return { id, room: dungeons.getRoom(id, [0, 1], "1F")!, ctx: contextAt(id, [0, 1], extra) };
++};
++
++const labels = (sheet: { actions: Array<{ label: string }> }) => sheet.actions.map((action) => action.label);
++
++describe("the floor-cleared lock on the stairs sheet", () => {
++  it.each([
++    ["absent", {}],
++    ["false", { floorCleared: false }],
++  ])("says to clear the floor and offers no climb while floorCleared is %s", (_name, extra) => {
++    const { id, room, ctx } = standAtStairs(extra);
++    // Neither a small key nor the Boss Key opens it
++    temples.addKey(id);
++    temples.grantMasterKey(id);
++
++    const sheet = stairsSheet(room, ctx, "up");
++
++    expect(sheet).toMatchObject({ header: "Stairs lead up.", subHeader: FLOOR_LINE, actions: [] });
++    expect(temples.getTempleState(id)).toMatchObject({ currentLevel: "1F", currentPosition: [0, 1], playerKeys: 1 });
++  });
++
++  it("offers the climb once the floor is cleared, and spends no key to take it", async () => {
++    const { id, room, ctx } = standAtStairs({ floorCleared: true });
++    temples.addKey(id);
++    temples.addKey(id);
++
++    const sheet = stairsSheet(room, ctx, "up");
++    expect(sheet.header).toBe("Stairs lead up.");
++    expect(labels(sheet)).toEqual(["Climb"]);
++    const outcome: RoomOutcome = await sheet.actions[0].run();
++
++    expect(outcome).toMatchObject({ message: "You climb up to 2F.", sound: "steps", moved: true });
++    expect(temples.getTempleState(id)).toMatchObject({ currentLevel: "2F", currentPosition: [0, 1], playerKeys: 2 });
++    expect(temples.hasMasterKey(id)).toBe(false);
++  });
++
++  it("reaches the sheet through roomActions with the same context", () => {
++    const { room, ctx } = standAtStairs({ floorCleared: true });
++    expect(labels(roomActions(room, ctx))).toEqual(["Climb"]);
++    expect(roomActions(room, { ...ctx, floorCleared: false })).toMatchObject({ subHeader: FLOOR_LINE, actions: [] });
++  });
++
++  it("asks again every time: the climb is shut once more when a chore is undone", async () => {
++    const { id, room, ctx } = standAtStairs({ floorCleared: true });
++    await stairsSheet(room, ctx, "up").actions[0].run();
++    temples.changeLevel(id, "1F", [0, 1]);
++
++    const later = stairsSheet(room, { ...ctx, floorCleared: false }, "up");
++
++    expect(later).toMatchObject({ subHeader: FLOOR_LINE, actions: [] });
++  });
++
++  it("turns the hero back where they stand when the sheet was stale", () => {
++    const { id, room, ctx } = standAtStairs({ floorCleared: false });
++
++    const outcome = climb(room, ctx, "up");
++
++    expect(outcome).toEqual({ message: FLOOR_LINE, sound: "error" });
++    expect(temples.getTempleState(id)).toMatchObject({ currentLevel: "1F", currentPosition: [0, 1] });
++  });
++
++  it("lets the landing climb back down for free", () => {
++    const id = lockedTower();
++    enter(id, [0, 1], "2F");
++    const landing = dungeons.getRoom(id, [0, 1], "2F")!;
++
++    const sheet = roomActions(landing, contextAt(id, [0, 1]));
++
++    expect(labels(sheet)).toEqual(["Climb"]);
++  });
++
++  it("finds rubble before it asks anything when the stairs lead to no floor", () => {
++    const id = makeTemple({ E: { type: "entrance" }, U: { type: "stairs-up", content: { locked: "floorCleared" } } }, [["E", "U"]]);
++    enter(id, [0, 1]);
++
++    const outcome = climb(dungeons.getRoom(id, [0, 1])!, contextAt(id, [0, 1], { floorCleared: true }), "up");
++
++    expect(outcome).toEqual({ message: "The stairs are blocked by rubble.", sound: "error" });
++  });
++
++  it("says its line in each voice of the hero", () => {
++    expect(copyFor("temple.floorClearedLock", "adventure")).toBe(FLOOR_LINE);
++    const simple = copyFor("temple.floorClearedLock", "simple");
++    const classic = copyFor("temple.floorClearedLock", "classic");
++    expect(simple).not.toBe(FLOOR_LINE);
++    expect(classic).not.toBe(FLOOR_LINE);
++    for (const voice of VOICES) expect(copyFor("temple.floorClearedLock", voice)).not.toMatch(/[{}]|—/);
++
++    for (const [voice, line] of [["simple", simple], ["classic", classic]] as const) {
++      const { room, ctx } = standAtStairs();
++      (hero() as { voice?: string }).voice = voice;
++      expect(stairsSheet(room, ctx, "up").subHeader).toBe(line);
++    }
++  });
++});
++
++describe("unlockClimb with a floor-cleared lock", () => {
++  it("returns false and writes nothing: the climb is never stored as unlocked", () => {
++    const { id } = standAtStairs({ floorCleared: true });
++    temples.addKey(id);
++    temples.grantMasterKey(id);
++
++    expect(temples.unlockClimb(id, "1F", [0, 1], "floorCleared")).toBe(false);
++
++    expect(temples.isClimbUnlocked(id, "1F", [0, 1])).toBe(false);
++    expect(temples.getTempleState(id)?.openedDoors?.size ?? 0).toBe(0);
++    expect(temples.getTempleState(id)).toMatchObject({ playerKeys: 1 });
++    expect(temples.hasMasterKey(id)).toBe(true);
++  });
++});

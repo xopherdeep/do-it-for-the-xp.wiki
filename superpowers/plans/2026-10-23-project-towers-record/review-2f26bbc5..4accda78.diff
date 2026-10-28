@@ -1,0 +1,1955 @@
+# Review package: 2f26bbc5..4accda78
+
+## Commits
+4accda78 fix(projects): no moving chore on the board twice, the move date ends the project, team floors pay the team (project towers final review)
+
+## Files changed
+ .../HomeTown/components/ProjectTowerSheet.vue      |   9 +-
+ .../Console/MyPortal/UserHud/MyQuests/MyQuests.ts  |   3 +
+ .../XpSettings/components/PacksSettings.vue        |   8 +-
+ .../XpSettings/components/XpProjectWizardModal.vue |  40 +++++---
+ src/lib/services/compendium/deleteContent.ts       |   4 +
+ src/lib/services/projects/carriedChores.ts         |  25 +++++
+ src/lib/services/projects/movingOutPrefill.ts      |  60 +++++++-----
+ src/lib/services/projects/projectFinish.ts         |   8 +-
+ src/lib/services/projects/projectProgress.ts       |  32 ++++++-
+ src/lib/services/projects/projectService.ts        |  11 ++-
+ src/lib/services/projects/projectWizard.ts         |  31 +++++--
+ src/lib/services/projects/settleInBackground.ts    |  33 +++++++
+ tests/unit/ProjectTowerSheet.spec.ts               |   6 ++
+ tests/unit/XpProjectWizardModal.spec.ts            |   8 +-
+ tests/unit/XpProjectWizardMovingOut.spec.ts        |  88 +++++++++++++++++-
+ tests/unit/deleteQuestSettles.spec.ts              |  75 +++++++++++++++
+ tests/unit/movingOutPrefill.spec.ts                |  73 ++++++++++++++-
+ tests/unit/projectFinish.spec.ts                   |  20 +++-
+ tests/unit/projectProgress.spec.ts                 |  56 ++++++++++++
+ tests/unit/projectWizardCarried.spec.ts            | 101 +++++++++++++++++++++
+ tests/unit/settleInBackground.spec.ts              |  38 ++++++++
+ tests/unit/useProjectFinish.spec.ts                |  12 ++-
+ 22 files changed, 672 insertions(+), 69 deletions(-)
+
+## Diff
+diff --git a/src/app/Console/MyPortal/HomeTown/components/ProjectTowerSheet.vue b/src/app/Console/MyPortal/HomeTown/components/ProjectTowerSheet.vue
+index 3d457627..fe27e07f 100644
+--- a/src/app/Console/MyPortal/HomeTown/components/ProjectTowerSheet.vue
++++ b/src/app/Console/MyPortal/HomeTown/components/ProjectTowerSheet.vue
+@@ -25,21 +25,21 @@
+         <ol class="pt-floors">
+           <li v-for="row in rows" :key="row.floorKey" class="pt-floor" :data-state="row.state" data-test="floor-row">
+             <i :class="['fad', STATE_ICONS[row.state]]" aria-hidden="true"></i>
+             <span class="pt-floor__key">{{ row.floorKey }}</span>
+             <span class="pt-floor__name">{{ row.name }}</span>
+             <span class="pt-floor__state">{{ t(`projectTower.state.${row.state}`) }}</span>
+           </li>
+         </ol>
+       </section>
+ 
+-      <!-- No tower is standing. The trophy of the last cleared run takes this slot (Task 11); until then, a plain line -->
++      <!-- No tower is standing: a plain line, unless the caller fills this slot (the trophy opens from the plaza's spot instead) -->
+       <slot v-else name="empty">
+         <p class="pt-empty" data-test="empty">{{ t("projectTower.sheet.empty") }}</p>
+       </slot>
+     </ion-content>
+ 
+     <!-- The actions sit at the bottom, in thumb reach; the Game Master's two come after the one everyone has -->
+     <ion-footer v-if="clock">
+       <div class="xp-app-bar pt-bar">
+         <div v-if="isEditingEnd" class="pt-end" data-test="end-editor">
+           <label class="pt-field">
+@@ -78,35 +78,36 @@ import { computed, ref, watch } from "vue";
+ import { IonContent, IonFooter, IonHeader, IonModal, IonToolbar } from "@ionic/vue";
+ import { play$fx } from "@/assets/fx";
+ import XpCloseButton from "@/components/atoms/CloseButton/XpCloseButton.vue";
+ import { useRevealPrompt } from "@/components/organisms/RevealPrompt/useRevealPrompt";
+ import XpRevealPrompt from "@/components/organisms/RevealPrompt/XpRevealPrompt.vue";
+ import XpAppHeader from "@/components/organisms/XpApp/XpAppHeader.vue";
+ import { useAppSkin } from "@/components/organisms/XpApp/useAppSkin";
+ import { useToast } from "@/hooks/useToast";
+ import { useCopy, useVoice } from "@/hooks/useVoice";
+ import { dateKey } from "@/lib/services/core/packs/packCommon";
+-import { projectTypeOf } from "@/lib/services/core/packs/projects";
+ import { floorClockView } from "@/lib/services/projects/floorClock";
++import { towerNameOf } from "@/lib/services/projects/projectFinish";
+ import { abandonProject, extendProject, readTower, settleReadyFloors } from "@/lib/services/projects/projectService";
+ import type { TowerSnapshot } from "@/lib/services/projects/projectService";
+ import { dayText } from "@/lib/services/projects/projectWizard";
+ import { abandonPrompt } from "@/lib/services/projects/towerPrompts";
+ import { currentFloorOf, endDateProblem, floorRowsOf } from "@/lib/services/projects/towerView";
+ import debug from "@/lib/utils/debug";
+ import { canAccessGameMaster } from "@/router/_Guards/gm.guard";
+ 
+ /**
+  * The tower's spot in Hometown opens this sheet: the tower's name, the floor the family is on with its clock and bonus
+  * offer, and every floor. A Game Master also gets "Move the end date" (a day no earlier than today, then extendProject)
+  * and "Abandon project" (the game's own confirm, then abandonProject). The rules are projectService, floorClock and
+- * towerView; this holds what is on screen. With no tower standing it shows the `empty` slot, where Task 11's trophy goes.
++ * towerView; this holds what is on screen. With no tower standing it shows the `empty` slot (a plain line by default; the
++ * trophy of a cleared run has its own sheet, opened from the same spot).
+  */
+ const props = defineProps<{ open: boolean }>();
+ const emit = defineEmits(["close", "enter", "changed", "abandoned"]);
+ 
+ const { rootClass, rootStyle } = useAppSkin("quests");
+ const t = useCopy();
+ const { voice } = useVoice();
+ const { showToast } = useToast();
+ const { prompt, showPrompt, submitAnswer } = useRevealPrompt();
+ 
+@@ -162,21 +163,21 @@ const begin = async () => {
+ watch(
+   () => props.open,
+   (isOpen) => {
+     if (isOpen) void begin();
+   },
+   { immediate: true }
+ );
+ 
+ const view = computed(() => (isLoaded.value ? "ready" : "loading"));
+ const project = computed(() => snapshot.value?.project ?? null);
+-const title = computed(() => (project.value ? (projectTypeOf(project.value.typeId)?.towerName ?? project.value.typeId) : t("projectTower.sheet.title")));
++const title = computed(() => (project.value ? towerNameOf(project.value, voice.value) : t("projectTower.sheet.title")));
+ const clock = computed(() => {
+   const running = project.value;
+   const floor = running ? currentFloorOf(running) : undefined;
+   const hasNothingToShow = !running || !floor || !isLoaded.value;
+   if (hasNothingToShow) return null;
+   return floorClockView(running, floor.floorKey, today.value, voice.value);
+ });
+ const rows = computed(() => (project.value ? floorRowsOf(project.value, voice.value) : []));
+ const endsText = computed(() => (project.value ? dayText(project.value.endOn) : ""));
+ 
+diff --git a/src/app/Console/MyPortal/UserHud/MyQuests/MyQuests.ts b/src/app/Console/MyPortal/UserHud/MyQuests/MyQuests.ts
+index 2cf3e7aa..da200920 100644
+--- a/src/app/Console/MyPortal/UserHud/MyQuests/MyQuests.ts
++++ b/src/app/Console/MyPortal/UserHud/MyQuests/MyQuests.ts
+@@ -33,20 +33,21 @@ import type { QuestLogActionId } from "./questLogActions";
+ import { prefillQueryFor, questPrefill } from "@/lib/services/quests/questPrefill";
+ import XpAppBottomNav from "@/components/organisms/BottomNav/XpAppBottomNav.vue";
+ import type { AppNavTab } from "@/components/organisms/BottomNav/appBottomNav";
+ import { appSheet, useAppSkin } from "@/components/organisms/XpApp/useAppSkin";
+ import { beastPortraitUrl } from "@/app/Admin/XpCompendium/views/XpTemples/components/XpTempleCreator/components/beastPortrait";
+ import debug from "@/lib/utils/debug";
+ import { useTimers } from "@/hooks/useTimers";
+ import { useCopy } from "@/hooks/useVoice";
+ import { linkedQuestRow, sectionsByWindow, toLogRow } from "./questLogRows";
+ import { reloadOnReturn } from "./reloadOnReturn";
++import { settleInBackground } from "@/lib/services/projects/settleInBackground";
+ import { questRewardsCard } from "@/lib/services/quests/questRewardsCard";
+ import { showRewards } from "@/components/organisms/RewardsOverlay/rewardsOverlay";
+ import type { QuestLogRow } from "./questLogRows";
+ import { filterTamed, tamedBeastsOf } from "./tamedBeasts";
+ import type { TamedBeast } from "./tamedBeasts";
+ import { AchievementDb, achievementStorage } from "@/lib/databases/AchievementDb";
+ 
+ // The quest log has three faces: the card board (the RPG view), the plain to-do list, and the beasts already tamed
+ type QuestLogView = "board" | "list" | "tamed";
+ const VIEWS: readonly QuestLogView[] = ["board", "list", "tamed"];
+@@ -446,29 +447,31 @@ export default defineComponent({
+     const loadBeasts = async () => {
+       try {
+         familyBeasts.value = await new BestiaryDb(beastStorage).getBeasts();
+       } catch (error) {
+         // the tiles fall back to the library's portraits and the status icons
+         debug.warn("[MyQuests] could not read the bestiary", error);
+       }
+     };
+ 
+     onMounted(() => {
++      void settleInBackground();
+       void loadBeasts().then(loadTamed);
+       return loadBoard();
+     });
+     watch(() => params.search, loadBoard);
+ 
+     // The page stays alive while the hero fights: coming back (a won battle's "Tap to continue") re-reads the board,
+     // the due counts and the tamed beasts. The first visit mounts and loads above, so it is skipped.
+     onIonViewWillEnter(
+       reloadOnReturn(() => {
++        void settleInBackground();
+         void loadBoard();
+         void loadTamed();
+       }),
+     );
+ 
+     return {
+       gameStore,
+       userStore,
+       timers,
+       t,
+diff --git a/src/app/SideMenu/XpSettings/components/PacksSettings.vue b/src/app/SideMenu/XpSettings/components/PacksSettings.vue
+index 617eedad..5c763814 100644
+--- a/src/app/SideMenu/XpSettings/components/PacksSettings.vue
++++ b/src/app/SideMenu/XpSettings/components/PacksSettings.vue
+@@ -118,21 +118,21 @@
+               <div class="pack-card__actions">
+                 <ion-button size="small" :disabled="isBusy" @click="openBuilder('home')">Set up</ion-button>
+               </div>
+             </ion-card-content>
+           </ion-card>
+         </div>
+       </div>
+ 
+       <moving-house-modal :is-open="showMoving" @close="closeMoving" @tower="startMovingOut" />
+       <home-chores-modal :is-open="showHome" @close="closeBuilder" />
+-      <xp-project-wizard-modal :open="showProject" :initial="movingDraft" @close="closeBuilder" />
++      <xp-project-wizard-modal :open="showProject" :initial="movingDraft" :heroes="movingHeroes" @close="closeBuilder" />
+     </ion-content>
+   </ion-page>
+ </template>
+ 
+ <script setup lang="ts">
+ import { onMounted, ref } from "vue";
+ import {
+   IonButton,
+   IonButtons,
+   IonCard,
+@@ -151,20 +151,21 @@ import { play$fx } from "@/assets/fx";
+ import XpPackCard from "@/components/molecules/PackCard/XpPackCard.vue";
+ import {
+   allowedToManagePacks,
+   confirmLoadPack,
+   confirmRemovePack,
+   exportPackFile,
+   importPackFile,
+   usePackLibrary,
+ } from "@/hooks/usePackLibrary";
+ import type { MovingAnswers } from "@/lib/services/core/packs/movingPack";
++import type { PackHero } from "@/lib/services/core/packs/packCommon";
+ import type { XpPack } from "@/lib/services/core/packs/packFormat";
+ import { BUILT_IN_PACKS } from "@/lib/services/core/packs/catalog";
+ import { prefillMovingOut } from "@/lib/services/projects/movingOutPrefill";
+ import { readMovingOutPrefill } from "@/lib/services/projects/projectService";
+ import type { ProjectDraft } from "@/lib/services/projects/projectWizard";
+ import debug from "@/lib/utils/debug";
+ import { useCopy } from "@/hooks/useVoice";
+ import HomeChoresModal from "./HomeChoresModal.vue";
+ import MovingHouseModal from "./MovingHouseModal.vue";
+ import XpProjectWizardModal from "./XpProjectWizardModal.vue";
+@@ -173,48 +174,51 @@ const builtIns = BUILT_IN_PACKS;
+ const shelf = usePackLibrary();
+ const { added, isBusy, statuses, refreshPacks } = shelf;
+ const confirmLoad = (pack: XpPack) => confirmLoadPack(shelf, pack);
+ const confirmRemove = (pack: XpPack) => confirmRemovePack(shelf, pack);
+ const importFromFile = () => importPackFile(shelf);
+ const exportToFile = () => exportPackFile(shelf);
+ const t = useCopy();
+ const showMoving = ref(false);
+ const showHome = ref(false);
+ const showProject = ref(false);
+-/** Moving Out from the Moving House dialog: the draft the project wizard opens on; none while it opens from its own card */
++/** Moving Out from the Moving House dialog: the draft the project wizard opens on and the heroes of that dialog (who plays, how); none while it opens from its own card */
+ const movingDraft = ref<ProjectDraft | undefined>(undefined);
++const movingHeroes = ref<PackHero[] | undefined>(undefined);
+ 
+ onMounted(refreshPacks);
+ onIonViewWillEnter(refreshPacks);
+ 
+ /** The Moving House and Home chores packs are built from the family's answers, so they open a setup dialog; so does a family project */
+ const openBuilder = async (which: "moving" | "home" | "project") => {
+   const isPermitted = await allowedToManagePacks();
+   if (!isPermitted) return;
+   play$fx("select");
+   movingDraft.value = undefined;
++  movingHeroes.value = undefined;
+   showMoving.value = which === "moving";
+   showHome.value = which === "home";
+   showProject.value = which === "project";
+ };
+ 
+ /**
+  * The Moving House dialog's tower button: the project wizard opens on Moving Out, with the rooms the family just
+  * answered and the moving chores still open on the board. A board that cannot be read opens it with the suggestions only.
+  */
+ const startMovingOut = async (answers: MovingAnswers) => {
+   try {
+     movingDraft.value = await readMovingOutPrefill(answers, answers.heroes);
+   } catch (error) {
+     debug.warn("[Packs] the open moving chores could not be read", error);
+     movingDraft.value = prefillMovingOut(answers, [], answers.heroes);
+   }
++  movingHeroes.value = answers.heroes;
+   showMoving.value = false;
+   showProject.value = true;
+ };
+ 
+ const closeBuilder = () => {
+   showMoving.value = false;
+   showHome.value = false;
+   showProject.value = false;
+   refreshPacks();
+ };
+diff --git a/src/app/SideMenu/XpSettings/components/XpProjectWizardModal.vue b/src/app/SideMenu/XpSettings/components/XpProjectWizardModal.vue
+index 5cdecf3c..4b3c4613 100644
+--- a/src/app/SideMenu/XpSettings/components/XpProjectWizardModal.vue
++++ b/src/app/SideMenu/XpSettings/components/XpProjectWizardModal.vue
+@@ -263,46 +263,49 @@ import { play$fx } from "@/assets/fx";
+ import XpCloseButton from "@/components/atoms/CloseButton/XpCloseButton.vue";
+ import XpWizardShell from "@/components/organisms/WizardShell/XpWizardShell.vue";
+ import XpAppHeader from "@/components/organisms/XpApp/XpAppHeader.vue";
+ import { useAppSkin } from "@/components/organisms/XpApp/useAppSkin";
+ import { useToast } from "@/hooks/useToast";
+ import { useCopy, useVoice } from "@/hooks/useVoice";
+ import { getProjectDb } from "@/lib/databases/ProjectDb";
+ import { MOVING_ROOMS } from "@/lib/services/core/packs/movingPack";
+ import type { MovingRoomId } from "@/lib/services/core/packs/movingPack";
+ import { FIBONACCI_STEPS, dateKey, nearestDifficulty, rewardsFor } from "@/lib/services/core/packs/packCommon";
++import type { PackHero } from "@/lib/services/core/packs/packCommon";
+ import { PROJECT_TYPES, projectTypeOf } from "@/lib/services/core/packs/projects";
+ import type { ProjectTypeId } from "@/lib/services/core/packs/projects";
+-import { carriedQuestIds } from "@/lib/services/projects/movingOutPrefill";
++import { carriedQuestIds, withCarried } from "@/lib/services/projects/movingOutPrefill";
+ import { houseRoomsOf } from "@/lib/services/projects/projectChores";
+ import type { ProjectChore, ProjectHouse } from "@/lib/services/projects/projectChores";
+ import type { ProjectRecord } from "@/lib/services/projects/projectRecord";
+ import { ROOF_PHASE_ID, minimumEndOn } from "@/lib/services/projects/projectSchedule";
+-import { retireOldHouse, startProject } from "@/lib/services/projects/projectService";
++import { readOpenMoveQuests, retireOldHouse, startProject } from "@/lib/services/projects/projectService";
+ import * as wizard from "@/lib/services/projects/projectWizard";
+ import { useUserStore } from "@/lib/store/stores/user";
+ import debug from "@/lib/utils/debug";
+ 
+ const { dayText, draftType, projectTypeIcon } = wizard;
+ 
+ /**
+  * The Start a Project wizard (docs: Project Towers, section 4): a Game Master picks a big family project, says which
+  * rooms the home has, edits the chores floor by floor, sets the last day and the family reward, and builds the tower.
+  * The chrome is the shared XpWizardShell and every rule (what each step needs, what choosing a type fills, how edits
+  * change the list, what the tower is built from) lives in projectWizard.ts; this file holds the draft and the body of
+  * each step. One project runs at a time, so with one running the wizard only says to finish or abandon it first.
+  *
+- * It can open on a draft it is handed (`initial`: Moving Out from the Moving House dialog, with the family's rooms and
+- * moving chores in place) and then starts on the house, the project being chosen. Whoever builds Moving Out retires the
+- * Old House, and the moving chores still in the list leave the board for the tower.
++ * It can open on a draft it is handed (`initial`: Moving Out from the Moving House dialog) on the house step, with the
++ * dialog's `heroes` (one sitting out included) for the whole build. Building Moving Out retires the Old House and takes
++ * the moving chores in the list off the board; picking it on the card brings those chores in too.
+  */
+-const props = defineProps<{ open: boolean; typeId?: ProjectTypeId; initial?: wizard.ProjectDraft }>();
++/** What the wizard is given: a type to start on, or the draft and the heroes of the Moving House dialog's handover */
++interface WizardProps { open: boolean; typeId?: ProjectTypeId; initial?: wizard.ProjectDraft; heroes?: PackHero[] }
++const props = defineProps<WizardProps>();
+ const emit = defineEmits<{ close: [] }>();
+ 
+ const { rootClass, rootStyle } = useAppSkin("quests");
+ const t = useCopy();
+ const { voice } = useVoice();
+ const { showToast } = useToast();
+ const userStore = useUserStore();
+ 
+ const types = Object.values(PROJECT_TYPES);
+ const rooms = MOVING_ROOMS;
+@@ -314,39 +317,36 @@ const today = ref(dateKey(new Date()));
+ const draft = ref<wizard.ProjectDraft>(wizard.newProjectDraft(today.value));
+ const position = ref(0);
+ const isLoaded = ref(false);
+ const isBuilding = ref(false);
+ const running = ref<ProjectRecord | null>(null);
+ /** Each type's last cleared run, read once when the wizard opens so choosing a type needs no wait */
+ const lastRuns = ref<Partial<Record<ProjectTypeId, ProjectRecord | null>>>({});
+ 
+ let opening = 0;
+ 
+-/** A draft handed in has its project already, so the wizard starts on the house; the steps before it are one Back away */
+-const HOUSE_STEP = 1;
+-
+ /** A read that fails reads as "nothing there": starting a project still refuses while one is running */
+ const readOrNull = async (read: () => Promise<ProjectRecord | null>): Promise<ProjectRecord | null> => {
+   try {
+     return await read();
+   } catch (error) {
+     debug.warn("[ProjectWizard] the family's projects could not be read", error);
+     return null;
+   }
+ };
+ 
+ const begin = async () => {
+   opening += 1;
+   const ticket = opening;
+   today.value = dateKey(new Date());
+   draft.value = props.initial ?? wizard.newProjectDraft(today.value);
+-  position.value = props.initial ? HOUSE_STEP : 0;
++  position.value = props.initial ? 1 : 0; // a draft handed in has its project: start on the house, the project step is one Back away
+   isLoaded.value = false;
+   const db = getProjectDb();
+   const ids = types.map((kind) => kind.id);
+   const [active, ...runs] = await Promise.all([readOrNull(() => db.getActive()), ...ids.map((id) => readOrNull(() => db.lastOfType(id)))]);
+   const isStale = ticket !== opening;
+   if (isStale) return;
+   running.value = active;
+   const found: Partial<Record<ProjectTypeId, ProjectRecord | null>> = {};
+   ids.forEach((id, index) => {
+     found[id] = runs[index];
+@@ -368,33 +368,49 @@ watch(
+ 
+ const view = computed(() => {
+   if (!isLoaded.value) return "loading";
+   return running.value ? "blocked" : "wizard";
+ });
+ 
+ const runningName = computed(() => (running.value ? projectTypeOf(running.value.typeId)?.towerName ?? running.value.id : ""));
+ 
+ // ---- The draft ------------------------------------------------------------------------------------------------------
+ 
+-const heroes = computed(() => wizard.heroesFrom(userStore.usersAz));
++const heroes = computed(() => props.heroes ?? wizard.heroesFrom(userStore.usersAz));
+ const lastChoresOf = (typeId: ProjectTypeId | undefined): ProjectChore[] | null => (typeId ? lastRuns.value[typeId]?.chores ?? null : null);
+ const context = () => ({ today: today.value, heroes: heroes.value, lastChores: lastChoresOf(draft.value.typeId) });
+ 
+ const steps = computed(() => wizard.projectWizardSteps(voice.value, () => today.value));
+ const chosen = computed(() => draftType(draft.value));
+ const isRerunChosen = computed(() => wizard.isRerun(chosen.value, lastChoresOf(draft.value.typeId)));
+ 
++const MOVING_OUT_ID: ProjectTypeId = "moving-out";
++/** Moving Out picked on the card: the open moving chores of the board come in (a re-run keeps last time's list; an unreadable board leaves the suggestions) */
++const carryMovingChores = async (typeId: ProjectTypeId): Promise<void> => {
++  const isRerun = wizard.isRerun(draftType(draft.value), lastChoresOf(typeId));
++  const wantsTheBoard = typeId === MOVING_OUT_ID && !isRerun;
++  if (!wantsTheBoard) return;
++  try {
++    const open = await readOpenMoveQuests();
++    const isStale = draft.value.typeId !== typeId;
++    if (!isStale) draft.value = withCarried(draft.value, open);
++  } catch (error) {
++    debug.warn("[ProjectWizard] the open moving chores could not be read", error);
++  }
++};
++
+ const pickType = (typeId: ProjectTypeId) => {
+   const isAlready = draft.value.typeId === typeId;
+   if (isAlready) return;
+   play$fx("select");
+   draft.value = wizard.withType(draft.value, typeId, { ...context(), lastChores: lastChoresOf(typeId) });
++  void carryMovingChores(typeId);
+ };
+ 
+ // ---- The house ------------------------------------------------------------------------------------------------------
+ 
+ const roomsOf = (id: MovingRoomId): number => Number(draft.value.house.rooms[id]) || 0;
+ const hasStorage = computed(() => roomsOf("storage") > 0);
+ const isBasement = computed(() => draft.value.house.basement === true);
+ const canLower = (id: MovingRoomId): boolean => roomsOf(id) > 0;
+ const canRaise = (room: (typeof MOVING_ROOMS)[number]): boolean => roomsOf(room.id) < (room.max ?? 5);
+ 
+@@ -448,21 +464,21 @@ const onDrop = (id: string) => {
+   draft.value = wizard.dropChore(draft.value, id);
+ };
+ 
+ // ---- The dates and Build --------------------------------------------------------------------------------------------
+ 
+ const earliestEnd = computed(() => minimumEndOn(chosen.value?.phases.length ?? 1, today.value));
+ const windowTexts = computed(() => wizard.windowLines(draft.value, today.value, voice.value));
+ 
+ /** A Moving Out tower replaces the Old House: its record goes and the moving chores now in the list leave the board (the service never throws) */
+ const retireIfMovingOut = async (typeId: ProjectTypeId): Promise<void> => {
+-  const isMovingOut = typeId === "moving-out";
++  const isMovingOut = typeId === MOVING_OUT_ID;
+   if (isMovingOut) await retireOldHouse(carriedQuestIds(draft.value));
+ };
+ 
+ const build = async () => {
+   if (isBuilding.value) return;
+   const type = chosen.value;
+   if (!type) return;
+   isBuilding.value = true;
+   try {
+     const input = wizard.towerInputOf(draft.value, { today: today.value, now: new Date(), heroes: heroes.value });
+diff --git a/src/lib/services/compendium/deleteContent.ts b/src/lib/services/compendium/deleteContent.ts
+index 878e7d6f..4aa986fe 100644
+--- a/src/lib/services/compendium/deleteContent.ts
++++ b/src/lib/services/compendium/deleteContent.ts
+@@ -1,19 +1,21 @@
+ import AchievementDb, { achievementStorage, type Achievement } from "@/lib/databases/AchievementDb";
+ import AbilitiesDb, { abilitiesStorage } from "@/lib/databases/AbilitiesDb";
+ import AccessoriesDb, { accessoriesStorage, type Accessory } from "@/lib/databases/AccessoriesDb";
+ import BestiaryDb, { beastStorage, type Beast } from "@/lib/databases/BestiaryDb";
+ import shopsDb, { ShopItemType, type ShopInterface } from "@/lib/databases/ShopsDb";
+ import templeDb, { type TempleInterface } from "@/lib/databases/TempleDb";
+ import { getTempleProgressDb, toTempleProgress, templeProgressKey, type TempleProgressEntry } from "@/lib/databases/TempleProgressDb";
+ import { SHOP_METADATA } from "@/lib/engine/core/shopRegistry";
+ import { TEMPLE_METADATA } from "@/lib/engine/temples/templeRegistry";
++import { isProjectQuestId } from "@/lib/services/projects/projectIds";
++import { settleInBackground } from "@/lib/services/projects/settleInBackground";
+ import { useTempleCreatorStore } from "@/lib/store/stores/temple-creator";
+ import { useUserStore } from "@/lib/store/stores/user";
+ import type { Ability } from "@/hooks/abilities/abilityConstants";
+ import {
+   heroWithoutQuest,
+   mergeLinks,
+   prerequisiteLinks,
+   questLinks,
+   shelfLinks,
+   shopRoomLinks,
+@@ -79,20 +81,22 @@ export async function deleteQuest(quest: Pick<Achievement, "id">): Promise<void>
+   const userStore = useUserStore();
+   const heroes = (Object.values(userStore.users ?? {}) as LinkedHero[]).filter((hero) => hero?.id);
+   for (const hero of heroes) {
+     const { questGrudges, questEffects } = heroWithoutQuest(questId, hero);
+     if (questGrudges) userStore.setQuestGrudges(hero.id, questGrudges);
+     if (questEffects) userStore.setQuestEffects(hero.id, questEffects);
+   }
+ 
+   // A claim the hero already made stays in Approvals: it carries its own name and rewards, so it can still be paid
+   await achievementDb.deleteTask(quest as Achievement);
++  // A tower chore may have been its floor's last open one: the project settles what is ready (the next floor wakes)
++  if (isProjectQuestId(questId)) void settleInBackground();
+ }
+ 
+ // ---- Items -------------------------------------------------------------------------------------------------------
+ 
+ export const usageOfItem = async (itemId: string): Promise<string> =>
+   usageNote(shelfLinks(String(itemId), ShopItemType.Accessory, await storedShops()));
+ 
+ /** Take the item off every shop shelf, then remove it. Heroes keep the copies they already bought. */
+ export async function deleteItem(item: Pick<Accessory, "id">): Promise<void> {
+   const itemId = String(item.id);
+diff --git a/src/lib/services/projects/carriedChores.ts b/src/lib/services/projects/carriedChores.ts
+new file mode 100644
+index 00000000..35457757
+--- /dev/null
++++ b/src/lib/services/projects/carriedChores.ts
+@@ -0,0 +1,25 @@
++/**
++ * How a chore carried from the board into a Moving Out draft says where it came from: its id is
++ * `${phaseId}:custom-${questId}`, so the draft's list names the board chores that are in the tower. A leaf (it imports only
++ * a type): the wizard's rules (projectWizard.ts) and the prefill (movingOutPrefill.ts) both read it, and neither may import
++ * the other.
++ */
++import type { ProjectChore } from "./projectChores";
++
++/** Every chore the Moving House pack makes has an id that starts with this (movingPack.buildMovingPack) */
++export const MOVE_QUEST_PREFIX = "move-";
++
++/** The middle of a carried chore's id; the Game Master's own chores are `${phaseId}:custom-1`, `-2`... */
++const CARRIED_MARK = "custom-";
++
++export const carriedChoreId = (phaseId: string, questId: string): string => `${phaseId}:${CARRIED_MARK}${questId}`;
++
++/** The board chore a chore of the list was carried from; undefined for any other chore, the Game Master's own included */
++export const questIdOfChore = (chore: Pick<ProjectChore, "id" | "phaseId" | "custom">): string | undefined => {
++  const prefix = carriedChoreId(chore.phaseId, "");
++  const questId = chore.id.startsWith(prefix) ? chore.id.slice(prefix.length) : "";
++  const isCarried = chore.custom === true && questId.startsWith(MOVE_QUEST_PREFIX);
++  return isCarried ? questId : undefined;
++};
++
++export const isCarriedChore = (chore: Pick<ProjectChore, "id" | "phaseId" | "custom">): boolean => questIdOfChore(chore) !== undefined;
+diff --git a/src/lib/services/projects/movingOutPrefill.ts b/src/lib/services/projects/movingOutPrefill.ts
+index 0a57ea0f..2e73fb26 100644
+--- a/src/lib/services/projects/movingOutPrefill.ts
++++ b/src/lib/services/projects/movingOutPrefill.ts
+@@ -1,45 +1,41 @@
+ /**
+  * Moving Out from a family that already uses the Moving House pack. The wizard opens on Moving Out with the rooms from
+  * the family's last moving answers (the usual house when there are none) and the pack's chores that are still open: each
+  * becomes a custom chore in the Whole House on its floor, with its name, size, beast and assignee, so what the family
+  * has on the board moves into the tower. A floor with no open chore of the pack's keeps the type's own suggestions, so no
+  * floor is left bare, and the roof keeps its Hand Over the Keys. The pack's camp, unpack and moving day chores have no
+- * floor in the tower and are left on the board. Pure: no storage, no Vue.
++ * floor in the tower and are left on the board. The draft ends on the move day the parent typed (never before the earliest
++ * day the floors allow). Pure: no storage, no Vue.
+  *
+- * A carried chore's id says where it came from (`${phaseId}:custom-${questId}`), so `carriedQuestIds` can name the board
+- * chores that are still in the list when the tower is built: only those leave the board, and a chore the Game Master
+- * dropped from the list stays where it was.
++ * A carried chore's id says where it came from (carriedChores.ts), so `carriedQuestIds` can name the board chores that are
++ * still in the list when the tower is built: only those leave the board, and a chore the Game Master dropped from the
++ * list stays where it was. `withCarried` puts the same chores on a Moving Out draft the Start a Project card began.
+  */
+ import type { Achievement } from "@/lib/databases/AchievementDb";
+ import type { QuestLogEntry } from "@/lib/databases/QuestLogDb";
+ import { DEFAULT_MOVING_ROOMS } from "@/lib/services/core/packs/movingPack";
+ import type { MovingAnswers } from "@/lib/services/core/packs/movingPack";
+ import { dateKey, nearestDifficulty } from "@/lib/services/core/packs/packCommon";
+ import type { PackHero } from "@/lib/services/core/packs/packCommon";
+ import { MOVING_OUT } from "@/lib/services/core/packs/projects/movingOut";
++import { MOVE_QUEST_PREFIX, carriedChoreId, questIdOfChore } from "./carriedChores";
+ import { WHOLE_HOUSE_ID } from "./projectChores";
+ import type { ProjectChore, ProjectHouse } from "./projectChores";
+ import { isPaidEntry } from "./projectProgress";
+-import { ROOF_PHASE_ID } from "./projectSchedule";
+-import { newProjectDraft, withType } from "./projectWizard";
++import { ROOF_PHASE_ID, minimumEndOn } from "./projectSchedule";
++import { isRealDay, newProjectDraft, withType } from "./projectWizard";
+ import type { ProjectDraft } from "./projectWizard";
+ 
+-/** Every chore the Moving House pack makes has an id that starts with this (movingPack.buildMovingPack) */
+-const MOVE_QUEST_PREFIX = "move-";
+-
+ /** A pack chore's category is `cat-move-<phase>` */
+ const CATEGORY_PREFIX = "cat-move-";
+ 
+-/** The middle of a carried chore's id; the Game Master's own chores are `${phaseId}:custom-1`, `-2`... */
+-const CARRIED_MARK = "custom-";
+-
+ /** The floors bottom to top, the roof last */
+ const FLOOR_ORDER: readonly string[] = [...MOVING_OUT.phases.map((phase) => phase.id), ROOF_PHASE_ID];
+ 
+ const isMoveQuest = (quest: Pick<Achievement, "id">): boolean => String(quest.id).startsWith(MOVE_QUEST_PREFIX);
+ 
+ /** The Moving Out floor a pack chore belongs to; undefined for camp, unpack, moving day and anything not the pack's */
+ const floorOf = (quest: Achievement): string | undefined => {
+   const category = String(quest.categoryId ?? "");
+   const phaseId = category.startsWith(CATEGORY_PREFIX) ? category.slice(CATEGORY_PREFIX.length) : "";
+   return MOVING_OUT.phases.some((phase) => phase.id === phaseId) ? phaseId : undefined;
+@@ -60,51 +56,69 @@ export const stillOpenIds = (questIds: readonly string[], entries: readonly Ques
+   const settled = settledIds(entries);
+   return questIds.filter((id) => !settled.has(id));
+ };
+ 
+ const houseOf = (answers: MovingAnswers | null): ProjectHouse => {
+   if (!answers) return { rooms: { ...DEFAULT_MOVING_ROOMS } };
+   const hasBasement = answers.basement === true && Number(answers.rooms.storage) > 0;
+   return { rooms: { ...answers.rooms }, ...(hasBasement ? { basement: true } : {}) };
+ };
+ 
++/** The move day the parent typed, when the floors have days enough before it; else the earliest end they allow. Not a real day: the type's usual end. */
++const endOnFor = (answers: MovingAnswers | null, today: string, usual: string): string => {
++  const moveDay = answers?.moveDate ?? "";
++  if (!isRealDay(moveDay)) return usual;
++  const earliest = minimumEndOn(MOVING_OUT.phases.length, today);
++  return moveDay > earliest ? moveDay : earliest;
++};
++
+ const choreOfQuest = (quest: Achievement, phaseId: string): ProjectChore => ({
+-  id: `${phaseId}:${CARRIED_MARK}${quest.id}`,
++  id: carriedChoreId(phaseId, String(quest.id)),
+   phaseId,
+   roomId: WHOLE_HOUSE_ID,
+   name: quest.achievementName,
+   difficulty: nearestDifficulty(quest.difficulty),
+   assignee: (quest.assignee ?? []).map(String),
+   ...(quest.beastId ? { beastId: quest.beastId } : {}),
+   ...(quest.estimatedMinutes !== undefined ? { minutes: quest.estimatedMinutes } : {}),
+   custom: true,
+ });
+ 
+ /** The open chores that have a floor in the tower, as chores, in the order given */
+ const carriedChores = (quests: readonly Achievement[]): ProjectChore[] =>
+   quests.flatMap((quest) => {
+     const phaseId = isMoveQuest(quest) ? floorOf(quest) : undefined;
+     return phaseId ? [choreOfQuest(quest, phaseId)] : [];
+   });
+ 
++/**
++ * The Moving Out draft with the open chores in it: on each floor that has open chores, they are the floor's list (the
++ * suggestions there go); every other floor keeps what it had. A draft of another project, and a board with nothing open
++ * for the tower, come back as they are.
++ */
++export const withCarried = (draft: ProjectDraft, openQuests: readonly Achievement[]): ProjectDraft => {
++  const isMovingOut = draft.typeId === MOVING_OUT.id;
++  const carried = isMovingOut ? carriedChores(openQuests) : [];
++  const hasNothingToCarry = carried.length === 0;
++  if (hasNothingToCarry) return draft;
++  const hasCarried = (phaseId: string): boolean => carried.some((chore) => chore.phaseId === phaseId);
++  const kept = draft.chores.filter((chore) => !hasCarried(chore.phaseId));
++  const byFloor = [...kept, ...carried].sort((a, b) => FLOOR_ORDER.indexOf(a.phaseId) - FLOOR_ORDER.indexOf(b.phaseId));
++  return { ...draft, chores: byFloor };
++};
++
+ /**
+  * The wizard's draft for Moving Out: `answers` are the family's last moving answers (null when there are none),
+- * `openQuests` the pack's chores still open (`openMoveQuests`), `heroes` who plays. Ends on the type's usual last day.
++ * `openQuests` the pack's chores still open (`openMoveQuests`), `heroes` who plays.
+  */
+ export const prefillMovingOut = (answers: MovingAnswers | null, openQuests: readonly Achievement[], heroes: readonly PackHero[]): ProjectDraft => {
+   const today = answers?.today ?? dateKey(new Date());
+   const suggested = withType({ ...newProjectDraft(today), house: houseOf(answers) }, MOVING_OUT.id, { today, heroes, lastChores: null });
+-  const carried = carriedChores(openQuests);
+-  const hasCarried = (phaseId: string): boolean => carried.some((chore) => chore.phaseId === phaseId);
+-  const kept = suggested.chores.filter((chore) => !hasCarried(chore.phaseId));
+-  const byFloor = [...kept, ...carried].sort((a, b) => FLOOR_ORDER.indexOf(a.phaseId) - FLOOR_ORDER.indexOf(b.phaseId));
+-  return { ...suggested, chores: byFloor };
++  return withCarried({ ...suggested, endOn: endOnFor(answers, today, suggested.endOn) }, openQuests);
+ };
+ 
+ /** The board chores still in the draft's list: the ones the tower is built from, and so the ones that leave the board */
+ export const carriedQuestIds = (draft: ProjectDraft): string[] =>
+   draft.chores.flatMap((chore) => {
+-    const prefix = `${chore.phaseId}:${CARRIED_MARK}`;
+-    const questId = chore.id.startsWith(prefix) ? chore.id.slice(prefix.length) : "";
+-    const isCarried = chore.custom === true && questId.startsWith(MOVE_QUEST_PREFIX);
+-    return isCarried ? [questId] : [];
++    const questId = questIdOfChore(chore);
++    return questId ? [questId] : [];
+   });
+diff --git a/src/lib/services/projects/projectFinish.ts b/src/lib/services/projects/projectFinish.ts
+index 57a96fd4..f0ba72ad 100644
+--- a/src/lib/services/projects/projectFinish.ts
++++ b/src/lib/services/projects/projectFinish.ts
+@@ -55,27 +55,33 @@ export const trophiesOf = (records: readonly ProjectRecord[]): ProjectRecord[] =
+   records.filter((record) => record.status === "cleared").sort(newestClearedFirst);
+ 
+ /** A reward the family earned that nobody has handed over yet */
+ export const isRewardToGive = (record: ProjectRecord): boolean => Boolean(record.reward.earnedAt) && !record.reward.givenAt;
+ 
+ /** The cleared run whose reward waits for the Game Master (the newest): what "Mark as given" stamps, and what Approvals shows */
+ export const rewardToGive = (records: readonly ProjectRecord[]): ProjectRecord | null => newestCleared(records, isRewardToGive);
+ 
+ export type FinishStep = "reward" | "credits";
+ 
++/** Whether the hero was given a chore of the run (the list the tower was built from), alone or with others */
++const hadChoreIn = (project: ProjectRecord, heroId: string): boolean => project.chores.some((chore) => chore.assignee.includes(heroId));
++
+ /**
+  * What a hero is still owed from the project's finish: the reward reveal first, then the credits, then nothing. Only a
+- * cleared project (the roof beaten) owes anything, and each hero is asked for themselves.
++ * cleared project (the roof beaten) owes anything, each hero is asked for themselves, and only a hero who had a chore in
++ * the run is owed it (a profile added months later was not there to play it).
+  */
+ export function finishStepFor(project: ProjectRecord | null, heroId: string): FinishStep | null {
+   const isNotOver = project === null || project.status !== "cleared";
+   if (isNotOver) return null;
++  const wasNotThere = !hadChoreIn(project, heroId);
++  if (wasNotThere) return null;
+   if (!hasSeen(project, heroId, "reward")) return "reward";
+   return hasSeen(project, heroId, "credits") ? null : "credits";
+ }
+ 
+ /** As much of a profile as the credits read */
+ interface CreditProfile {
+   id: unknown;
+   name?: { nick?: string; first?: string; full?: string };
+   jobClass?: unknown;
+ }
+diff --git a/src/lib/services/projects/projectProgress.ts b/src/lib/services/projects/projectProgress.ts
+index 8f7a89ca..3c9674f9 100644
+--- a/src/lib/services/projects/projectProgress.ts
++++ b/src/lib/services/projects/projectProgress.ts
+@@ -129,33 +129,45 @@ const isWorthPaying = (grant: FloorBonus): boolean => grant.xp > 0 || grant.gp >
+ 
+ /** The grants worth paying: a floor cleared late (x1) has no bonus to hand out, and no empty reward line is written */
+ const payable = (grants: Record<string, FloorBonus>): Record<string, FloorBonus> =>
+   Object.fromEntries(Object.entries(grants).filter(([, grant]) => isWorthPaying(grant)));
+ 
+ interface Bonus {
+   multiplier: number;
+   grants: Record<string, FloorBonus>;
+ }
+ 
++/**
++ * The heroes who worked the floor: whoever was paid for one of its chores, and every assignee of a paid team chore (a Team
++ * Effort pays only the hero who claimed it, but the whole team did it).
++ */
++const workersOf = (live: readonly Achievement[], work: readonly QuestLogEntry[]): string[] => {
++  const paidIds = new Set(work.map((entry) => String(entry.questId)));
++  const isPaidTeamChore = (quest: Achievement): boolean => quest.type === "collaborate" && paidIds.has(String(quest.id));
++  const team = live.filter(isPaidTeamChore).flatMap((quest) => (quest.assignee ?? []).map(String));
++  return [...work.map((entry) => entry.userId), ...team];
++};
++
+ /**
+  * What clearing the floor earns: the multiplier of the day its last chore was claimed and the pool above x1 of the
+- * chores' own XP and GP, split among the heroes paid for them. AP never grows. A floor with no chores left earned
+- * nothing, so it is stamped x1 whatever its window says.
++ * chores' own XP and GP, split among the heroes who worked the floor (workersOf); what does not divide goes to the hero
++ * who claimed its last chore. AP never grows. A floor with no chores left earned nothing, so it is stamped x1 whatever
++ * its window says.
+  */
+ const bonusOf = (floor: ProjectFloor, quests: readonly Achievement[], paid: readonly QuestLogEntry[]): Bonus => {
+   const work = workOn(floor, quests, paid).sort(byClaim);
+   const last = work[work.length - 1];
+   const live = questsOfFloor(floor, quests);
+   const multiplier = last ? floorMultiplier(floor.window, dayOfEntry(last)) : 1;
+   const chores = live.map((quest) => ({ xp: Number(quest.xp) || 0, gp: Number(quest.gp) || 0 }));
+   const pool = floorBonusPool(chores, multiplier);
+-  const split = splitFloorBonus(pool, work.map((entry) => entry.userId), last?.userId ?? "");
++  const split = splitFloorBonus(pool, workersOf(live, work), last?.userId ?? "");
+   return { multiplier, grants: payable(split) };
+ };
+ 
+ export interface FloorSettlement {
+   project: ProjectRecord;
+   /** The bonus each hero is paid, XP and GP (AP is never multiplied); a hero with nothing to be paid is not listed */
+   grants: Record<string, { xp: number; gp: number }>;
+   /** The floor that ends up woken and open: the highest one woken (past any floor with no chores left) */
+   wake?: string;
+   /** The roof was settled: the project is cleared and its reward earned */
+@@ -191,37 +203,47 @@ const climb = (project: ProjectRecord, below: ProjectFloor, quests: readonly Ach
+   if (!above) return { project, finished: false };
+   const isSettled = Boolean(above.clearedAt);
+   if (isSettled) return climb(project, above, quests, paid, now);
+   const awake = stampedAwake(above, now);
+   const hasNoChores = questsOfFloor(above, quests).length === 0;
+   if (!hasNoChores) return { project: withFloor(project, awake), wake: above.floorKey, finished: false };
+   const settled = settledFloor(awake, bonusOf(above, quests, paid).multiplier, now);
+   return climb(withFloor(project, settled), settled, quests, paid, now);
+ };
+ 
++/**
++ * Whether the read found any quest of the project at all. A read that came back empty (or failed) must not read as "the
++ * Game Master deleted every chore": every woken floor would clear, the cascade would finish the project and earn the reward.
++ */
++const hasProjectQuests = (project: ProjectRecord, quests: readonly Achievement[]): boolean => {
++  const ids = new Set(project.floors.flatMap((floor) => floor.questIds));
++  return quests.some((quest) => ids.has(String(quest.id)));
++};
++
+ /**
+  * The floor settled at `now`: its multiplier and bonus stamped, the bonus split into grants, the floor above woken (and
+  * the roof's clear finishing the project). Null when the floor is not cleared, or was settled before (a second approval,
+- * a second phone): the bonus is paid once and the next floor woken once. The record given is not touched.
++ * a second phone): the bonus is paid once and the next floor woken once; and null when none of the project's quests was
++ * read (see hasProjectQuests). The record given is not touched.
+  */
+ export function settleFloor(
+   project: ProjectRecord,
+   floorKey: string,
+   quests: readonly Achievement[],
+   paid: readonly QuestLogEntry[],
+   now: Date
+ ): FloorSettlement | null {
+   const base = copyOf(project);
+   const floor = floorOf(base, floorKey);
+   if (!floor) return null;
+   const isSettled = Boolean(floor.clearedAt);
+-  const canSettle = !isSettled && isFloorCleared(floor, quests, paid);
++  const canSettle = !isSettled && hasProjectQuests(base, quests) && isFloorCleared(floor, quests, paid);
+   if (!canSettle) return null;
+   const bonus = bonusOf(floor, quests, paid);
+   const settled = settledFloor(floor, bonus.multiplier, now);
+   return { grants: bonus.grants, ...climb(withFloor(base, settled), settled, quests, paid, now) };
+ }
+ 
+ /** One floor settled, and what its own bonus handed out */
+ export interface SettledFloor {
+   floorKey: string;
+   grants: Record<string, FloorBonus>;
+diff --git a/src/lib/services/projects/projectService.ts b/src/lib/services/projects/projectService.ts
+index 91e7f80e..14f2de12 100644
+--- a/src/lib/services/projects/projectService.ts
++++ b/src/lib/services/projects/projectService.ts
+@@ -300,24 +300,29 @@ export function abandonProject(stores: ProjectStores = liveStores()): Promise<vo
+     const [quests, entries] = await Promise.all([stores.quests.getTasks(), stores.log.getEntries()]);
+     const open = openQuestIds(project, quests, entries);
+     // The record goes first: a run left half taken apart must not stay active, to be settled over chores that are gone
+     await stores.projects.save({ ...project, status: "abandoned" });
+     for (const id of open) await stores.quests.remove(id);
+     await stores.temples.remove(project.templeId);
+     await forgetRuns(project.templeId, stores);
+   });
+ }
+ 
+-/** What the wizard opens on for Moving Out: the board's open moving chores (and the log that says which are paid) and the family's last moving answers */
+-export async function readMovingOutPrefill(answers: MovingAnswers | null, heroes: readonly PackHero[], stores: ProjectStores = liveStores()): Promise<ProjectDraft> {
++/** The Moving House pack's chores still open on the board: the board and the log that says which were paid or wait for approval */
++export async function readOpenMoveQuests(stores: ProjectStores = liveStores()): Promise<Achievement[]> {
+   const [quests, entries] = await Promise.all([stores.quests.getTasks(), stores.log.getEntries()]);
+-  return prefillMovingOut(answers, openMoveQuests(quests, entries), heroes);
++  return openMoveQuests(quests, entries);
++}
++
++/** What the wizard opens on for Moving Out: the board's open moving chores and the family's last moving answers */
++export async function readMovingOutPrefill(answers: MovingAnswers | null, heroes: readonly PackHero[], stores: ProjectStores = liveStores()): Promise<ProjectDraft> {
++  return prefillMovingOut(answers, await readOpenMoveQuests(stores), heroes);
+ }
+ 
+ const sayIfFailed = (result: PromiseSettledResult<unknown>, what: string): void => {
+   const didFail = result.status === "rejected";
+   if (didFail) debug.warn(`[Projects] could not retire the Old House: ${what}`, result.reason);
+ };
+ 
+ /** The carried chores that are still open now leave the board, one by one: a chore that will not go is said and the rest still do */
+ const removeCarried = async (carried: readonly string[], stores: ProjectStores): Promise<void> => {
+   const open = stillOpenIds(carried, await stores.log.getEntries());
+diff --git a/src/lib/services/projects/projectWizard.ts b/src/lib/services/projects/projectWizard.ts
+index 34776aff..97783ae8 100644
+--- a/src/lib/services/projects/projectWizard.ts
++++ b/src/lib/services/projects/projectWizard.ts
+@@ -10,20 +10,21 @@
+  */
+ import { addDays, format } from "date-fns";
+ import { copyFor } from "@/lib/services/copy/copy";
+ import type { Voice } from "@/lib/services/copy/voices";
+ import { DEFAULT_MOVING_ROOMS } from "@/lib/services/core/packs/movingPack";
+ import { dateKey, heroBandFor, nearestDifficulty, parseLocalDate } from "@/lib/services/core/packs/packCommon";
+ import type { PackHero } from "@/lib/services/core/packs/packCommon";
+ import { projectTypeOf } from "@/lib/services/core/packs/projects";
+ import type { ProjectType, ProjectTypeId } from "@/lib/services/core/packs/projects";
+ import type { WizardStep } from "@/lib/services/wizard/wizardSteps";
++import { isCarriedChore } from "./carriedChores";
+ import { WHOLE_HOUSE_ID, choresFromLastRun, houseRoomsOf, rehomeChores, suggestChores } from "./projectChores";
+ import type { ProjectChore, ProjectHouse } from "./projectChores";
+ import type { ProjectTowerInput } from "./projectQuests";
+ import { ROOF_PHASE_ID, minimumEndOn, phaseWindows } from "./projectSchedule";
+ import type { PhaseWindow } from "./projectSchedule";
+ 
+ export type ProjectStepId = "type" | "house" | "chores" | "dates" | "build";
+ 
+ /** What the Game Master has answered so far; `startOn` is not asked, a project always starts today */
+ export interface ProjectDraft {
+@@ -97,48 +98,69 @@ const fitsType = (type: ProjectType, last: readonly ProjectChore[]): boolean =>
+   const floors = new Set([...type.phases.map((phase) => phase.id), ROOF_PHASE_ID]);
+   const isOnFloors = last.every((chore) => floors.has(chore.phaseId));
+   const finales = last.filter((chore) => chore.phaseId === ROOF_PHASE_ID).length;
+   return isOnFloors && finales === 1;
+ };
+ 
+ /** Whether this list is a last run the type can start from (the chores step and the type card say so) */
+ export const isRerun = (type: ProjectType | undefined, lastChores: readonly ProjectChore[] | null): boolean =>
+   type !== undefined && lastChores !== null && fitsType(type, lastChores);
+ 
++/** The floor's place in the list: the type's floors bottom to top, the roof (and a floor the type does not have) after them */
++const floorRank = (type: ProjectType, phaseId: string): number => {
++  const rank = type.phases.findIndex((phase) => phase.id === phaseId);
++  return rank === -1 ? type.phases.length : rank;
++};
++
+ /** The chores for a type and a house: last run's list when there is one, else the type's suggestions; always new copies */
+ const filledChores = (type: ProjectType, house: ProjectHouse, ctx: Pick<DraftContext, "heroes" | "lastChores">): ProjectChore[] => {
+   const list = isRerun(type, ctx.lastChores)
+     ? rehomeChores(choresFromLastRun(ctx.lastChores ?? [], ctx.heroes), house)
+     : suggestChores(type, house, ctx.heroes);
+   return list.map(copyChore);
+ };
+ 
++/**
++ * The list again for new rooms: the type's suggestions (or the last run's list) made for them, except on a floor that holds
++ * chores carried from the board, which are that floor's list; and the chores that are the Game Master's, or the board's,
++ * stay, each in a room the house still has. A re-run's own chores come back with its list and are not doubled.
++ */
++const refilledChores = (type: ProjectType, house: ProjectHouse, current: readonly ProjectChore[], ctx: Pick<DraftContext, "heroes" | "lastChores">): ProjectChore[] => {
++  const carriedFloors = new Set(current.filter(isCarriedChore).map((chore) => chore.phaseId));
++  const filled = filledChores(type, house, ctx).filter((chore) => !carriedFloors.has(chore.phaseId));
++  const filledIds = new Set(filled.map((chore) => chore.id));
++  const own = current.filter((chore) => chore.custom === true && !filledIds.has(chore.id));
++  const kept = rehomeChores(own, house).map(copyChore);
++  return [...filled, ...kept].sort((a, b) => floorRank(type, a.phaseId) - floorRank(type, b.phaseId));
++};
++
+ /** The draft with a type chosen: its suggested end, and the chores it fills for the house the draft has */
+ export const withType = (draft: ProjectDraft, typeId: ProjectTypeId, ctx: DraftContext): ProjectDraft => {
+   const type = projectTypeOf(typeId);
+   if (!type) return draft;
+   return { ...draft, typeId, house: copyHouse(draft.house), endOn: endOnFor(type, ctx.today), chores: filledChores(type, draft.house, ctx) };
+ };
+ 
+ const roomsKey = (house: ProjectHouse): string => houseRoomsOf(house).map((room) => room.id).join("|");
+ 
+ /**
+  * The draft with other rooms. When the rooms themselves changed (not just the basement) and a type is chosen, the list
+- * is filled again for them, so a room that comes back gets its chores back; edits made to the list are replaced.
++ * is filled again for them, so a room that comes back gets its chores back; edits made to the suggested chores are
++ * replaced, but the chores the Game Master added or carried from the board stay (see refilledChores).
+  */
+ export const withHouse = (draft: ProjectDraft, house: ProjectHouse, ctx: Pick<DraftContext, "heroes" | "lastChores">): ProjectDraft => {
+   const own = copyHouse(house);
+   const type = draftType(draft);
+   if (!type) return { ...draft, house: own };
+   const hasSameRooms = roomsKey(draft.house) === roomsKey(own);
+   if (hasSameRooms) return { ...draft, house: own };
+-  return { ...draft, house: own, chores: filledChores(type, own, ctx) };
++  return { ...draft, house: own, chores: refilledChores(type, own, draft.chores, ctx) };
+ };
+ 
+ // ---------------------------------------------------------------------------------------------------------------
+ // The heroes and the words on the screen
+ 
+ /** As much of a profile as the heroes list reads */
+ export interface HeroProfile {
+   id: unknown;
+   name?: { nick?: string; first?: string; full?: string };
+   isAdult?: unknown;
+@@ -206,25 +228,20 @@ export const reassignChore = (draft: ProjectDraft, choreId: string, heroes: read
+   changeChore(draft, choreId, (chore) => ({ ...chore, assignee: nextAssignee(chore.assignee, heroes) }));
+ 
+ /** `${phaseId}:custom-1`, `-2`... the lowest the list does not use yet, so an id is never reused by two chores */
+ const customIdFor = (chores: readonly ProjectChore[], phaseId: string): string => {
+   const used = new Set(chores.map((chore) => chore.id));
+   let serial = 1;
+   while (used.has(`${phaseId}:custom-${serial}`)) serial += 1;
+   return `${phaseId}:custom-${serial}`;
+ };
+ 
+-const floorRank = (type: ProjectType, phaseId: string): number => {
+-  const rank = type.phases.findIndex((phase) => phase.id === phaseId);
+-  return rank === -1 ? type.phases.length : rank;
+-};
+-
+ /**
+  * The Game Master's own chore on a floor: in the whole house, mid-sized, the first hero playing, last of its floor.
+  * Not on the roof (it holds the one finale) and not on a floor the type does not have: the draft comes back as it was.
+  */
+ export const addChore = (draft: ProjectDraft, phaseId: string, name: string, heroes: readonly PackHero[]): ProjectDraft => {
+   const type = draftType(draft);
+   if (!type) return draft;
+   const isFloor = type.phases.some((phase) => phase.id === phaseId);
+   if (!isFloor) return draft;
+   const first = heroes.find((hero) => hero.band !== "out");
+diff --git a/src/lib/services/projects/settleInBackground.ts b/src/lib/services/projects/settleInBackground.ts
+new file mode 100644
+index 00000000..23def31e
+--- /dev/null
++++ b/src/lib/services/projects/settleInBackground.ts
+@@ -0,0 +1,33 @@
++/**
++ * Asks the running project to settle what is ready, for the screens that change the board without paying a chore: a chore
++ * deleted from the quest list (it may have been its floor's last open one), a hero's quest board opening. Settling is also
++ * asked by every payment and arrival, but a floor emptied by a delete has neither, and would stay asleep until someone
++ * opened the Hometown sheet. The callers never wait on it (`void settleInBackground()`), and it never fails: a failure is
++ * said, and the next ask tries again. The tower builder is loaded only when a project is running, so a family with no
++ * project pays one small read.
++ */
++import { getProjectDb } from "@/lib/databases/ProjectDb";
++import debug from "@/lib/utils/debug";
++
++/** What it asks of the project: whether one runs, and to settle what is ready (the live ones are below; the specs hand over their own) */
++interface Asks {
++  isRunning: () => Promise<boolean>;
++  settle: () => Promise<unknown>;
++}
++
++const LIVE: Asks = {
++  isRunning: async () => Boolean(await getProjectDb().getActive()),
++  settle: async () => {
++    const { settleReadyFloors } = await import("./projectService");
++    return settleReadyFloors();
++  },
++};
++
++export const settleInBackground = async (asks: Asks = LIVE): Promise<void> => {
++  try {
++    const isRunning = await asks.isRunning();
++    if (isRunning) await asks.settle();
++  } catch (error) {
++    debug.warn("[Projects] could not settle what is ready", error);
++  }
++};
+diff --git a/tests/unit/ProjectTowerSheet.spec.ts b/tests/unit/ProjectTowerSheet.spec.ts
+index f6bb090f..86ac6db6 100644
+--- a/tests/unit/ProjectTowerSheet.spec.ts
++++ b/tests/unit/ProjectTowerSheet.spec.ts
+@@ -127,20 +127,26 @@ describe("what a hero reads in the tower sheet", () => {
+   it("shows the tower's name, the floor they are on and its clock", async () => {
+     const sheet = await mountSheet();
+ 
+     expect(sheet.get('[data-test="sheet-title"]').text()).toBe("The Spring Spire");
+     expect(sheet.get('[data-test="current-floor"]').text()).toContain("2F");
+     expect(sheet.get('[data-test="current-floor"]').text()).toContain("Deep Clean");
+     const due = format(addDays(new Date(), 3), "EEE");
+     expect(sheet.get('[data-test="floor-clock"]').text()).toBe(`Deep Clean: due ${due}, 3 days left`);
+   });
+ 
++  it("calls the tower of a project type that is gone a project tower, never by the type's raw id", async () => {
++    const sheet = await mountSheet({ project: { ...projectOf(), typeId: "tiny-house" as never } });
++
++    expect(sheet.get('[data-test="sheet-title"]').text()).toBe("Project tower");
++  });
++
+   it("offers the bonus of clearing the floor today", async () => {
+     const sheet = await mountSheet();
+     const multiplier = floorMultiplier(projectOf().floors[1].window, TODAY);
+ 
+     expect(multiplier).toBeGreaterThan(1);
+     expect(sheet.get('[data-test="bonus-offer"]').text()).toBe(`Clear this floor today for ×${multiplier.toFixed(1)}`);
+   });
+ 
+   it("shows no offer once the floor is late, and reads late", async () => {
+     const late = projectOf([floorOf("1F", "declutter", -9, -1, { wokenAt: "2027-04-01T09:00:00.000Z" })]);
+diff --git a/tests/unit/XpProjectWizardModal.spec.ts b/tests/unit/XpProjectWizardModal.spec.ts
+index 28b8f477..34fb7181 100644
+--- a/tests/unit/XpProjectWizardModal.spec.ts
++++ b/tests/unit/XpProjectWizardModal.spec.ts
+@@ -2,41 +2,41 @@ import { flushPromises, mount } from "@vue/test-utils";
+ import { addDays } from "date-fns";
+ import { createPinia, setActivePinia } from "pinia";
+ import XpProjectWizardModal from "@/app/SideMenu/XpSettings/components/XpProjectWizardModal.vue";
+ import { getProjectDb } from "@/lib/databases/ProjectDb";
+ import { DEFAULT_MOVING_ROOMS } from "@/lib/services/core/packs/movingPack";
+ import { dateKey, FIBONACCI_STEPS } from "@/lib/services/core/packs/packCommon";
+ import { PROJECT_TYPES } from "@/lib/services/core/packs/projects";
+ import { suggestChores } from "@/lib/services/projects/projectChores";
+ import type { ProjectChore } from "@/lib/services/projects/projectChores";
+ import { minimumEndOn } from "@/lib/services/projects/projectSchedule";
+-import { startProject } from "@/lib/services/projects/projectService";
++import { readOpenMoveQuests, retireOldHouse, startProject } from "@/lib/services/projects/projectService";
+ import { useUserStore } from "@/lib/store/stores/user";
+ 
+ /**
+  * The Start a Project wizard in the shared wizard shell: five steps (the project, the house, the chores, the dates and
+  * the reward, Build), a Build that starts the project once and closes, and a Game Master who has a project running
+  * being told to finish it first. The Ionic frame, the speech engine, the toast, the project service and the project
+  * database are stubs; the stores, the shell, the steps and the rules are real.
+  */
+ 
+ const mockToast = jest.fn();
+ jest.mock("@/hooks/useToast", () => ({ __esModule: true, useToast: () => ({ showToast: mockToast }) }));
+ jest.mock("@/assets/fx", () => ({ __esModule: true, play$fx: jest.fn(), default: {} }));
+ jest.mock("@/lib/engine/audio/speech", () => ({
+   __esModule: true,
+   speak: jest.fn(() => true),
+   stop: jest.fn(),
+   hasReadingVoice: () => false,
+   onReadingVoiceChange: () => () => undefined,
+ }));
+-jest.mock("@/lib/services/projects/projectService", () => ({ __esModule: true, startProject: jest.fn() }));
++jest.mock("@/lib/services/projects/projectService", () => ({ __esModule: true, startProject: jest.fn(), retireOldHouse: jest.fn(), readOpenMoveQuests: jest.fn() }));
+ jest.mock("@/lib/databases/ProjectDb", () => ({ __esModule: true, getProjectDb: jest.fn() }));
+ jest.mock("@/lib/api", () => ({ __esModule: true, default: { get: jest.fn() } }));
+ jest.mock("@/lib/databases/ProfileDb", () => ({ __esModule: true, ProfileDb: class { setProfile() { return Promise.resolve(); } }, default: class {} }));
+ jest.mock("@/lib/databases/profileStorage", () => ({ __esModule: true, profileStorage: {}, default: {} }));
+ jest.mock("@/lib/services/gp/GPService", () => ({ getGPService: () => ({ syncGP: jest.fn() }) }));
+ jest.mock("@/lib/services/notifications/notify", () => ({ notify: jest.fn() }));
+ 
+ const start = startProject as jest.Mock;
+ const projectDb = { getActive: jest.fn(), lastOfType: jest.fn() };
+ const slot = { template: "<div><slot /></div>" };
+@@ -91,20 +91,24 @@ const goTo = async (wrapper: Wizard, step: "house" | "chores" | "dates" | "build
+     if (step === "build" && screen === 3) await typed(wrapper, "reward", "Pizza night");
+     await tap(wrapper, "next");
+   }
+ };
+ 
+ const rows = (wrapper: Wizard) => wrapper.findAll('[data-test="chore-row"]');
+ 
+ beforeEach(() => {
+   start.mockReset();
+   start.mockResolvedValue({ id: "ok" });
++  (retireOldHouse as jest.Mock).mockReset();
++  (retireOldHouse as jest.Mock).mockResolvedValue(undefined);
++  (readOpenMoveQuests as jest.Mock).mockReset();
++  (readOpenMoveQuests as jest.Mock).mockResolvedValue([]);
+   mockToast.mockReset();
+   projectDb.getActive.mockReset();
+   projectDb.getActive.mockResolvedValue(null);
+   projectDb.lastOfType.mockReset();
+   projectDb.lastOfType.mockResolvedValue(null);
+   (getProjectDb as jest.Mock).mockReturnValue(projectDb);
+ });
+ 
+ describe("the Start a Project wizard in the shell", () => {
+   it("opens on the project step: 1 / 5, Close, a card for each type and Next shut until one is picked", async () => {
+diff --git a/tests/unit/XpProjectWizardMovingOut.spec.ts b/tests/unit/XpProjectWizardMovingOut.spec.ts
+index 692261db..fac120c7 100644
+--- a/tests/unit/XpProjectWizardMovingOut.spec.ts
++++ b/tests/unit/XpProjectWizardMovingOut.spec.ts
+@@ -1,47 +1,48 @@
+ import { flushPromises, mount } from "@vue/test-utils";
+ import { addDays } from "date-fns";
+ import { createPinia, setActivePinia } from "pinia";
+ import XpProjectWizardModal from "@/app/SideMenu/XpSettings/components/XpProjectWizardModal.vue";
+ import { getProjectDb } from "@/lib/databases/ProjectDb";
+ import { buildMovingPack } from "@/lib/services/core/packs/movingPack";
+ import { dateKey } from "@/lib/services/core/packs/packCommon";
+ import { carriedQuestIds, prefillMovingOut } from "@/lib/services/projects/movingOutPrefill";
+-import { retireOldHouse, startProject } from "@/lib/services/projects/projectService";
++import { readOpenMoveQuests, retireOldHouse, startProject } from "@/lib/services/projects/projectService";
+ import { useUserStore } from "@/lib/store/stores/user";
+ import { answers } from "./movingHouseFixtures";
+ 
+ /**
+  * Moving Out from the Moving House dialog: the wizard opens on the draft it is given (the house step, the family's rooms
+  * and moving chores in place), and building Moving Out retires the Old House with the board chores still in the list.
+  * The same stubs as XpProjectWizardModal.spec.ts: the Ionic frame, the project service and the project database.
+  */
+ 
+ jest.mock("@/hooks/useToast", () => ({ __esModule: true, useToast: () => ({ showToast: jest.fn() }) }));
+ jest.mock("@/assets/fx", () => ({ __esModule: true, play$fx: jest.fn(), default: {} }));
+ jest.mock("@/lib/engine/audio/speech", () => ({
+   __esModule: true,
+   speak: jest.fn(() => true),
+   stop: jest.fn(),
+   hasReadingVoice: () => false,
+   onReadingVoiceChange: () => () => undefined,
+ }));
+-jest.mock("@/lib/services/projects/projectService", () => ({ __esModule: true, startProject: jest.fn(), retireOldHouse: jest.fn() }));
++jest.mock("@/lib/services/projects/projectService", () => ({ __esModule: true, startProject: jest.fn(), retireOldHouse: jest.fn(), readOpenMoveQuests: jest.fn() }));
+ jest.mock("@/lib/databases/ProjectDb", () => ({ __esModule: true, getProjectDb: jest.fn() }));
+ jest.mock("@/lib/api", () => ({ __esModule: true, default: { get: jest.fn() } }));
+ jest.mock("@/lib/databases/ProfileDb", () => ({ __esModule: true, ProfileDb: class { setProfile() { return Promise.resolve(); } }, default: class {} }));
+ jest.mock("@/lib/databases/profileStorage", () => ({ __esModule: true, profileStorage: {}, default: {} }));
+ jest.mock("@/lib/services/gp/GPService", () => ({ getGPService: () => ({ syncGP: jest.fn() }) }));
+ jest.mock("@/lib/services/notifications/notify", () => ({ notify: jest.fn() }));
+ 
+ const start = startProject as jest.Mock;
+ const retire = retireOldHouse as jest.Mock;
++const openQuests = readOpenMoveQuests as jest.Mock;
+ const projectDb = { getActive: jest.fn(), lastOfType: jest.fn() };
+ const slot = { template: "<div><slot /></div>" };
+ const stubs = {
+   IonModal: { props: ["isOpen"], template: "<div class='modal-stub'><slot /></div>" },
+   IonHeader: slot,
+   IonToolbar: slot,
+   IonFooter: slot,
+   IonContent: slot,
+   XpCloseButton: { template: "<button class='close-stub' data-test='wizard-close'></button>" },
+   XpSpeakButton: { props: ["text"], template: "<button class='speak-stub' :data-text='text'></button>" },
+@@ -93,20 +94,22 @@ const buildFromHouse = async (wrapper: Wizard) => {
+   await flushPromises();
+   await tap(wrapper, "next");
+   await tap(wrapper, "submit");
+ };
+ 
+ beforeEach(() => {
+   start.mockReset();
+   start.mockResolvedValue({ id: "ok" });
+   retire.mockReset();
+   retire.mockResolvedValue(undefined);
++  openQuests.mockReset();
++  openQuests.mockResolvedValue([]);
+   projectDb.getActive.mockReset();
+   projectDb.getActive.mockResolvedValue(null);
+   projectDb.lastOfType.mockReset();
+   projectDb.lastOfType.mockResolvedValue(null);
+   (getProjectDb as jest.Mock).mockReturnValue(projectDb);
+ });
+ 
+ describe("the wizard opened with a draft", () => {
+   it("opens on the house step of Moving Out, with the family's rooms and moving chores in place", async () => {
+     const draft = prefill();
+@@ -185,10 +188,91 @@ describe("building Moving Out retires the Old House", () => {
+   it("does not retire it when the tower could not be built", async () => {
+     start.mockRejectedValue(new Error("boom"));
+     const wrapper = await mountWizard({ open: true, initial: prefill() });
+ 
+     await buildFromHouse(wrapper);
+ 
+     expect(retire).not.toHaveBeenCalled();
+     expect(wrapper.emitted("close")).toBeUndefined();
+   });
+ });
++
++describe("changing the rooms after the handover", () => {
++  it("keeps the chores carried from the board, so the tower does not get them as suggestions on top", async () => {
++    const draft = prefill();
++    const wrapper = await mountWizard({ open: true, initial: draft });
++
++    await tap(wrapper, "room-less-bedroom");
++    await tap(wrapper, "next");
++
++    const carried = carriedQuestIds(draft).length;
++    expect(carried).toBeGreaterThan(10);
++    expect(wrapper.findAll('[data-test="chore-row"][data-custom="true"]')).toHaveLength(carried);
++    await tap(wrapper, "next");
++    await wrapper.get('[data-test="reward"]').setValue("Pizza night");
++    await flushPromises();
++    await tap(wrapper, "next");
++    await tap(wrapper, "submit");
++    expect(retire.mock.calls[0][0]).toHaveLength(carried);
++  });
++});
++
++describe("Moving Out picked on the Start a Project card", () => {
++  it("carries the open moving chores in, as the handover does, and retires the Old House with them", async () => {
++    openQuests.mockResolvedValue(QUESTS);
++    const wrapper = await mountWizard({ open: true });
++
++    await tap(wrapper, "type-moving-out");
++    await buildFromType(wrapper);
++
++    expect(openQuests).toHaveBeenCalledTimes(1);
++    const taken = retire.mock.calls[0][0] as string[];
++    expect(taken.length).toBeGreaterThan(10);
++    expect(start.mock.calls[0][0].chores.filter((chore: { custom?: boolean }) => chore.custom)).toHaveLength(taken.length);
++  });
++
++  it("reads no board for another kind of project", async () => {
++    const wrapper = await mountWizard({ open: true });
++
++    await tap(wrapper, "type-spring-cleaning");
++
++    expect(openQuests).not.toHaveBeenCalled();
++    expect(wrapper.get('[data-test="next"]').attributes("disabled")).toBeUndefined();
++  });
++
++  it("starts from the suggestions when the board cannot be read, and still builds", async () => {
++    openQuests.mockRejectedValue(new Error("no storage"));
++    const wrapper = await mountWizard({ open: true });
++
++    await tap(wrapper, "type-moving-out");
++    await buildFromType(wrapper);
++
++    expect(start).toHaveBeenCalledTimes(1);
++    expect(retire).toHaveBeenCalledWith([]);
++  });
++});
++
++describe("the heroes the dialog handed over", () => {
++  const HANDED = [
++    { id: "mom", name: "Mom", band: "grownup" as const },
++    { id: "kai", name: "Kai", band: "kid" as const },
++    { id: "lia", name: "Lia", band: "out" as const },
++  ];
++
++  it("are the heroes of the whole build: Lia, sitting out in the dialog, is not made a hero of the tower", async () => {
++    const given = answers({ heroes: HANDED, today: undefined, moveDate: dateKey(addDays(new Date(), 40)) });
++    const draft = prefillMovingOut(given, buildMovingPack(given).quests, HANDED);
++    const wrapper = await mountWizard({ open: true, initial: draft, heroes: HANDED });
++
++    await buildFromHouse(wrapper);
++
++    expect(start.mock.calls[0][0].heroes).toEqual(HANDED);
++  });
++
++  it("are not asked for when the wizard opens by itself: the family's profiles are the heroes", async () => {
++    const wrapper = await mountWizard({ open: true, initial: prefill() });
++
++    await buildFromHouse(wrapper);
++
++    expect(start.mock.calls[0][0].heroes.map((hero: { id: string; band: string }) => `${hero.id}:${hero.band}`).sort()).toEqual(["kai:kid", "lia:little", "mom:grownup"]);
++  });
++});
+diff --git a/tests/unit/deleteQuestSettles.spec.ts b/tests/unit/deleteQuestSettles.spec.ts
+new file mode 100644
+index 00000000..e63e9afd
+--- /dev/null
++++ b/tests/unit/deleteQuestSettles.spec.ts
+@@ -0,0 +1,75 @@
++/**
++ * A project chore the Game Master deletes from the quest list may have been the last open chore of its floor: the floor
++ * then reads cleared and the next one must wake, so the project is asked to settle what is ready, without anyone waiting on
++ * it (a plain chore asks nothing, and nothing is asked when the delete failed).
++ */
++import { createPinia, setActivePinia } from "pinia";
++import { deleteQuest } from "@/lib/services/compendium/deleteContent";
++
++const mockCalls: string[] = [];
++let mockDeleteFails = false;
++
++jest.mock("@/lib/services/projects/settleInBackground", () => ({
++  __esModule: true,
++  settleInBackground: () => {
++    mockCalls.push("settle");
++    return Promise.resolve();
++  },
++}));
++
++jest.mock("@/lib/databases/AchievementDb", () => ({
++  __esModule: true,
++  achievementStorage: {},
++  default: class {
++    getTasks = async () => [];
++    setTask = async () => undefined;
++    deleteTask = async (task: { id: string }) => {
++      if (mockDeleteFails) throw new Error("storage is full");
++      mockCalls.push(`deleted ${task.id}`);
++      return [];
++    };
++  },
++}));
++
++jest.mock("@/lib/databases/BestiaryDb", () => ({
++  __esModule: true,
++  beastStorage: {},
++  default: class {
++    getBeasts = async () => [];
++    setBeast = async () => undefined;
++  },
++}));
++
++jest.mock("@/lib/databases/TempleDb", () => ({
++  __esModule: true,
++  templeStorage: {},
++  default: { getAll: async () => [], setTemple: async () => undefined, remove: async () => undefined },
++}));
++
++beforeEach(() => {
++  setActivePinia(createPinia());
++  mockCalls.length = 0;
++  mockDeleteFails = false;
++});
++
++describe("deleteQuest and the tower", () => {
++  it("asks the running project to settle what is ready once a project chore is gone", async () => {
++    await deleteQuest({ id: "pq-spring-cleaning-2027-04-03-declutter:sort:kitchen" });
++
++    expect(mockCalls).toEqual(["deleted pq-spring-cleaning-2027-04-03-declutter:sort:kitchen", "settle"]);
++  });
++
++  it("asks nothing for a chore that is not a project's", async () => {
++    await deleteQuest({ id: "move-sort-closet" });
++
++    expect(mockCalls).toEqual(["deleted move-sort-closet"]);
++  });
++
++  it("asks nothing when the chore could not be deleted", async () => {
++    mockDeleteFails = true;
++
++    await expect(deleteQuest({ id: "pq-spring-cleaning-2027-04-03-declutter:sort:kitchen" })).rejects.toThrow("storage is full");
++
++    expect(mockCalls).toEqual([]);
++  });
++});
+diff --git a/tests/unit/movingOutPrefill.spec.ts b/tests/unit/movingOutPrefill.spec.ts
+index f099b4b6..deaf31e5 100644
+--- a/tests/unit/movingOutPrefill.spec.ts
++++ b/tests/unit/movingOutPrefill.spec.ts
+@@ -5,27 +5,27 @@
+  * whole log stay; and the Hometown spot hides once a Moving Out project stands (oldHouse.ts).
+  */
+ import { addDays } from "date-fns";
+ import AchievementDb, { type Achievement } from "@/lib/databases/AchievementDb";
+ import { QuestLogDb, type QuestLogEntry } from "@/lib/databases/QuestLogDb";
+ import { TempleDb } from "@/lib/databases/TempleDb";
+ import { TempleProgressDb } from "@/lib/databases/TempleProgressDb";
+ import { DEFAULT_MOVING_ROOMS, buildMovingPack } from "@/lib/services/core/packs/movingPack";
+ import { dateKey, nearestDifficulty, parseLocalDate } from "@/lib/services/core/packs/packCommon";
+ import { MOVING_OUT } from "@/lib/services/core/packs/projects/movingOut";
+-import { carriedQuestIds, openMoveQuests, prefillMovingOut } from "@/lib/services/projects/movingOutPrefill";
++import { carriedQuestIds, openMoveQuests, prefillMovingOut, withCarried } from "@/lib/services/projects/movingOutPrefill";
+ import { OLD_HOUSE_ID, showsOldHouse } from "@/lib/services/projects/oldHouse";
+ import { suggestChores } from "@/lib/services/projects/projectChores";
+-import { ROOF_PHASE_ID } from "@/lib/services/projects/projectSchedule";
+-import { readMovingOutPrefill, retireOldHouse } from "@/lib/services/projects/projectService";
++import { ROOF_PHASE_ID, minimumEndOn } from "@/lib/services/projects/projectSchedule";
++import { readMovingOutPrefill, readOpenMoveQuests, retireOldHouse } from "@/lib/services/projects/projectService";
+ import { buildProjectTower } from "@/lib/services/projects/projectTower";
+-import { towerInputOf } from "@/lib/services/projects/projectWizard";
++import { newProjectDraft, towerInputOf, withType } from "@/lib/services/projects/projectWizard";
+ import { SIX, TWELVE, answers } from "./movingHouseFixtures";
+ 
+ jest.mock("@/lib/services/quests/QuestCompletionService", () => ({ applyQuestRewards: jest.fn() }));
+ 
+ const GIVEN = answers();
+ const TODAY = GIVEN.today!;
+ const HEROES = GIVEN.heroes;
+ const PACK = buildMovingPack(GIVEN);
+ const OUT_PHASES = MOVING_OUT.phases.map((phase) => phase.id);
+ 
+@@ -39,21 +39,40 @@ const choreIdOf = (quest: Achievement): string => `${phaseOf(quest)}:custom-${qu
+ const ids = (quests: readonly Achievement[]): string[] => quests.map((quest) => String(quest.id)).sort();
+ 
+ describe("prefillMovingOut", () => {
+   it("opens on Moving Out with the rooms and the basement the family answered", () => {
+     const rooms = { kitchen: 1, bedroom: 2, storage: 1 };
+     const draft = prefillMovingOut({ ...GIVEN, rooms, basement: true }, [], HEROES);
+ 
+     expect(draft.typeId).toBe("moving-out");
+     expect(draft.house.rooms).toEqual(rooms);
+     expect(draft.house.basement).toBe(true);
+-    expect(draft.endOn).toBe(dateKey(addDays(parseLocalDate(TODAY), MOVING_OUT.defaultDays)));
++  });
++
++  it("ends on the move day the parent typed when it lies beyond the earliest end the floors allow", () => {
++    expect(GIVEN.moveDate).toBe("2026-11-20");
++    expect(prefillMovingOut(GIVEN, [], HEROES).endOn).toBe("2026-11-20");
++  });
++
++  it("never ends before the earliest day the floors allow, however near or past the move day is", () => {
++    const earliest = minimumEndOn(MOVING_OUT.phases.length, TODAY);
++
++    expect(prefillMovingOut({ ...GIVEN, moveDate: TODAY }, [], HEROES).endOn).toBe(earliest);
++    expect(prefillMovingOut({ ...GIVEN, moveDate: "2025-01-01" }, [], HEROES).endOn).toBe(earliest);
++  });
++
++  it("ends on the type's usual day when the move day is not a real day", () => {
++    const usual = dateKey(addDays(parseLocalDate(TODAY), MOVING_OUT.defaultDays));
++
++    expect(prefillMovingOut({ ...GIVEN, moveDate: "" }, [], HEROES).endOn).toBe(usual);
++    expect(prefillMovingOut({ ...GIVEN, moveDate: "2026-02-31" }, [], HEROES).endOn).toBe(usual);
++    expect(prefillMovingOut({ ...GIVEN, moveDate: "soon" }, [], HEROES).endOn).toBe(usual);
+   });
+ 
+   it("counts a basement only while storage is ticked, and never changes the answers it was given", () => {
+     const given = { ...GIVEN, rooms: { kitchen: 1 }, basement: true };
+     const draft = prefillMovingOut(given, [], HEROES);
+     draft.house.rooms.kitchen = 9;
+ 
+     expect(draft.house.basement).not.toBe(true);
+     expect(given.rooms).toEqual({ kitchen: 1 });
+   });
+@@ -136,20 +155,52 @@ describe("prefillMovingOut", () => {
+     ["only the little one's chores open", PACK.quests.filter((quest) => quest.assignee.every((id) => id === SIX.id))],
+     ["only the kid's chores open", PACK.quests.filter((quest) => quest.assignee.every((id) => id === TWELVE.id))],
+   ])("makes a draft the wizard builds a tower from: %s", (_label, open) => {
+     const draft = prefillMovingOut(GIVEN, open, HEROES);
+ 
+     const input = towerInputOf(draft, { today: TODAY, now: new Date(2026, 9, 1, 9), heroes: HEROES });
+     expect(() => buildProjectTower(input)).not.toThrow();
+   });
+ });
+ 
++describe("withCarried", () => {
++  /** Moving Out as the Start a Project card fills it: the type's suggestions for the house, nothing carried */
++  const started = () => withType(newProjectDraft(TODAY), "moving-out", { today: TODAY, heroes: HEROES, lastChores: null });
++
++  it("puts the open moving chores on a Moving Out draft the card started, the way the handover does", () => {
++    const draft = started();
++
++    const carried = withCarried(draft, TOWER_QUESTS);
++
++    const handed = prefillMovingOut({ ...GIVEN, rooms: draft.house.rooms }, TOWER_QUESTS, HEROES);
++    expect(carried.chores).toEqual(handed.chores);
++    expect(carried.house).toEqual(draft.house);
++    expect(carried.endOn).toBe(draft.endOn);
++  });
++
++  it("keeps the suggestions on a floor with no open chore, and changes nothing when none is open", () => {
++    const draft = started();
++
++    expect(withCarried(draft, [])).toEqual(draft);
++    const declutter = withCarried(draft, inPhases(["declutter"]));
++    expect(declutter.chores.filter((chore) => chore.phaseId === "quiet")).toEqual(draft.chores.filter((chore) => chore.phaseId === "quiet"));
++    expect(declutter.chores.filter((chore) => chore.phaseId === "declutter").every((chore) => chore.custom)).toBe(true);
++  });
++
++  it("leaves a draft of another project, or with no project, as it is", () => {
++    const spring = withType(newProjectDraft(TODAY), "spring-cleaning", { today: TODAY, heroes: HEROES, lastChores: null });
++
++    expect(withCarried(spring, TOWER_QUESTS)).toBe(spring);
++    expect(withCarried(newProjectDraft(TODAY), TOWER_QUESTS).chores).toEqual([]);
++  });
++});
++
+ const entry = (questId: string, extra: Partial<QuestLogEntry>): QuestLogEntry =>
+   ({ id: `log-${questId}`, questId, userId: "dad", status: "approved", rewardsApplied: true, ...extra }) as QuestLogEntry;
+ 
+ describe("openMoveQuests", () => {
+   const [paid, waiting, rejected, open] = TOWER_QUESTS;
+   const log = [
+     entry(String(paid.id), {}),
+     entry(String(waiting.id), { status: "pending", rewardsApplied: false }),
+     entry(String(rejected.id), { status: "rejected", rewardsApplied: false }),
+   ];
+@@ -238,20 +289,32 @@ beforeEach(async () => {
+     engine: { forgetTempleRun: jest.fn() },
+   };
+   for (const quest of PACK.quests) await stores.quests.set(String(quest.id), quest);
+   await stores.temples.setTemple({ id: OLD_HOUSE_ID, name: "The Old House" } as never);
+   await stores.temples.setTemple({ id: OTHER_TEMPLE, name: "Wind" } as never);
+   await stores.progress.saveProgress({ userId: "twelve", templeId: OLD_HOUSE_ID } as never);
+   await stores.progress.saveProgress({ userId: "six", templeId: OLD_HOUSE_ID } as never);
+   await stores.progress.saveProgress({ userId: "twelve", templeId: OTHER_TEMPLE } as never);
+ });
+ 
++describe("readOpenMoveQuests", () => {
++  it("reads the board and the log: the pack's chores nobody was paid for, and no other chore", async () => {
++    const [paid] = TOWER_QUESTS;
++    await pay(paid, "approved");
++    await stores.quests.set("my-own-chore", { ...paid, id: "my-own-chore" });
++
++    const open = await readOpenMoveQuests(stores as never);
++
++    expect(ids(open)).toEqual(ids(PACK.quests.filter((quest) => quest.id !== paid.id)));
++  });
++});
++
+ describe("readMovingOutPrefill", () => {
+   it("reads the board and the log: a chore that was paid is not carried into the tower", async () => {
+     const [paid] = TOWER_QUESTS;
+     await pay(paid, "approved");
+ 
+     const draft = await readMovingOutPrefill(GIVEN, HEROES, stores as never);
+ 
+     expect(draft.house.rooms).toEqual(GIVEN.rooms);
+     expect(carriedQuestIds(draft)).not.toContain(String(paid.id));
+     expect(carriedQuestIds(draft)).toHaveLength(TOWER_QUESTS.length - 1);
+diff --git a/tests/unit/projectFinish.spec.ts b/tests/unit/projectFinish.spec.ts
+index d2b7464e..41611621 100644
+--- a/tests/unit/projectFinish.spec.ts
++++ b/tests/unit/projectFinish.spec.ts
+@@ -1,47 +1,51 @@
+ /**
+  * What the screens read off a finished project, kept out of them: days early, the trophies (cleared runs, newest
+  * first), which of the two finish moments a hero is still owed, the credits roll's view of a run, the trophy sheet's
+  * view of a run, and the words of the reward reveal. Pure: records, quests and log entries go in.
+  */
+ import type { Achievement } from "@/lib/databases/AchievementDb";
+ import type { QuestLogEntry } from "@/lib/databases/QuestLogDb";
+ import { copyFor } from "@/lib/services/copy/copy";
+ import { VOICES } from "@/lib/services/copy/voices";
++import type { ProjectChore } from "@/lib/services/projects/projectChores";
+ import type { ProjectFloor, ProjectRecord } from "@/lib/services/projects/projectRecord";
+ import { creditHeroesOf, creditsViewOf, daysEarly, finishStepFor, rewardToGive, trophiesOf, trophyOf } from "@/lib/services/projects/projectFinish";
+ import { rewardRevealPrompt } from "@/lib/services/projects/finishPrompts";
+ import { newestCleared } from "@/lib/services/projects/projectProgress";
+ 
+ const floorOf = (floorKey: string, phaseId: string, questIds: string[], extra: Partial<ProjectFloor> = {}): ProjectFloor => ({
+   floorKey,
+   phaseId,
+   window: { phaseId, opensOn: "2027-04-03", dueOn: "2027-04-10" },
+   questIds,
+   ...extra,
+ });
+ 
+-/** Spring Cleaning cleared on the evening of 2027-04-08, two days before its end day */
++/** A chore of the run's list, handed to the heroes given */
++const choreFor = (id: string, ...assignee: string[]): ProjectChore => ({ id, phaseId: "declutter", roomId: "house", name: id, difficulty: 3, assignee });
++
++/** Spring Cleaning cleared on the evening of 2027-04-08, two days before its end day; Twelve and Six had chores in it */
+ const clearedProject = (extra: Partial<ProjectRecord> = {}): ProjectRecord => ({
+   id: "spring-cleaning-2027-04-03",
+   typeId: "spring-cleaning",
+   templeId: "gen-project-spring-cleaning",
+   status: "cleared",
+   startOn: "2027-04-03",
+   endOn: "2027-04-10",
+   house: { rooms: { kitchen: 1 } },
+   floors: [
+     floorOf("1F", "declutter", ["pq-a", "pq-b"], { multiplier: 2, clearedAt: new Date(2027, 3, 4, 12).toISOString() }),
+     floorOf("2F", "deep-clean", ["pq-c"], { multiplier: 1.4, clearedAt: new Date(2027, 3, 6, 12).toISOString() }),
+     floorOf("3F", "roof", ["pq-fin"], { multiplier: 1, clearedAt: new Date(2027, 3, 8, 20).toISOString() }),
+   ],
+-  chores: [],
++  chores: [choreFor("a", "twelve"), choreFor("b", "six"), choreFor("c", "twelve", "six")],
+   reward: { text: "Pizza night", earnedAt: new Date(2027, 3, 8, 20).toISOString(), seenBy: [] },
+   creditsSeenBy: [],
+   clearedAt: new Date(2027, 3, 8, 20).toISOString(),
+   ...extra,
+ });
+ 
+ describe("daysEarly", () => {
+   it("counts the days between the local day it was cleared and the end day", () => {
+     expect(daysEarly(clearedProject())).toBe(2);
+   });
+@@ -128,20 +132,32 @@ describe("finishStepFor", () => {
+   it("asks each hero for themselves", () => {
+     const project = clearedProject({ reward: { text: "Pizza night", seenBy: ["twelve"] }, creditsSeenBy: ["twelve"] });
+     expect(finishStepFor(project, "six")).toBe("reward");
+     expect(finishStepFor(project, "twelve")).toBeNull();
+   });
+ 
+   it("owes the reward reveal to a hero who has watched the credits but not been told of the reward", () => {
+     expect(finishStepFor(clearedProject({ creditsSeenBy: ["six"] }), "six")).toBe("reward");
+   });
+ 
++  it("owes nothing to a hero who had no chore in the run, such as a profile added months later", () => {
++    const project = clearedProject();
++    expect(finishStepFor(project, "late")).toBeNull();
++    expect(finishStepFor(clearedProject({ chores: [] }), "twelve")).toBeNull();
++  });
++
++  it("owes it to a hero who was given a chore alone or with others, a team chore included", () => {
++    const project = clearedProject({ chores: [choreFor("a", "mom"), choreFor("b", "twelve", "six", "dad")] });
++    for (const hero of ["mom", "twelve", "six", "dad"]) expect(finishStepFor(project, hero)).toBe("reward");
++    expect(finishStepFor(project, "other")).toBeNull();
++  });
++
+   it("owes nothing before the roof is beaten, or without a project", () => {
+     expect(finishStepFor(clearedProject({ status: "active", clearedAt: undefined }), "six")).toBeNull();
+     expect(finishStepFor(clearedProject({ status: "abandoned" }), "six")).toBeNull();
+     expect(finishStepFor(null, "six")).toBeNull();
+   });
+ });
+ 
+ describe("creditHeroesOf", () => {
+   it("takes a hero's nickname, else first name, else full name, and their class", () => {
+     const profiles = [
+diff --git a/tests/unit/projectProgress.spec.ts b/tests/unit/projectProgress.spec.ts
+index 06a7d313..463dcec1 100644
+--- a/tests/unit/projectProgress.spec.ts
++++ b/tests/unit/projectProgress.spec.ts
+@@ -233,38 +233,73 @@ describe("settleFloor", () => {
+ 
+   it("settles a floor once", () => {
+     const first = settleFloor(projectOf(), "1F", QUESTS(), bothPaidOn(4), NOW)!;
+     expect(settleFloor(first.project, "1F", QUESTS(), bothPaidOn(4), NOW)).toBeNull();
+   });
+ 
+   it("knows no floor it does not have", () => {
+     expect(settleFloor(projectOf(), "9F", QUESTS(), [], NOW)).toBeNull();
+   });
+ 
++  it("settles nothing when none of the project's quests was read", () => {
++    expect(settleFloor(projectOf(), "1F", [], [], NOW)).toBeNull();
++  });
++
+   it("gives the part that does not divide to the hero who cleared the floor last", () => {
+     // x1.5 of 300 XP and 30 GP is 150 XP and 15 GP: 75 and 7 each, and the odd gold piece goes to ben
+     const settled = settleFloor(projectOf(), "1F", QUESTS(), [entryOf("pq-a", "ann", april(5, 9)), entryOf("pq-b", "ben", april(5, 17))], NOW)!;
+     expect(settled.grants).toEqual({ ann: { xp: 75, gp: 7 }, ben: { xp: 75, gp: 8 } });
+   });
+ 
+   it("counts a team chore once, however many heroes were paid for it", () => {
+     const team = [
+       entryOf("pq-a", "ann", april(4)),
+       entryOf("pq-a", "ben", april(4)),
+       entryOf("pq-a", "cat", april(4)),
+       entryOf("pq-b", "ann", april(4)),
+     ];
+     const settled = settleFloor(projectOf(), "1F", QUESTS(), team, NOW)!;
+     // the same 300 XP and 30 GP pool, now among three
+     expect(settled.grants).toEqual({ ann: { xp: 100, gp: 10 }, ben: { xp: 100, gp: 10 }, cat: { xp: 100, gp: 10 } });
+   });
+ 
++  it("counts every assignee of a paid team chore as a worker, though only the hero who claimed it was paid", () => {
++    const quests = QUESTS();
++    quests[0] = questOf("pq-a", "1F", 200, 20, { type: "collaborate", assignee: ["ann", "ben", "cat"] });
++    const paid = [entryOf("pq-a", "ann", april(4)), entryOf("pq-b", "ben", april(4, 13))];
++
++    const settled = settleFloor(projectOf(), "1F", quests, paid, NOW)!;
++
++    // the 300 XP and 30 GP pool among the three of the team (ben is both on it and the claimer of the other chore)
++    expect(settled.grants).toEqual({ ann: { xp: 100, gp: 10 }, ben: { xp: 100, gp: 10 }, cat: { xp: 100, gp: 10 } });
++  });
++
++  it("gives the part that does not divide to the hero who cleared the floor last, a team chore's assignees among the workers", () => {
++    const quests = QUESTS();
++    quests[0] = questOf("pq-a", "1F", 200, 20, { type: "collaborate", assignee: ["ann", "ben", "cat"] });
++    // x1.5: a 150 XP and 15 GP pool among ann, ben, cat and dan (who claimed pq-b last): 37 and 3 each, the odd 2 XP and 3 GP to dan
++    const paid = [entryOf("pq-a", "ann", april(5, 9)), entryOf("pq-b", "dan", april(5, 17))];
++
++    const settled = settleFloor(projectOf(), "1F", quests, paid, NOW)!;
++
++    expect(settled.grants).toEqual({ ann: { xp: 37, gp: 3 }, ben: { xp: 37, gp: 3 }, cat: { xp: 37, gp: 3 }, dan: { xp: 39, gp: 6 } });
++  });
++
++  it("does not make workers of the assignees of a chore that is not a team chore", () => {
++    const quests = QUESTS();
++    quests[0] = questOf("pq-a", "1F", 200, 20, { type: "individual", assignee: ["ann", "ben", "cat"] });
++
++    const settled = settleFloor(projectOf(), "1F", quests, bothPaidOn(4), NOW)!;
++
++    expect(Object.keys(settled.grants).sort()).toEqual(["ann", "ben"]);
++  });
++
+   it("pays no bonus on a floor cleared on its last day, but still settles it", () => {
+     const settled = settleFloor(projectOf(), "1F", QUESTS(), bothPaidOn(6), NOW)!;
+     expect(settled.grants).toEqual({});
+     const floor = floorByKey(settled.project, "1F");
+     expect(floor.multiplier).toBe(1);
+     expect(floor.clearedAt).toBe(NOW.toISOString());
+     expect(settled.wake).toBe("2F");
+   });
+ 
+   it("does not count a held claim as work on the floor", () => {
+@@ -420,20 +455,41 @@ describe("settleReady", () => {
+         floorOf("3F", "roof", SECOND, ["pq-fin"], { wokenAt: "x" }),
+       ],
+     });
+     const settled = settleReady(project, QUESTS(), [entryOf("pq-fin", "ann", april(9))], NOW)!;
+     expect(settled.finished).toBe(true);
+     expect(settled.wake).toBeUndefined();
+     expect(settled.project.status).toBe("cleared");
+     expect(settled.project.reward.earnedAt).toBe(NOW.toISOString());
+   });
+ 
++  it("settles nothing when the quest read comes back with none of the project's quests, so no floor reads cleared and no project finishes", () => {
++    expect(settleReady(stuck(), [], paidBoth(), NOW)).toBeNull();
++    const roofAwake = projectOf({
++      floors: [
++        floorOf("1F", "sort", FIRST, ["pq-a", "pq-b"], { wokenAt: "x", clearedAt: "2027-04-04T12:00:00.000Z", multiplier: 2 }),
++        floorOf("2F", "clean", SECOND, ["pq-c"], { wokenAt: "x", clearedAt: "2027-04-08T12:00:00.000Z", multiplier: 1.5 }),
++        floorOf("3F", "roof", SECOND, ["pq-fin"], { wokenAt: "x" }),
++      ],
++    });
++    expect(settleReady(roofAwake, [], [], NOW)).toBeNull();
++    // quests of another project are as good as none
++    const others = [questOf("pq-x", "1F", 100, 10, { project: { projectId: "moving-out-2027-01-01", floor: "1F", dueOn: "2027-04-06" } })];
++    expect(settleReady(stuck(), others, paidBoth(), NOW)).toBeNull();
++  });
++
++  it("still settles a floor emptied by deleting its chores while the project has others", () => {
++    const quests = QUESTS().filter((quest) => quest.id === "pq-fin");
++    const settled = settleReady(projectOf(), quests, [], NOW)!;
++    expect(settled.floors.map((floor) => floor.floorKey)).toEqual(["1F"]);
++  });
++
+   it("settles nothing for a project that is no longer running", () => {
+     expect(settleReady({ ...stuck(), status: "abandoned" }, QUESTS(), paidBoth(), NOW)).toBeNull();
+     expect(settleReady({ ...stuck(), status: "cleared" }, QUESTS(), paidBoth(), NOW)).toBeNull();
+   });
+ 
+   it("does not touch the record it was given", () => {
+     const project = stuck();
+     settleReady(project, QUESTS(), paidBoth(), NOW);
+     expect(project).toEqual(stuck());
+   });
+diff --git a/tests/unit/projectWizardCarried.spec.ts b/tests/unit/projectWizardCarried.spec.ts
+new file mode 100644
+index 00000000..038db566
+--- /dev/null
++++ b/tests/unit/projectWizardCarried.spec.ts
+@@ -0,0 +1,101 @@
++/**
++ * What a change of rooms does to the chores the Game Master has in the wizard's list (projectWizard.withHouse): the
++ * suggestions are made again for the new rooms, but a chore carried from the board (Moving Out from the Moving House
++ * dialog) and a chore the Game Master added stay, and a floor that holds carried chores is not suggested again.
++ */
++import { buildMovingPack } from "@/lib/services/core/packs/movingPack";
++import type { PackHero } from "@/lib/services/core/packs/packCommon";
++import { MOVING_OUT } from "@/lib/services/core/packs/projects/movingOut";
++import { PROJECT_TYPES } from "@/lib/services/core/packs/projects";
++import { carriedQuestIds, prefillMovingOut } from "@/lib/services/projects/movingOutPrefill";
++import { WHOLE_HOUSE_ID, choresFromLastRun, suggestChores } from "@/lib/services/projects/projectChores";
++import type { ProjectChore } from "@/lib/services/projects/projectChores";
++import { addChore, newProjectDraft, withHouse, withType } from "@/lib/services/projects/projectWizard";
++import { SIX, TWELVE, PARENT, answers } from "./movingHouseFixtures";
++
++const TODAY = "2026-10-01";
++const HEROES: PackHero[] = [PARENT, TWELVE, SIX];
++const GIVEN = answers({ today: TODAY });
++const QUESTS = buildMovingPack(GIVEN).quests;
++const OUT_PHASES = MOVING_OUT.phases.map((phase) => phase.id);
++const phaseOf = (quest: { categoryId: string }): string => quest.categoryId.replace("cat-move-", "");
++const TOWER_QUESTS = QUESTS.filter((quest) => OUT_PHASES.includes(phaseOf(quest)));
++const SMALLER = { rooms: { kitchen: 1 } };
++
++const context = (lastChores: readonly ProjectChore[] | null = null) => ({ today: TODAY, heroes: HEROES, lastChores });
++const sorted = (ids: string[]): string[] => [...ids].sort();
++
++describe("changing the rooms of a draft with chores carried from the board", () => {
++  it("keeps every carried chore, and suggests nothing again on a floor that holds them", () => {
++    const draft = prefillMovingOut(GIVEN, TOWER_QUESTS, HEROES);
++
++    const after = withHouse(draft, SMALLER, context());
++
++    expect(sorted(carriedQuestIds(after))).toEqual(sorted(carriedQuestIds(draft)));
++    expect(carriedQuestIds(after).length).toBeGreaterThan(10);
++    const floorsHoldingThem = new Set(after.chores.filter((chore) => chore.custom).map((chore) => chore.phaseId));
++    for (const chore of after.chores) {
++      if (floorsHoldingThem.has(chore.phaseId)) expect(chore.custom).toBe(true);
++    }
++  });
++
++  it("suggests again, for the new rooms, the floors that hold no carried chore, and keeps the finale", () => {
++    const declutter = TOWER_QUESTS.filter((quest) => phaseOf(quest) === "declutter");
++    const draft = prefillMovingOut(GIVEN, declutter, HEROES);
++
++    const after = withHouse(draft, SMALLER, context());
++
++    const suggested = suggestChores(MOVING_OUT, SMALLER, HEROES);
++    for (const phase of ["quiet", "living", "last", "roof"]) {
++      expect(after.chores.filter((chore) => chore.phaseId === phase)).toEqual(suggested.filter((chore) => chore.phaseId === phase));
++    }
++    expect(sorted(carriedQuestIds(after))).toEqual(sorted(declutter.map((quest) => String(quest.id))));
++  });
++
++  it("keeps the floors in order, the finale last", () => {
++    const draft = prefillMovingOut(GIVEN, TOWER_QUESTS, HEROES);
++
++    const after = withHouse(draft, SMALLER, context());
++
++    const order = [...OUT_PHASES, "roof"];
++    const ranks = after.chores.map((chore) => order.indexOf(chore.phaseId));
++    expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
++    expect(after.chores.filter((chore) => chore.phaseId === "roof")).toHaveLength(1);
++  });
++});
++
++describe("changing the rooms of a draft with the Game Master's own chores", () => {
++  const SPRING = PROJECT_TYPES["spring-cleaning"];
++  const picked = () => withType(newProjectDraft(TODAY), "spring-cleaning", context());
++
++  it("keeps a chore they added, last on its floor, while the floor's suggestions are made for the new rooms", () => {
++    const added = addChore(picked(), "declutter", "Wash the dog", HEROES);
++
++    const after = withHouse(added, SMALLER, context());
++
++    const onFloor = after.chores.filter((chore) => chore.phaseId === "declutter");
++    expect(onFloor[onFloor.length - 1]).toMatchObject({ name: "Wash the dog", custom: true });
++    expect(onFloor.filter((chore) => !chore.custom)).toEqual(suggestChores(SPRING, SMALLER, HEROES).filter((chore) => chore.phaseId === "declutter"));
++  });
++
++  it("does not double the own chores of a re-run, which the last run's list brings back itself", () => {
++    const last = addChore(picked(), "declutter", "Wash the dog", HEROES).chores;
++    const draft = withType(newProjectDraft(TODAY), "spring-cleaning", context(last));
++    expect(draft.chores.filter((chore) => chore.name === "Wash the dog")).toHaveLength(1);
++
++    const after = withHouse(draft, SMALLER, context(last));
++
++    expect(after.chores.filter((chore) => chore.name === "Wash the dog")).toHaveLength(1);
++    // none is dropped and none is added: the list is the last run's, moved into the rooms the house has
++    expect(after.chores).toHaveLength(choresFromLastRun(last, HEROES).length);
++  });
++
++  it("brings a kept chore whose room is gone into the Whole House", () => {
++    const added = addChore(picked(), "declutter", "Clear the third bedroom", HEROES);
++    const inRoom = { ...added, chores: added.chores.map((chore) => (chore.custom ? { ...chore, roomId: "bedroom-3" } : chore)) };
++
++    const after = withHouse(inRoom, SMALLER, context());
++
++    expect(after.chores.find((chore) => chore.custom)?.roomId).toBe(WHOLE_HOUSE_ID);
++  });
++});
+diff --git a/tests/unit/settleInBackground.spec.ts b/tests/unit/settleInBackground.spec.ts
+new file mode 100644
+index 00000000..753c7da5
+--- /dev/null
++++ b/tests/unit/settleInBackground.spec.ts
+@@ -0,0 +1,38 @@
++/**
++ * Asking the running project to settle what is ready from a screen that changes the board without paying a chore (a chore
++ * deleted from the quest list, a hero's quest board opening): it settles only while a project runs and never fails (the
++ * callers do not wait on it: `void settleInBackground()`).
++ */
++import { settleInBackground } from "@/lib/services/projects/settleInBackground";
++
++jest.mock("@/lib/databases/ProjectDb", () => ({ __esModule: true, getProjectDb: jest.fn() }));
++jest.mock("@/lib/utils/debug", () => ({ __esModule: true, default: { warn: jest.fn(), log: jest.fn(), error: jest.fn() } }));
++
++const asks = (isRunning: boolean) => ({ isRunning: jest.fn(async () => isRunning), settle: jest.fn(async () => null) });
++
++describe("settleInBackground", () => {
++  it("asks the project to settle what is ready while one is running", async () => {
++    const live = asks(true);
++
++    await settleInBackground(live);
++
++    expect(live.settle).toHaveBeenCalledTimes(1);
++  });
++
++  it("asks nothing of the tower builder when no project is running", async () => {
++    const live = asks(false);
++
++    await settleInBackground(live);
++
++    expect(live.settle).not.toHaveBeenCalled();
++  });
++
++  it("never fails: a settling that throws, or a project that cannot be read, is said and left", async () => {
++    const broken = { isRunning: jest.fn(async () => true), settle: jest.fn(async () => Promise.reject(new Error("storage is full"))) };
++    const unreadable = { isRunning: jest.fn(async () => Promise.reject(new Error("no storage"))), settle: jest.fn(async () => null) };
++
++    await expect(settleInBackground(broken)).resolves.toBeUndefined();
++    await expect(settleInBackground(unreadable)).resolves.toBeUndefined();
++    expect(unreadable.settle).not.toHaveBeenCalled();
++  });
++});
+diff --git a/tests/unit/useProjectFinish.spec.ts b/tests/unit/useProjectFinish.spec.ts
+index 2431c054..ff78b2d2 100644
+--- a/tests/unit/useProjectFinish.spec.ts
++++ b/tests/unit/useProjectFinish.spec.ts
+@@ -39,21 +39,22 @@ const seen = markSeen as jest.Mock;
+ 
+ const clearedRun = (extra: Partial<ProjectRecord> = {}): ProjectRecord => ({
+   id: "spring-cleaning-2027-04-03",
+   typeId: "spring-cleaning",
+   templeId: "gen-project-spring-cleaning",
+   status: "cleared",
+   startOn: "2027-04-03",
+   endOn: "2027-04-10",
+   house: { rooms: { kitchen: 1 } },
+   floors: [{ floorKey: "1F", phaseId: "roof", window: { phaseId: "roof", opensOn: "2027-04-03", dueOn: "2027-04-10" }, questIds: ["pq-a"] }],
+-  chores: [],
++  // Twelve, Six and Late had chores in the run; Newcomer's profile was added after it
++  chores: ["twelve", "six", "late"].map((hero) => ({ id: `a-${hero}`, phaseId: "roof", roomId: "roof", name: "A chore", difficulty: 3, assignee: [hero] })),
+   reward: { text: "Pizza night", earnedAt: "2027-04-08T20:00:00.000Z", seenBy: [] },
+   creditsSeenBy: [],
+   clearedAt: "2027-04-08T20:00:00.000Z",
+   ...extra,
+ });
+ 
+ /** The record the stub service keeps: it remembers who was told, as the real one does */
+ let current: ProjectRecord | null;
+ 
+ const hostOf = (heroId: string) =>
+@@ -122,20 +123,29 @@ describe("the reward reveal on opening the portal", () => {
+     seen.mockRejectedValue(new Error("no storage"));
+     const wrapper = await mountFor();
+     expect(vm(wrapper).finishPrompt).toBeNull();
+   });
+ 
+   it("reads in the hero's own voice", async () => {
+     const wrapper = await mountFor("six");
+     expect(vm(wrapper).finishPrompt?.options.title).toBe("You won a prize!");
+   });
+ 
++  it("shows nothing to a hero who had no chore in the run, such as a profile added months later", async () => {
++    useUserStore().addUser({ id: "newcomer", isAdult: false, name: { first: "New", nick: "New" } } as never);
++    const wrapper = await mountFor("newcomer");
++
++    expect(vm(wrapper).finishPrompt).toBeNull();
++    expect(vm(wrapper).credits).toBeNull();
++    expect(seen).not.toHaveBeenCalled();
++  });
++
+   it("shows nothing to a hero who was already told, and nothing before the roof is beaten", async () => {
+     current = clearedRun({ reward: { text: "Pizza night", seenBy: ["twelve"] }, creditsSeenBy: ["twelve"] });
+     expect(vm(await mountFor()).finishPrompt).toBeNull();
+     expect(seen).not.toHaveBeenCalled();
+ 
+     current = clearedRun({ status: "active", clearedAt: undefined });
+     expect(vm(await mountFor()).finishPrompt).toBeNull();
+     current = null;
+     expect(vm(await mountFor()).finishPrompt).toBeNull();
+   });

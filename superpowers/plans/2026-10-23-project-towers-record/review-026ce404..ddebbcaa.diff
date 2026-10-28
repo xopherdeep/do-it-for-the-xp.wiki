@@ -1,0 +1,391 @@
+# Review package: 026ce404..HEAD
+
+## Commits
+ddebbcaa feat(quests): project quests: hidden until their floor wakes, due on project.dueOn (project towers T1)
+
+## Files changed
+ src/lib/databases/AchievementDb.ts            |  16 ++++
+ src/lib/engine/quests/QuestSchedule.ts        |  32 ++++++-
+ src/lib/services/quests/QuestList.ts          |   4 +-
+ tests/unit/QuestScheduleProjectQuests.spec.ts | 126 ++++++++++++++++++++++++++
+ 4 files changed, 172 insertions(+), 6 deletions(-)
+
+## Diff
+diff --git a/src/lib/databases/AchievementDb.ts b/src/lib/databases/AchievementDb.ts
+index e53ab18e..001e7fed 100644
+--- a/src/lib/databases/AchievementDb.ts
++++ b/src/lib/databases/AchievementDb.ts
+@@ -7,20 +7,34 @@ import { Drivers, Storage } from "@ionic/storage";
+ export const achievementStorage = new Storage({
+   name: "__achievements",
+   driverOrder: [Drivers.IndexedDB, Drivers.LocalStorage],
+ });
+ 
+ export const achievementCategoryStorage = new Storage({
+   name: "__achievementCategories",
+   driverOrder: [Drivers.IndexedDB, Drivers.LocalStorage],
+ });
+ 
++/**
++ * What ties a quest to a project tower (services/projects): the project, the tower floor it belongs to, and the
++ * phase date it is due on. The quest sleeps (QuestSchedule.isQuestActiveOn) until the floor wakes and `wokenAt` is set.
++ */
++export interface ProjectQuestLink {
++  projectId: string;
++  /** The tower floor ("1F", "2F") the quest belongs to */
++  floor: string;
++  /** The day (YYYY-MM-DD, local) the quest is due, at the quest's `dueByTime` */
++  dueOn: string;
++  /** ISO time the floor woke the quest; absent while the quest sleeps */
++  wokenAt?: string;
++}
++
+ export interface Achievement {
+   // achievement
+   id: any;
+   achievementName: string;
+   categoryId: string;
+   imageUrl?: string;
+   localImage?: string;
+   bonusAchievement: boolean;
+   requiresApproval: boolean;
+   /** Ask for a photo when the hero claims it (claimPhotos.ts). Forces approval on: a photo chore is always reviewed. */
+@@ -66,20 +80,22 @@ export interface Achievement {
+   estimatedMinutes?: number;
+   xp: number;
+   gp: number;
+   ap: number;
+   // meta
+   adventureType: string;
+   /** Saved while still incomplete in the Compendium: heroes never see a draft (QuestEngine.filterQuests) */
+   draft?: boolean;
+   /** The hero who made the quest with the Quest Wizard (questWizard.ts). Absent on quests from the Compendium or a pack. */
+   createdBy?: string;
++  /** Set on a project chore: a one-off quest that stays hidden until its tower floor wakes and is due on `project.dueOn` */
++  project?: ProjectQuestLink;
+ }
+ 
+ export interface AchievementCategoryInterface {
+   id: string;
+   name: string;
+ }
+ 
+ export class AchievementCategoryDb extends DbStorageApi {
+   public async setCategory(category: AchievementCategoryInterface) {
+     await this.set(category.id, category);
+diff --git a/src/lib/engine/quests/QuestSchedule.ts b/src/lib/engine/quests/QuestSchedule.ts
+index b7d19083..6693bedf 100644
+--- a/src/lib/engine/quests/QuestSchedule.ts
++++ b/src/lib/engine/quests/QuestSchedule.ts
+@@ -2,21 +2,22 @@ import {
+   addDays,
+   addMonths,
+   addYears,
+   differenceInCalendarDays,
+   differenceInCalendarMonths,
+   differenceInCalendarYears,
+   format,
+   set,
+   startOfDay,
+ } from "date-fns";
+-import type { Achievement } from "@/lib/databases/AchievementDb";
++import type { Achievement, ProjectQuestLink } from "@/lib/databases/AchievementDb";
++import { parseLocalDate } from "@/lib/services/core/packs/heroAge";
+ import { copyFor } from "@/lib/services/copy/copy";
+ import type { Voice } from "@/lib/services/copy/voices";
+ import type { QuestLogEntry } from "@/lib/databases/QuestLogDb";
+ 
+ /**
+  * Pure schedule rules for quests. No storage, no Vue.
+  *
+  * A quest is "open" for a hero on a given day when that day falls inside one of the
+  * quest's completion windows and the hero has fewer completions in that window than
+  * the window allows:
+@@ -32,25 +33,33 @@ export type QuestScheduleFields = Pick<
+   | "id"
+   | "basicSchedule"
+   | "customFrequency"
+   | "customPeriodType"
+   | "customPeriodNumber"
+   | "repeatOnDays"
+   | "showDailyUntilComplete"
+   | "startsOn"
+   | "endsOn"
+   | "timesOfDay"
++  | "project"
+ >;
+ 
+ /** What the schedule rules read off a quest; a record that leaves its schedule out reads as a daily quest. */
+ export type QuestScheduleInput = Pick<QuestScheduleFields, "id"> & Partial<QuestScheduleFields>;
+ 
++/**
++ * True for a project chore: a one-off quest tied to a tower floor (`project`). It sleeps until its floor wakes
++ * and is due on its phase's date, whatever `startsOn` says.
++ */
++export const isProjectQuest = (quest: Pick<Achievement, "project">): quest is Achievement & { project: ProjectQuestLink } =>
++  Boolean(quest.project);
++
+ /** What the due-date rule reads: the schedule and the due time. */
+ export type QuestDeadlineFields = QuestScheduleInput & Pick<Achievement, "id" | "dueByTime">;
+ 
+ /** Who a quest is for: its assignment type and its assignees. */
+ export type QuestPartyFields = Partial<Pick<Achievement, "type" | "assignee">>;
+ 
+ /**
+  * Team Effort (`collaborate`) and Rat Race (`compete`) are shared: one assignee's clear fills the window for every
+  * assignee, and only the hero who did it is paid. Solo, Rotate and Open Bounty quests count per hero.
+  */
+@@ -210,35 +219,42 @@ export const isDayOff = (effects: HeroQuestEffects | undefined, now: Date): bool
+   return Boolean(until && now < until);
+ };
+ 
+ /** True while an old saved pause (nothing writes one now) holds every deadline still. */
+ export const isSchedulePaused = (effects: HeroQuestEffects | undefined, now: Date): boolean => {
+   const from = parseDate(effects?.pause?.from);
+   const until = parseDate(effects?.pause?.until);
+   return Boolean(from && until && from <= now && now < until);
+ };
+ 
++/** The one day a one-off quest is due: a project chore's phase date, else the day it starts, else `day`. */
++const oneOffDueDayOf = (quest: QuestDeadlineFields, day: Date): Date => {
++  if (isProjectQuest(quest)) return parseLocalDate(quest.project.dueOn);
++  const starts = parseDate(quest.startsOn);
++  return starts ? startOfDay(starts) : day;
++};
++
+ /**
+  * The calendar day the quest's deadline falls on, seen from `date`. This is the one due-date rule: the board's
+  * `overdue`, the list, the due-soon and overdue alerts and the Extra Time Power all read it through effectiveDeadline.
+- * - once: the day it starts (its only due day), else `date`'s day; snoozed on that day (the Snooze Power, or an
++ * - once: the day it starts (its only due day), else `date`'s day; a project chore is due on its phase's date
++ *   (`project.dueOn`) instead; snoozed on that day (the Snooze Power, or an
+  *   old save's Silver Arrow), the day after it, since the snooze only hides the day it was cast on;
+  * - a window that spans several days (weekly without listed weekdays, custom periods): the window's last day,
+  *   or the day the quest ends when that comes first;
+  * - a one-day window (daily, a listed weekday, an old saved pull-in) or no window at all: `date`'s day.
+  */
+ export const deadlineDayOf = (quest: QuestDeadlineFields, effects: HeroQuestEffects | undefined, date: Date): Date => {
+   const day = startOfDay(date);
+-  const isOneOff = quest.basicSchedule === "once";
++  const isOneOff = quest.basicSchedule === "once" || isProjectQuest(quest);
+   if (isOneOff) {
+-    const starts = parseDate(quest.startsOn);
+-    const dueDay = starts ? startOfDay(starts) : day;
++    const dueDay = oneOffDueDayOf(quest, day);
+     const isSnoozedOnDueDay = effects?.snoozedOn?.[quest.id] === dayKeyOf(dueDay);
+     return isSnoozedOnDueDay ? addDays(dueDay, 1) : dueDay;
+   }
+   const window = getEffectiveWindow(quest, effects, date);
+   if (!window) return day;
+   const lastDay = addDays(window.end, -1);
+   const ends = parseDate(quest.endsOn);
+   const endsBeforeLastDay = ends && startOfDay(ends) < lastDay;
+   return endsBeforeLastDay ? startOfDay(ends) : lastDay;
+ };
+@@ -272,21 +288,27 @@ export const effectiveDeadline = (
+ export const isQuestOverdue = (
+   quest: QuestDeadlineFields,
+   effects: HeroQuestEffects | undefined,
+   now: Date
+ ): boolean => {
+   if (isSchedulePaused(effects, now)) return false;
+   const deadline = effectiveDeadline(quest, effects, now);
+   return Boolean(deadline && now > deadline);
+ };
+ 
++/**
++ * True when the quest is on the board's calendar on `date`: it has started and not yet ended. A project chore
++ * ignores its dates: it is active from the moment its floor wakes (`project.wokenAt`) and stays so past its due
++ * day, so it can be late.
++ */
+ export const isQuestActiveOn = (quest: QuestScheduleInput, date: Date): boolean => {
++  if (isProjectQuest(quest)) return Boolean(quest.project.wokenAt);
+   const day = startOfDay(date);
+   const starts = parseDate(quest.startsOn);
+   const isBeforeStart = starts && startOfDay(starts) > day;
+   if (isBeforeStart) return false;
+   const ends = parseDate(quest.endsOn);
+   const isPastEnd = ends && startOfDay(ends) < day;
+   if (isPastEnd) return false;
+   return true;
+ };
+ 
+diff --git a/src/lib/services/quests/QuestList.ts b/src/lib/services/quests/QuestList.ts
+index 42d11e21..2763114d 100644
+--- a/src/lib/services/quests/QuestList.ts
++++ b/src/lib/services/quests/QuestList.ts
+@@ -1,18 +1,18 @@
+ import { addDays, differenceInCalendarDays, format, isSameDay, startOfDay } from "date-fns";
+ import type { Achievement } from "@/lib/databases/AchievementDb";
+ import type { QuestRewards } from "@/lib/databases/QuestLogDb";
+ import type { QuestBoardItem } from "@/lib/engine/quests/QuestEngine";
+ import type { SentBack } from "./sentBack";
+ import { hideDrafts, isDraft, type DraftLike } from "./questDrafts";
+ import { suggestedRewards } from "./sizeRewards";
+-import { effectiveDeadline, isSharedQuest, type HeroQuestEffects } from "@/lib/engine/quests/QuestSchedule";
++import { effectiveDeadline, isProjectQuest, isSharedQuest, type HeroQuestEffects } from "@/lib/engine/quests/QuestSchedule";
+ 
+ /**
+  * The quest log as a plain to-do list. Pure: no storage, no Vue.
+  *
+  * `questListFor` turns the hero's quest board (system quests and ad-hoc tasks alike) into rows with
+  * the assignee's nick, the due time, a status and the rewards, sorted the way a to-do list reads:
+  * overdue -> due soon (open, earliest deadline first) -> later (not due yet) -> pending -> done.
+  * A shared quest another assignee cleared reads "Done by Mia".
+  *
+  * A draft (a quest the Game Master has not made Ready, questDrafts.ts) is never a row: `questListFor` leaves it out,
+@@ -171,20 +171,22 @@ export const doneByLabelFor = (item: QuestBoardItem, userId: string, users: Fami
+ };
+ 
+ const isWorkableStatus = (status: QuestListStatus): boolean => status === "open" || status === "overdue";
+ 
+ const statusOf = (item: QuestBoardItem, due: Date | null, date: Date): QuestListStatus | null => {
+   const { quest, status, pending, overdue } = item;
+   const isDone = status === "done";
+   if (isDone) return pending ? "pending" : "done";
+   const isOpen = status === "open";
+   if (isOpen) return overdue || (isOnce(quest) && due !== null && date > due) ? "overdue" : "open";
++  // A project chore whose floor sleeps is not a task yet, whatever its startsOn says: it lists when the floor wakes
++  if (isProjectQuest(quest)) return null;
+   // Not due today: an upcoming one-off task still belongs on the list; recurring quests wait for their day
+   const starts = parseDate(quest.startsOn);
+   return isOnce(quest) && starts && startOfDay(starts) > startOfDay(date) ? "later" : null;
+ };
+ 
+ const compareRows = (a: QuestListRow, b: QuestListRow): number => {
+   const rank = STATUS_RANK[a.status] - STATUS_RANK[b.status];
+   if (rank) return rank;
+   const dueA = a.due;
+   const dueB = b.due;
+diff --git a/tests/unit/QuestScheduleProjectQuests.spec.ts b/tests/unit/QuestScheduleProjectQuests.spec.ts
+new file mode 100644
+index 00000000..46d081b7
+--- /dev/null
++++ b/tests/unit/QuestScheduleProjectQuests.spec.ts
+@@ -0,0 +1,126 @@
++import AchievementDb from "@/lib/databases/AchievementDb";
++import type { Achievement, ProjectQuestLink } from "@/lib/databases/AchievementDb";
++import {
++  deadlineDayOf,
++  effectiveDeadline,
++  getEffectiveWindow,
++  isProjectQuest,
++  isQuestActiveOn,
++  isQuestOverdue,
++} from "@/lib/engine/quests/QuestSchedule";
++import type { QuestBoardItem } from "@/lib/engine/quests/QuestEngine";
++import { questListFor } from "@/lib/services/quests/QuestList";
++
++// A project chore is a one-off quest tied to a tower floor: asleep until the floor wakes, due on its phase's date.
++// Calendar facts used below: 2027-04-03 is a Saturday, 2027-04-09 is a Friday.
++const base: Achievement = {
++  ...AchievementDb.getDefault(),
++  id: "pq-x",
++  basicSchedule: "once",
++  startsOn: "2027-04-03",
++  dueByTime: "20:00",
++};
++
++const link = (patch: Partial<ProjectQuestLink> = {}): ProjectQuestLink => ({
++  projectId: "p",
++  floor: "2F",
++  dueOn: "2027-04-09",
++  ...patch,
++});
++
++const projectQuest = (patch: Partial<ProjectQuestLink> = {}): Achievement => ({ ...base, project: link(patch) });
++
++describe("project quests", () => {
++  it("hides a project quest until its floor wakes", () => {
++    expect(isQuestActiveOn(projectQuest(), new Date(2027, 3, 5))).toBe(false);
++  });
++
++  it("stays hidden before and after its dates while its floor sleeps", () => {
++    expect(isQuestActiveOn(projectQuest(), new Date(2027, 3, 1))).toBe(false);
++    expect(isQuestActiveOn(projectQuest(), new Date(2027, 3, 12))).toBe(false);
++  });
++
++  it("shows a woken project quest before its startsOn", () => {
++    const woken = projectQuest({ wokenAt: "2027-04-01T10:00:00Z" });
++    expect(isQuestActiveOn(woken, new Date(2027, 3, 1))).toBe(true);
++  });
++
++  it("keeps a woken project quest on the board past its due date, so it can be late", () => {
++    const woken = projectQuest({ floor: "1F", wokenAt: "2027-04-03T08:00:00Z" });
++    expect(isQuestActiveOn(woken, new Date(2027, 3, 20))).toBe(true);
++  });
++
++  it("is due on project.dueOn at its due time", () => {
++    const woken = projectQuest({ floor: "1F", wokenAt: "2027-04-03T08:00:00Z" });
++    expect(effectiveDeadline(woken, undefined, new Date(2027, 3, 5))).toEqual(new Date(2027, 3, 9, 20, 0));
++  });
++
++  it("reads the same due day from any day it is looked at", () => {
++    const woken = projectQuest({ wokenAt: "2027-04-03T08:00:00Z" });
++    expect(deadlineDayOf(woken, undefined, new Date(2027, 3, 4, 15))).toEqual(new Date(2027, 3, 9));
++    expect(deadlineDayOf(woken, undefined, new Date(2027, 3, 14, 15))).toEqual(new Date(2027, 3, 9));
++  });
++
++  it("goes overdue once the due time on dueOn has passed", () => {
++    const woken = projectQuest({ wokenAt: "2027-04-03T08:00:00Z" });
++    expect(isQuestOverdue(woken, undefined, new Date(2027, 3, 9, 19, 59))).toBe(false);
++    expect(isQuestOverdue(woken, undefined, new Date(2027, 3, 9, 20, 1))).toBe(true);
++  });
++
++  it("still gets a day more from the Snooze Power on its due day", () => {
++    const woken = projectQuest({ wokenAt: "2027-04-03T08:00:00Z" });
++    const effects = { snoozedOn: { "pq-x": "2027-04-09" } };
++    expect(deadlineDayOf(woken, effects, new Date(2027, 3, 9, 9))).toEqual(new Date(2027, 3, 10));
++  });
++
++  it("has a window once woken and none while its floor sleeps", () => {
++    const day = new Date(2027, 3, 5);
++    expect(getEffectiveWindow(projectQuest(), undefined, day)).toBeNull();
++    expect(getEffectiveWindow(projectQuest({ wokenAt: "2027-04-03T08:00:00Z" }), undefined, day)).not.toBeNull();
++  });
++
++  it("leaves a once quest without a project link as it was", () => {
++    // A local stamp, so the day does not move with the time zone the specs run in
++    const once: Achievement = { ...base, startsOn: "2027-04-03T00:00:00" };
++    expect(isQuestActiveOn(once, new Date(2027, 3, 2))).toBe(false);
++    expect(isQuestActiveOn(once, new Date(2027, 3, 3))).toBe(true);
++    expect(deadlineDayOf(once, undefined, new Date(2027, 3, 5))).toEqual(new Date(2027, 3, 3));
++    expect(effectiveDeadline(once, undefined, new Date(2027, 3, 3))).toEqual(new Date(2027, 3, 3, 20, 0));
++  });
++});
++
++describe("isProjectQuest", () => {
++  it("tells a project quest from any other", () => {
++    expect(isProjectQuest(projectQuest())).toBe(true);
++    expect(isProjectQuest(base)).toBe(false);
++  });
++});
++
++describe("the hero's quest list", () => {
++  const day = new Date(2027, 3, 1, 12);
++  const sleeping = (quest: Achievement): QuestBoardItem => ({ quest, status: "notDue", progress: null, pending: false, overdue: false });
++  const open = (quest: Achievement): QuestBoardItem => ({
++    quest,
++    status: "open",
++    progress: { done: 0, allowance: 1, isOpen: true },
++    pending: false,
++    overdue: false,
++  });
++
++  it("leaves a project quest out while its floor sleeps, even before its startsOn", () => {
++    const quest = { ...projectQuest(), startsOn: "2027-04-03T00:00:00" };
++    expect(questListFor("hero-1", day, [sleeping(quest)], {})).toEqual([]);
++  });
++
++  it("lists a project quest as open once its floor has woken", () => {
++    const quest = { ...projectQuest({ wokenAt: "2027-04-01T10:00:00Z" }), startsOn: "2027-04-03T00:00:00" };
++    const rows = questListFor("hero-1", day, [open(quest)], {});
++    expect(rows.map((row) => row.status)).toEqual(["open"]);
++    expect(rows[0].due).toEqual(new Date(2027, 3, 9, 20, 0));
++  });
++
++  it("still lists an ordinary one-off task that starts later", () => {
++    const quest = { ...base, startsOn: "2027-04-03T00:00:00" };
++    expect(questListFor("hero-1", day, [sleeping(quest)], {}).map((row) => row.status)).toEqual(["later"]);
++  });
++});

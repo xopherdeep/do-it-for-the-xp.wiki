@@ -1,0 +1,556 @@
+# Review package: 55b7b584..HEAD
+
+## Commits
+334db221 fix(projects): one "newest cleared" order for the reveal, the seen marks and the store; a reward is marked given once (project towers T11 review)
+
+## Files changed
+ src/app/Admin/XpApprovals/XpApprovals.vue          |  2 +-
+ .../components/ApprovalFamilyRewardRow.vue         |  4 +-
+ src/hooks/useProjectFinish.ts                      |  4 +-
+ src/lib/databases/ProjectDb.ts                     | 11 ++----
+ src/lib/services/projects/projectFinish.ts         | 13 +++----
+ src/lib/services/projects/projectOrder.ts          | 19 ++++++++++
+ src/lib/services/projects/projectProgress.ts       |  8 ++--
+ tests/unit/ApprovalFamilyRewardRow.spec.ts         | 23 +++++++++++
+ tests/unit/ProjectDb.spec.ts                       | 13 +++++++
+ tests/unit/projectFinish.spec.ts                   | 18 +++++++++
+ tests/unit/projectOrder.spec.ts                    | 44 ++++++++++++++++++++++
+ tests/unit/useProjectFinish.spec.ts                | 18 +++++++++
+ 12 files changed, 154 insertions(+), 23 deletions(-)
+
+## Diff
+diff --git a/src/app/Admin/XpApprovals/XpApprovals.vue b/src/app/Admin/XpApprovals/XpApprovals.vue
+index 2787bd64..cfa25a86 100644
+--- a/src/app/Admin/XpApprovals/XpApprovals.vue
++++ b/src/app/Admin/XpApprovals/XpApprovals.vue
+@@ -33,21 +33,21 @@
+         </ion-segment-button>
+       </ion-segment>
+     </ion-header>
+     <ion-content>
+       <div v-if="isLoading" class="loading-wrapper-centered">
+         <XpLoading />
+       </div>
+       <template v-else>
+         <ion-list v-if="activeSegment === 'achievements'">
+           <!-- A cleared project's family reward, earned and waiting for the Game Master to hand it over -->
+-          <approval-family-reward-row v-if="familyReward" :text="familyReward.reward.text" @given="loadApprovals" />
++          <approval-family-reward-row v-if="familyReward" :key="familyReward.id" :text="familyReward.reward.text" @given="loadApprovals" />
+           <approval-claim-row
+             v-for="entry in pendingAchievements"
+             :key="entry.id"
+             :entry="entry"
+             :hero-name="heroName(entry.userId)"
+             :avatar="heroAvatar(entry.userId)"
+             :sent-line="sentLine(entry)"
+             @approve="approveItem"
+             @reject="rejectItem"
+           />
+diff --git a/src/app/Admin/XpApprovals/components/ApprovalFamilyRewardRow.vue b/src/app/Admin/XpApprovals/components/ApprovalFamilyRewardRow.vue
+index 285b0903..c53e79aa 100644
+--- a/src/app/Admin/XpApprovals/components/ApprovalFamilyRewardRow.vue
++++ b/src/app/Admin/XpApprovals/components/ApprovalFamilyRewardRow.vue
+@@ -45,22 +45,24 @@ const give = async () => {
+   isSaving.value = true;
+   try {
+     await markRewardGiven();
+   } catch (error) {
+     debug.warn("[Approvals] the family reward could not be marked as given", error);
+     play$fx("no");
+     void showToast(t("projectFinish.approval.failed"), 4000);
+     isSaving.value = false;
+     return;
+   }
++  // Left shut on purpose: until the page reads again this row still stands for the run just handed over, and a second tap
++  // would stamp the next run's reward, which the Game Master has not seen. The page keys the row by the run, so a next
++  // reward gets a fresh row.
+   play$fx("select");
+-  isSaving.value = false;
+   emit("given");
+ };
+ </script>
+ 
+ <style lang="scss" scoped>
+ // Colours, frame and corners come from the kit tokens of the page's skin (`.xp-app--retro` / `.xp-app--modern`), the
+ // same ones the quest card (ApprovalClaimRow) and the purchase card wear
+ .family-reward {
+   display: grid;
+   gap: 8px;
+diff --git a/src/hooks/useProjectFinish.ts b/src/hooks/useProjectFinish.ts
+index 6e2ed0ab..69982bf9 100644
+--- a/src/hooks/useProjectFinish.ts
++++ b/src/hooks/useProjectFinish.ts
+@@ -72,21 +72,23 @@ export function useProjectFinish(heroId: string) {
+ 
+   const tellCredits = async (): Promise<void> => {
+     const snapshot = await readFinish();
+     if (!snapshot) return;
+     await rollCredits(creditsViewOf(snapshot.project, snapshot.quests, snapshot.paid, creditHeroesOf(userStore.usersAz), voice()));
+   };
+ 
+   const tell = async (): Promise<void> => {
+     for (let moment = 0; moment < MOMENTS; moment += 1) {
+       const owed = await nextMoment();
+-      const hasNothingToTell = !owed || isGone;
++      // Looked at again before each moment: a fight can begin while the reward shows (the ambush), and the credits must
++      // not roll over it. What waits is told at the next look, when the fight is over.
++      const hasNothingToTell = !owed || isGone || isHeld();
+       if (hasNothingToTell) return;
+       await markSeen(heroId, owed.step);
+       const isReward = owed.step === "reward";
+       if (isReward) await showPrompt(rewardRevealPrompt(owed.project, voice()));
+       else await tellCredits();
+     }
+   };
+ 
+   const look = async (): Promise<void> => {
+     const isNotNow = isTelling || isHeld() || !userStore.getUserById(heroId);
+diff --git a/src/lib/databases/ProjectDb.ts b/src/lib/databases/ProjectDb.ts
+index d3ef6b4c..a67f1577 100644
+--- a/src/lib/databases/ProjectDb.ts
++++ b/src/lib/databases/ProjectDb.ts
+@@ -1,40 +1,35 @@
+ import { Drivers, Storage } from "@ionic/storage";
+ import DbStorageApi from "./DbStorageApi";
+ import type { ProjectTypeId } from "@/lib/services/core/packs/projects";
++import { newestFirstBy } from "@/lib/services/projects/projectOrder";
+ import type { ProjectRecord } from "@/lib/services/projects/projectRecord";
+ 
+ /**
+  * The family's projects on disk: one record per run (see services/projects/projectRecord.ts), kept under its id. A
+  * run that is cleared stays, so the next run of the same type can start from its chore list. Travels in a backup.
+  */
+ export const projectStorage = new Storage({
+   name: "__projects",
+   driverOrder: [Drivers.IndexedDB, Drivers.LocalStorage],
+ });
+ 
+ /** A stored value that can be read as a record (older or damaged entries are left alone, never read) */
+ const isRecord = (value: unknown): value is ProjectRecord => {
+   const isObject = typeof value === "object" && value !== null;
+   const { id, status } = (isObject ? value : {}) as Partial<ProjectRecord>;
+   return typeof id === "string" && typeof status === "string";
+ };
+ 
+-/** Negative, zero or positive by plain character order: the stamps are ISO text, which sorts as time does */
+-const compareText = (a: string, b: string): number => Number(a > b) - Number(a < b);
+-
+-/** The record with the latest stamp; a tie goes to the later id, so the answer never depends on the order they were stored in */
++/** The record with the latest stamp; a tie goes to the later id, so the answer never depends on the order they were stored in (projectOrder.ts) */
+ const newestBy = (records: readonly ProjectRecord[], stamp: (record: ProjectRecord) => string): ProjectRecord | null => {
+-  const latestFirst = [...records].sort((a, b) => {
+-    const byStamp = compareText(stamp(b), stamp(a));
+-    return byStamp !== 0 ? byStamp : compareText(b.id, a.id);
+-  });
++  const latestFirst = [...records].sort(newestFirstBy(stamp));
+   return latestFirst[0] ?? null;
+ };
+ 
+ export class ProjectDb extends DbStorageApi {
+   public async getAll(): Promise<ProjectRecord[]> {
+     const stored: unknown[] = await super.getAll();
+     return stored.filter(isRecord);
+   }
+ 
+   /** The run in progress; if the store somehow holds two, the one that started last */
+diff --git a/src/lib/services/projects/projectFinish.ts b/src/lib/services/projects/projectFinish.ts
+index 09cc2b58..57a96fd4 100644
+--- a/src/lib/services/projects/projectFinish.ts
++++ b/src/lib/services/projects/projectFinish.ts
+@@ -6,20 +6,21 @@
+  */
+ import { differenceInCalendarDays } from "date-fns";
+ import type { Achievement } from "@/lib/databases/AchievementDb";
+ import type { QuestLogEntry } from "@/lib/databases/QuestLogDb";
+ import { copyFor } from "@/lib/services/copy/copy";
+ import { heroCredits, type HeroCredit } from "@/lib/services/copy/credits";
+ import { FALLBACK_VOICE, type Voice } from "@/lib/services/copy/voices";
+ import { dateKey, parseLocalDate } from "@/lib/services/core/packs/packCommon";
+ import { projectTypeOf } from "@/lib/services/core/packs/projects";
+ import { phaseNameOf } from "./floorClock";
++import { newestClearedFirst } from "./projectOrder";
+ import { hasSeen, newestCleared } from "./projectProgress";
+ import type { ProjectRecord } from "./projectRecord";
+ 
+ /** The multiplier of a floor that earned no bonus (or of a record from before the multiplier was kept) */
+ const NO_BONUS = 1;
+ 
+ /** The name over the tower: its type's, or the plain "Project tower" for a type this version no longer has */
+ export const towerNameOf = (project: ProjectRecord, voice: Voice): string =>
+   projectTypeOf(project.typeId)?.towerName ?? copyFor("projectTower.spot.fallbackName", voice);
+ 
+@@ -39,28 +40,26 @@ const finishedOnOf = (project: ProjectRecord): string => {
+ /**
+  * How many days before its end day the project was cleared, counted in the local days the family lived: 0 when it was
+  * cleared on the end day or after it (never negative), and 0 for a record with no readable clear time.
+  */
+ export function daysEarly(project: ProjectRecord): number {
+   const at = clearedAtOf(project);
+   if (!at) return 0;
+   return Math.max(0, differenceInCalendarDays(parseLocalDate(project.endOn), at));
+ }
+ 
+-/** Negative, zero or positive by plain character order (the stamps are ISO text, which sorts as time does) */
+-const compareText = (a: string, b: string): number => Number(a > b) - Number(a < b);
+-
+-/** The cleared runs, the one cleared last first (a tie goes to the later id) */
++/**
++ * The cleared runs, the one cleared last first. It is the order newestCleared picks its run from (projectOrder.ts), so
++ * the first trophy is always the run markSeen and markRewardGiven write to.
++ */
+ export const trophiesOf = (records: readonly ProjectRecord[]): ProjectRecord[] =>
+-  records
+-    .filter((record) => record.status === "cleared")
+-    .sort((a, b) => compareText(b.clearedAt ?? "", a.clearedAt ?? "") || compareText(b.id, a.id));
++  records.filter((record) => record.status === "cleared").sort(newestClearedFirst);
+ 
+ /** A reward the family earned that nobody has handed over yet */
+ export const isRewardToGive = (record: ProjectRecord): boolean => Boolean(record.reward.earnedAt) && !record.reward.givenAt;
+ 
+ /** The cleared run whose reward waits for the Game Master (the newest): what "Mark as given" stamps, and what Approvals shows */
+ export const rewardToGive = (records: readonly ProjectRecord[]): ProjectRecord | null => newestCleared(records, isRewardToGive);
+ 
+ export type FinishStep = "reward" | "credits";
+ 
+ /**
+diff --git a/src/lib/services/projects/projectOrder.ts b/src/lib/services/projects/projectOrder.ts
+new file mode 100644
+index 00000000..a1547268
+--- /dev/null
++++ b/src/lib/services/projects/projectOrder.ts
+@@ -0,0 +1,19 @@
++/**
++ * The one rule for "the newest" of the family's projects. The trophy list and the portal's reveal (projectFinish.ts),
++ * markSeen and markRewardGiven (projectProgress.ts) and the project store's picks (ProjectDb.ts) all sort with it, so
++ * none of them can ever pick a different run than the others. Pure, and free of imports but a type: the project store
++ * uses it, and the store sits below the services (a cycle through the packs would otherwise close).
++ */
++import type { ProjectRecord } from "./projectRecord";
++
++/** Negative, zero or positive by plain character order (the stamps are ISO text, which sorts as time does) */
++const compareText = (a: string, b: string): number => Number(a > b) - Number(a < b);
++
++/** Sorts records newest first by a stamp; a tie goes to the later id, so the answer never depends on the order they were stored in */
++export const newestFirstBy =
++  (stamp: (record: ProjectRecord) => string) =>
++  (a: ProjectRecord, b: ProjectRecord): number =>
++    compareText(stamp(b), stamp(a)) || compareText(b.id, a.id);
++
++/** Sorts records by when they were cleared, the one cleared last first (a run with no clearing time comes last) */
++export const newestClearedFirst = newestFirstBy((record) => record.clearedAt ?? "");
+diff --git a/src/lib/services/projects/projectProgress.ts b/src/lib/services/projects/projectProgress.ts
+index f4db3bb9..8f7a89ca 100644
+--- a/src/lib/services/projects/projectProgress.ts
++++ b/src/lib/services/projects/projectProgress.ts
+@@ -6,20 +6,21 @@
+  * A floor is cleared when every chore it still has was paid (a chore the Game Master deleted no longer counts, so a
+  * floor with none left reads cleared). It is dated by the day the LAST chore was claimed, never the day it was approved,
+  * so a late approval costs the hero nothing. The bonus is the part above x1 of the floor's XP and GP, each chore counted
+  * once however many heroes were paid for it, split among the heroes who worked it (floorBonus.ts). Settling a floor wakes
+  * the one above it, and walks on past any floor with no chores left; the roof settled finishes the project.
+  */
+ import type { Achievement } from "@/lib/databases/AchievementDb";
+ import type { QuestLogEntry } from "@/lib/databases/QuestLogDb";
+ import { dateKey } from "@/lib/services/core/packs/packCommon";
+ import { floorBonusPool, floorMultiplier, splitFloorBonus, type FloorBonus } from "./floorBonus";
++import { newestClearedFirst } from "./projectOrder";
+ import { projectStartsOn } from "./projectQuests";
+ import type { ProjectFloor, ProjectRecord } from "./projectRecord";
+ import { ROOF_PHASE_ID, extendWindows, type PhaseWindow } from "./projectSchedule";
+ 
+ /** Records, quests and entries are plain data, so a trip through JSON is a deep copy (the storage does the same) */
+ const copyOf = <T>(value: T): T => JSON.parse(JSON.stringify(value));
+ 
+ const floorOf = (project: ProjectRecord, floorKey: string): ProjectFloor | undefined =>
+   project.floors.find((floor) => floor.floorKey === floorKey);
+ 
+@@ -347,27 +348,24 @@ export function rescheduleFloors(
+ // ---- Leaving, and the reward ---------------------------------------------------------------------------------------
+ 
+ /** The ids of the project's quests that nobody was paid for: what abandoning the project takes off the board */
+ export function openQuestIds(project: ProjectRecord, quests: readonly Achievement[], entries: readonly QuestLogEntry[]): string[] {
+   const own = new Set(project.floors.flatMap((floor) => floor.questIds));
+   const paidIds = new Set(entries.filter(isPaidEntry).map((entry) => String(entry.questId)));
+   const isOpen = (id: string): boolean => own.has(id) && !paidIds.has(id);
+   return quests.map((quest) => String(quest.id)).filter(isOpen);
+ }
+ 
+-/** Negative, zero or positive by plain character order (the stamps are ISO text, which sorts as time does) */
+-const compareText = (a: string, b: string): number => Number(a > b) - Number(a < b);
+-
+-/** The cleared project that was cleared last (a tie goes to the later id), optionally only among those `wants` */
++/** The cleared project that was cleared last (a tie goes to the later id: projectOrder.ts), optionally only among those `wants` */
+ export function newestCleared(records: readonly ProjectRecord[], wants: (record: ProjectRecord) => boolean = () => true): ProjectRecord | null {
+   const isWanted = (record: ProjectRecord): boolean => record.status === "cleared" && wants(record);
+-  const latestFirst = records.filter(isWanted).sort((a, b) => compareText(b.clearedAt ?? "", a.clearedAt ?? "") || compareText(b.id, a.id));
++  const latestFirst = records.filter(isWanted).sort(newestClearedFirst);
+   return latestFirst[0] ?? null;
+ }
+ 
+ /** The record with its reward given at `now` */
+ export function withRewardGiven(record: ProjectRecord, now: Date): ProjectRecord {
+   const next = copyOf(record);
+   next.reward.givenAt = now.toISOString();
+   return next;
+ }
+ 
+diff --git a/tests/unit/ApprovalFamilyRewardRow.spec.ts b/tests/unit/ApprovalFamilyRewardRow.spec.ts
+index c4de2f8a..309527bd 100644
+--- a/tests/unit/ApprovalFamilyRewardRow.spec.ts
++++ b/tests/unit/ApprovalFamilyRewardRow.spec.ts
+@@ -52,20 +52,43 @@ describe("the Approvals row for the family reward", () => {
+ 
+     await wrapper.get('[data-test="family-reward-give"]').trigger("click");
+     await wrapper.get('[data-test="family-reward-give"]').trigger("click");
+     finish();
+     await flushPromises();
+ 
+     expect(give).toHaveBeenCalledTimes(1);
+     expect(wrapper.emitted("given")).toHaveLength(1);
+   });
+ 
++  it("stays shut after it saved: a quick second tap cannot hand over the next run's reward before the page reads again", async () => {
++    const wrapper = mountRow();
++
++    await wrapper.get('[data-test="family-reward-give"]').trigger("click");
++    await flushPromises();
++    expect(wrapper.get('[data-test="family-reward-give"]').attributes("disabled")).toBeDefined();
++    await wrapper.get('[data-test="family-reward-give"]').trigger("click");
++    await flushPromises();
++
++    expect(give).toHaveBeenCalledTimes(1);
++    expect(wrapper.emitted("given")).toHaveLength(1);
++  });
++
++  it("opens again only when it did not save", async () => {
++    give.mockRejectedValueOnce(new Error("no storage"));
++    const wrapper = mountRow();
++
++    await wrapper.get('[data-test="family-reward-give"]').trigger("click");
++    await flushPromises();
++
++    expect(wrapper.get('[data-test="family-reward-give"]').attributes("disabled")).toBeUndefined();
++  });
++
+   it("tells the Game Master when it did not save, and lets them try again", async () => {
+     give.mockRejectedValueOnce(new Error("no storage"));
+     const wrapper = mountRow();
+ 
+     await wrapper.get('[data-test="family-reward-give"]').trigger("click");
+     await flushPromises();
+ 
+     expect(wrapper.emitted("given")).toBeUndefined();
+     expect(mockToast).toHaveBeenCalledWith("That did not save. Try again.", expect.anything());
+     await wrapper.get('[data-test="family-reward-give"]').trigger("click");
+diff --git a/tests/unit/ProjectDb.spec.ts b/tests/unit/ProjectDb.spec.ts
+index b60bc43c..62f33d92 100644
+--- a/tests/unit/ProjectDb.spec.ts
++++ b/tests/unit/ProjectDb.spec.ts
+@@ -1,16 +1,17 @@
+ /**
+  * The project store: one record per run of a project, kept under its id in `__projects`, and carried in a backup. The
+  * base class only calls create, get, set, remove, keys and clear, so an in-memory stand-in for the ionic Storage will do.
+  */
+ import { BACKUP_STORES } from "@/lib/services/core/BackupService";
+ import { ProjectDb, getProjectDb, projectStorage } from "@/lib/databases/ProjectDb";
++import { newestCleared } from "@/lib/services/projects/projectProgress";
+ import type { ProjectFloor, ProjectRecord } from "@/lib/services/projects/projectRecord";
+ 
+ const fakeStorage = () => {
+   const data = new Map<string, unknown>();
+   const storage = {
+     create: async () => storage,
+     get: async (key: string) => (data.has(key) ? data.get(key) : null),
+     set: async (key: string, value: unknown) => {
+       data.set(key, value);
+     },
+@@ -152,20 +153,32 @@ describe("ProjectDb", () => {
+       expect((await db.lastOfType("spring-cleaning"))?.id).toBe("spring-old");
+       expect((await db.lastOfType("moving-out"))?.id).toBe("moving-new");
+     });
+ 
+     it("is null for a type that was never cleared", async () => {
+       await db.save(recordOf("spring-live"));
+       await db.save(clearedOn("spring-old", "2026-04-30T10:00:00.000Z"));
+       expect(await db.lastOfType("moving-out")).toBeNull();
+     });
+ 
++    it("picks the very run newestCleared picks over a tie and an undated run, whatever order they were saved in", async () => {
++      const stamp = "2027-04-30T10:00:00.000Z";
++      const runs = [clearedOn("spring-a", stamp), clearedOn("spring-b", stamp), recordOf("undated", { status: "cleared" })];
++      for (const order of [runs, [...runs].reverse()]) {
++        const fresh = new ProjectDb(fakeStorage() as never);
++        for (const run of order) await fresh.save(run);
++        const picked = (await fresh.lastOfType("spring-cleaning"))?.id;
++        expect(picked).toBe(newestCleared(order)?.id);
++        expect(picked).toBe("spring-b");
++      }
++    });
++
+     it("keeps a cleared run with no clearing time behind every dated one", async () => {
+       await db.save(recordOf("undated", { status: "cleared" }));
+       await db.save(clearedOn("dated", "2027-04-30T10:00:00.000Z"));
+       expect((await db.lastOfType("spring-cleaning"))?.id).toBe("dated");
+     });
+   });
+ });
+ 
+ describe("the project store", () => {
+   it("is __projects, and one lazy database serves every caller", () => {
+diff --git a/tests/unit/projectFinish.spec.ts b/tests/unit/projectFinish.spec.ts
+index 76548aa7..d2b7464e 100644
+--- a/tests/unit/projectFinish.spec.ts
++++ b/tests/unit/projectFinish.spec.ts
+@@ -3,20 +3,21 @@
+  * first), which of the two finish moments a hero is still owed, the credits roll's view of a run, the trophy sheet's
+  * view of a run, and the words of the reward reveal. Pure: records, quests and log entries go in.
+  */
+ import type { Achievement } from "@/lib/databases/AchievementDb";
+ import type { QuestLogEntry } from "@/lib/databases/QuestLogDb";
+ import { copyFor } from "@/lib/services/copy/copy";
+ import { VOICES } from "@/lib/services/copy/voices";
+ import type { ProjectFloor, ProjectRecord } from "@/lib/services/projects/projectRecord";
+ import { creditHeroesOf, creditsViewOf, daysEarly, finishStepFor, rewardToGive, trophiesOf, trophyOf } from "@/lib/services/projects/projectFinish";
+ import { rewardRevealPrompt } from "@/lib/services/projects/finishPrompts";
++import { newestCleared } from "@/lib/services/projects/projectProgress";
+ 
+ const floorOf = (floorKey: string, phaseId: string, questIds: string[], extra: Partial<ProjectFloor> = {}): ProjectFloor => ({
+   floorKey,
+   phaseId,
+   window: { phaseId, opensOn: "2027-04-03", dueOn: "2027-04-10" },
+   questIds,
+   ...extra,
+ });
+ 
+ /** Spring Cleaning cleared on the evening of 2027-04-08, two days before its end day */
+@@ -67,20 +68,37 @@ describe("trophiesOf", () => {
+     const recent = clearedProject({ id: "moving-out-2027-06-01", typeId: "moving-out", clearedAt: new Date(2027, 5, 20, 20).toISOString() });
+     const running = clearedProject({ id: "spring-cleaning-2027-09-01", status: "active", clearedAt: undefined });
+     const dropped = clearedProject({ id: "spring-cleaning-2027-02-01", status: "abandoned" });
+     expect(trophiesOf([old, running, recent, dropped, clearedProject()]).map((record) => record.id)).toEqual([
+       "moving-out-2027-06-01",
+       "spring-cleaning-2027-04-03",
+       "spring-cleaning-2026-04-03",
+     ]);
+   });
+ 
++  it("starts with the run newestCleared picks (the one markSeen stamps), over a tie and a run with no clear time, in any input order", () => {
++    const stamp = new Date(2027, 3, 8, 20).toISOString();
++    const records = [
++      clearedProject({ id: "run-a", clearedAt: stamp }),
++      clearedProject({ id: "run-b", clearedAt: stamp }),
++      clearedProject({ id: "run-undated", clearedAt: undefined }),
++      clearedProject({ id: "run-old", clearedAt: new Date(2026, 3, 8, 20).toISOString() }),
++    ];
++    const orders = [records, [...records].reverse(), [records[2], records[0], records[3], records[1]]];
++    for (const order of orders) {
++      expect(trophiesOf(order)[0].id).toBe(newestCleared(order)?.id);
++      expect(trophiesOf(order).map((record) => record.id)).toEqual(["run-b", "run-a", "run-old", "run-undated"]);
++    }
++    const onlyUndated = [clearedProject({ id: "run-x", clearedAt: undefined }), clearedProject({ id: "run-y", clearedAt: undefined })];
++    expect(trophiesOf(onlyUndated)[0].id).toBe(newestCleared(onlyUndated)?.id);
++  });
++
+   it("is empty when nothing was cleared", () => {
+     expect(trophiesOf([])).toEqual([]);
+     expect(trophiesOf([clearedProject({ status: "active" })])).toEqual([]);
+   });
+ });
+ 
+ describe("rewardToGive", () => {
+   const given = { text: "Movie night", earnedAt: new Date(2026, 3, 8).toISOString(), givenAt: new Date(2026, 3, 9).toISOString(), seenBy: [] };
+ 
+   it("is the newest cleared run whose reward was earned and not handed over", () => {
+diff --git a/tests/unit/projectOrder.spec.ts b/tests/unit/projectOrder.spec.ts
+new file mode 100644
+index 00000000..47b38a74
+--- /dev/null
++++ b/tests/unit/projectOrder.spec.ts
+@@ -0,0 +1,44 @@
++/**
++ * The one rule for "the newest" of the family's projects. The trophy list, the portal's reveal, markSeen and
++ * markRewardGiven (projectProgress.ts, projectFinish.ts) and the project store (ProjectDb.ts) all sort with it, so they
++ * can never pick different runs. Pure: records go in.
++ */
++import { newestClearedFirst, newestFirstBy } from "@/lib/services/projects/projectOrder";
++import type { ProjectRecord } from "@/lib/services/projects/projectRecord";
++
++const runOf = (id: string, extra: Partial<ProjectRecord> = {}): ProjectRecord =>
++  ({ id, typeId: "spring-cleaning", status: "cleared", startOn: "2027-04-03", endOn: "2027-04-10", ...extra }) as ProjectRecord;
++
++describe("newestFirstBy", () => {
++  const byStart = newestFirstBy((record) => record.startOn);
++
++  it("puts the record with the latest stamp first", () => {
++    const runs = [runOf("a", { startOn: "2027-01-01" }), runOf("c", { startOn: "2027-06-01" }), runOf("b", { startOn: "2027-03-01" })];
++    expect([...runs].sort(byStart).map((run) => run.id)).toEqual(["c", "b", "a"]);
++  });
++
++  it("gives a tie to the later id, whatever order the records come in", () => {
++    const runs = [runOf("run-a"), runOf("run-c"), runOf("run-b")];
++    expect([...runs].sort(byStart).map((run) => run.id)).toEqual(["run-c", "run-b", "run-a"]);
++    expect([...runs].reverse().sort(byStart).map((run) => run.id)).toEqual(["run-c", "run-b", "run-a"]);
++  });
++
++  it("is zero only for the same stamp and the same id", () => {
++    expect(byStart(runOf("same"), runOf("same"))).toBe(0);
++    expect(byStart(runOf("a"), runOf("b"))).toBeGreaterThan(0);
++    expect(byStart(runOf("b"), runOf("a"))).toBeLessThan(0);
++  });
++});
++
++describe("newestClearedFirst", () => {
++  it("orders by when the run was cleared, the one cleared last first", () => {
++    const runs = [runOf("a", { clearedAt: "2026-04-08T20:00:00.000Z" }), runOf("b", { clearedAt: "2027-04-08T20:00:00.000Z" })];
++    expect([...runs].sort(newestClearedFirst).map((run) => run.id)).toEqual(["b", "a"]);
++  });
++
++  it("keeps a run with no clearing time behind every dated one, and a tie to the later id", () => {
++    const stamp = "2027-04-08T20:00:00.000Z";
++    const runs = [runOf("undated"), runOf("tie-a", { clearedAt: stamp }), runOf("tie-b", { clearedAt: stamp })];
++    expect([...runs].sort(newestClearedFirst).map((run) => run.id)).toEqual(["tie-b", "tie-a", "undated"]);
++  });
++});
+diff --git a/tests/unit/useProjectFinish.spec.ts b/tests/unit/useProjectFinish.spec.ts
+index 9e748e6b..2431c054 100644
+--- a/tests/unit/useProjectFinish.spec.ts
++++ b/tests/unit/useProjectFinish.spec.ts
+@@ -183,20 +183,38 @@ describe("when the finish waits", () => {
+     const wrapper = await mountFor();
+     expect(vm(wrapper).finishPrompt).toBeNull();
+ 
+     mockRoute.name = "world-plains";
+     mockRoute.fullPath = "/world/plains/twelve";
+     await flushPromises();
+ 
+     expect(vm(wrapper).finishPrompt?.options.title).toBe("Family reward unlocked!");
+   });
+ 
++  it("does not roll the credits over a fight that began while the reward showed, and rolls them when it is over", async () => {
++    const wrapper = await mountFor();
++    expect(vm(wrapper).finishPrompt).not.toBeNull();
++
++    useBattleStore().active = true;
++    await answer(wrapper);
++
++    expect(vm(wrapper).credits).toBeNull();
++    expect(seen).not.toHaveBeenCalledWith("twelve", "credits");
++    expect(finish).not.toHaveBeenCalled();
++
++    useBattleStore().active = false;
++    await flushPromises();
++
++    expect(vm(wrapper).credits?.towerName).toBe("The Spring Spire");
++    expect(seen).toHaveBeenCalledWith("twelve", "credits");
++  });
++
+   it("holds off during a fight", async () => {
+     useBattleStore().active = true;
+     const wrapper = await mountFor();
+     expect(vm(wrapper).finishPrompt).toBeNull();
+     expect(seen).not.toHaveBeenCalled();
+   });
+ 
+   it("holds off while a Game Master plays the hero: the hero is the one to be told", async () => {
+     useUserStore().currentUser.isImpersonating = true;
+     const wrapper = await mountFor();

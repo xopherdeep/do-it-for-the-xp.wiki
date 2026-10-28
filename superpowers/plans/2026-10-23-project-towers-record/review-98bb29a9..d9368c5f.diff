@@ -1,0 +1,93 @@
+# Review package: 98bb29a9..HEAD
+
+## Commits
+d9368c5f test(projects): the window specs say what they check; daysBetween says why it counts calendar days (project towers T3 review)
+
+## Files changed
+ src/lib/services/projects/projectSchedule.ts | 2 +-
+ tests/unit/floorBonus.spec.ts                | 2 +-
+ tests/unit/projectSchedule.spec.ts           | 2 +-
+ 3 files changed, 3 insertions(+), 3 deletions(-)
+
+## Diff
+diff --git a/src/lib/services/projects/projectSchedule.ts b/src/lib/services/projects/projectSchedule.ts
+index ea52c79c..df84e9dc 100644
+--- a/src/lib/services/projects/projectSchedule.ts
++++ b/src/lib/services/projects/projectSchedule.ts
+@@ -8,21 +8,21 @@ import { dateKey, parseLocalDate } from "@/lib/services/core/packs/packCommon";
+ /** One phase's days, both ends inclusive */
+ export interface PhaseWindow {
+   phaseId: string;
+   opensOn: string;
+   dueOn: string;
+ }
+ 
+ /** The roof floor above the last phase; its window is the last phase's window */
+ export const ROOF_PHASE_ID = "roof";
+ 
+-/** Whole calendar days from one day to another (negative when `to` is earlier) */
++/** Days between two days (negative if earlier), via differenceInCalendarDays: millisecond subtraction breaks over a daylight saving change */
+ export const daysBetween = (from: string, to: string): number => differenceInCalendarDays(parseLocalDate(to), parseLocalDate(from));
+ 
+ /** Round half up, after shaving off the float error a running share sum carries (2.4999999999999996 is a half) */
+ const roundSettled = (value: number): number => Math.round(Number(value.toFixed(6)));
+ 
+ /** Each phase's day count: the cumulative share times the total days, rounded, then every phase made at least a day */
+ const spreadDays = (shares: readonly number[], totalDays: number): number[] => {
+   const weights = shares.map((share) => Math.max(0, share));
+   const sum = weights.reduce((total, weight) => total + weight, 0);
+   const useEven = sum <= 0;
+diff --git a/tests/unit/floorBonus.spec.ts b/tests/unit/floorBonus.spec.ts
+index 21b141c9..18abeb90 100644
+--- a/tests/unit/floorBonus.spec.ts
++++ b/tests/unit/floorBonus.spec.ts
+@@ -31,21 +31,21 @@ describe("floorMultiplier", () => {
+     expect(floorMultiplier(week, "2027-04-12")).toBe(1.3);
+     expect(floorMultiplier(week, "2027-04-11")).toBe(1.6);
+   });
+ 
+   it("pays a one day floor 2 when it is cleared a day early", () => {
+     const oneDay = { phaseId: "p4", opensOn: "2027-04-16", dueOn: "2027-04-16" };
+     expect(floorMultiplier(oneDay, "2027-04-16")).toBe(1);
+     expect(floorMultiplier(oneDay, "2027-04-15")).toBe(2);
+   });
+ 
+-  it("is not thrown by the daylight saving change", () => {
++  it("scores a window that spans the March date", () => {
+     const spring = { phaseId: "p1", opensOn: "2027-03-12", dueOn: "2027-03-15" };
+     expect(floorMultiplier(spring, "2027-03-14")).toBe(1.5);
+   });
+ });
+ 
+ describe("floorBonusPool", () => {
+   it("pays the multiplier above 1 on the floor's XP and GP", () => {
+     const quests = [
+       { xp: 300, gp: 30 },
+       { xp: 500, gp: 50 },
+diff --git a/tests/unit/projectSchedule.spec.ts b/tests/unit/projectSchedule.spec.ts
+index 3ddf0f2c..599c694d 100644
+--- a/tests/unit/projectSchedule.spec.ts
++++ b/tests/unit/projectSchedule.spec.ts
+@@ -15,21 +15,21 @@ const SPRING_SHARES = [
+ /** How many days each window covers, both ends counted */
+ const dayCounts = (windows: readonly PhaseWindow[]): number[] => windows.map((w) => daysBetween(w.opensOn, w.dueOn) + 1);
+ 
+ describe("daysBetween", () => {
+   it("counts whole calendar days, signed", () => {
+     expect(daysBetween("2027-04-03", "2027-04-16")).toBe(13);
+     expect(daysBetween("2027-04-16", "2027-04-03")).toBe(-13);
+     expect(daysBetween("2027-04-03", "2027-04-03")).toBe(0);
+   });
+ 
+-  it("is not thrown by the daylight saving change", () => {
++  it("counts the days of a span that crosses the March and November dates", () => {
+     expect(daysBetween("2027-03-13", "2027-03-15")).toBe(2);
+     expect(daysBetween("2027-11-06", "2027-11-08")).toBe(2);
+   });
+ });
+ 
+ describe("phaseWindows", () => {
+   const windows = phaseWindows(SPRING_SHARES, "2027-04-03", "2027-04-16");
+ 
+   it("spreads 14 days by cumulative share, rounded", () => {
+     expect(dayCounts(windows)).toEqual([4, 6, 3, 1]);

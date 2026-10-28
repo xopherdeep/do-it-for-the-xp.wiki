@@ -1,0 +1,1744 @@
+# Review package: 73ca9395..318fd39d
+
+## Commits
+318fd39d feat(projects): floors settle on payment: the shared bonus, the next floor wakes, the roof finishes (project towers T8)
+
+## Files changed
+ src/lib/services/projects/projectIds.ts           |  10 +
+ src/lib/services/projects/projectProgress.ts      | 279 +++++++++++++++
+ src/lib/services/projects/projectQuests.ts        |   3 +-
+ src/lib/services/projects/projectRecord.ts        |   3 +-
+ src/lib/services/projects/projectService.ts       | 194 ++++++++++
+ src/lib/services/quests/QuestCompletionService.ts |  30 +-
+ tests/unit/QuestCompletion.spec.ts                |  84 +++++
+ tests/unit/projectProgress.spec.ts                | 416 ++++++++++++++++++++++
+ tests/unit/projectService.spec.ts                 | 416 ++++++++++++++++++++++
+ 9 files changed, 1431 insertions(+), 4 deletions(-)
+
+## Diff
+diff --git a/src/lib/services/projects/projectIds.ts b/src/lib/services/projects/projectIds.ts
+new file mode 100644
+index 00000000..dc5b8665
+--- /dev/null
++++ b/src/lib/services/projects/projectIds.ts
+@@ -0,0 +1,10 @@
++/**
++ * How a project quest is told from a plain chore by its id alone. A leaf on purpose (it imports nothing): the quest
++ * completion service reads it on every approval, and must not pull the tower builder in with it.
++ */
++
++/** Every project quest's id starts with this (projectQuests.projectQuestId) */
++export const PROJECT_QUEST_PREFIX = "pq-";
++
++/** Whether the quest id is a project chore's, without reading the quest */
++export const isProjectQuestId = (questId: unknown): boolean => String(questId).startsWith(PROJECT_QUEST_PREFIX);
+diff --git a/src/lib/services/projects/projectProgress.ts b/src/lib/services/projects/projectProgress.ts
+new file mode 100644
+index 00000000..0398685d
+--- /dev/null
++++ b/src/lib/services/projects/projectProgress.ts
+@@ -0,0 +1,279 @@
++/**
++ * Project Towers progress rules: when a floor is cleared, what its early-finish bonus is and who gets it, which floor
++ * wakes next, how the roof finishes the project, and how an extension moves the floors still open. Pure: records,
++ * quests and quest-log entries go in and come out as copies; projectService.ts commits them.
++ *
++ * A floor is cleared when every chore it still has was paid (a chore the Game Master deleted no longer counts, so a
++ * floor with none left reads cleared). It is dated by the day the LAST chore was claimed, never the day it was approved,
++ * so a late approval costs the hero nothing. The bonus is the part above x1 of the floor's XP and GP, each chore counted
++ * once however many heroes were paid for it, split among the heroes who worked it (floorBonus.ts). Settling a floor wakes
++ * the one above it, and walks on past any floor with no chores left; the roof settled finishes the project.
++ */
++import type { Achievement } from "@/lib/databases/AchievementDb";
++import type { QuestLogEntry } from "@/lib/databases/QuestLogDb";
++import { dateKey } from "@/lib/services/core/packs/packCommon";
++import { floorBonusPool, floorMultiplier, splitFloorBonus, type FloorBonus } from "./floorBonus";
++import { projectStartsOn } from "./projectQuests";
++import type { ProjectFloor, ProjectRecord } from "./projectRecord";
++import { ROOF_PHASE_ID, extendWindows, type PhaseWindow } from "./projectSchedule";
++
++/** Records, quests and entries are plain data, so a trip through JSON is a deep copy (the storage does the same) */
++const copyOf = <T>(value: T): T => JSON.parse(JSON.stringify(value));
++
++const floorOf = (project: ProjectRecord, floorKey: string): ProjectFloor | undefined =>
++  project.floors.find((floor) => floor.floorKey === floorKey);
++
++/** The project with `floor` in place of the floor it has under the same key */
++const withFloor = (project: ProjectRecord, floor: ProjectFloor): ProjectRecord => ({
++  ...project,
++  floors: project.floors.map((each) => (each.floorKey === floor.floorKey ? floor : each)),
++});
++
++/** The quests, out of those given, that are the floor's chores */
++const questsOfFloor = (floor: ProjectFloor, quests: readonly Achievement[]): Achievement[] => {
++  const ids = new Set(floor.questIds);
++  return quests.filter((quest) => ids.has(String(quest.id)));
++};
++
++/** The quest woken: its link carries the instant its floor woke (a quest with no link is not a project chore) */
++const woken = (quest: Achievement, wokenAt: string): Achievement =>
++  quest.project ? { ...quest, project: { ...quest.project, wokenAt } } : quest;
++
++// ---- Waking -------------------------------------------------------------------------------------------------------
++
++/**
++ * The floor woken at `now` and its chores with the instant on their link. A floor already woken comes back as it is,
++ * its quests unchanged (copies all the same). The quests are the floor's own, out of those given.
++ */
++export function wakeFloor(
++  project: ProjectRecord,
++  floorKey: string,
++  quests: readonly Achievement[],
++  now: Date
++): { project: ProjectRecord; quests: Achievement[] } {
++  const base = copyOf(project);
++  const floor = floorOf(base, floorKey);
++  if (!floor) return { project: base, quests: [] };
++  const isAsleep = !floor.wokenAt;
++  const wokenAt = floor.wokenAt ?? now.toISOString();
++  const own = questsOfFloor(floor, quests).map(copyOf);
++  return {
++    project: withFloor(base, { ...floor, wokenAt }),
++    quests: isAsleep ? own.map((quest) => woken(quest, wokenAt)) : own,
++  };
++}
++
++/** Whether the floor is awake now and was asleep in `before` */
++const isNewlyWoken = (before: ProjectRecord, floor: ProjectFloor): boolean => {
++  const wasAwake = Boolean(floorOf(before, floor.floorKey)?.wokenAt);
++  return Boolean(floor.wokenAt) && !wasAwake;
++};
++
++/** The chores of every floor that woke between the two records, carrying the instant their floor woke */
++export function questsWokenBy(before: ProjectRecord, after: ProjectRecord, quests: readonly Achievement[]): Achievement[] {
++  return after.floors
++    .filter((floor) => isNewlyWoken(before, floor))
++    .flatMap((floor) => questsOfFloor(floor, quests).map((quest) => woken(copyOf(quest), floor.wokenAt as string)));
++}
++
++// ---- Clearing -----------------------------------------------------------------------------------------------------
++
++/** Whether the entry paid its rewards: a claim held for approval, or turned down, did not */
++export const isPaidEntry = (entry: QuestLogEntry): boolean => entry.rewardsApplied === true;
++
++/** The paid entries for the chores the floor still has */
++const workOn = (floor: ProjectFloor, quests: readonly Achievement[], entries: readonly QuestLogEntry[]): QuestLogEntry[] => {
++  const ids = new Set(questsOfFloor(floor, quests).map((quest) => String(quest.id)));
++  return entries.filter((entry) => isPaidEntry(entry) && ids.has(String(entry.questId)));
++};
++
++/** Every chore the floor still has was paid; a deleted chore is not asked for, so an emptied floor is cleared */
++export function isFloorCleared(floor: ProjectFloor, quests: readonly Achievement[], paid: readonly QuestLogEntry[]): boolean {
++  const paidIds = new Set(workOn(floor, quests, paid).map((entry) => String(entry.questId)));
++  return questsOfFloor(floor, quests).every((quest) => paidIds.has(String(quest.id)));
++}
++
++/** The local day the hero claimed it: the log's own day, or the claim's time read in local time */
++const dayOfEntry = (entry: QuestLogEntry): string => {
++  const hasDay = /^\d{4}-\d{2}-\d{2}$/.test(entry.dayKey ?? "");
++  return hasDay ? entry.dayKey : dateKey(new Date(entry.completedAt));
++};
++
++const byClaim = (a: QuestLogEntry, b: QuestLogEntry): number => Date.parse(a.completedAt) - Date.parse(b.completedAt);
++
++const isWorthPaying = (grant: FloorBonus): boolean => grant.xp > 0 || grant.gp > 0;
++
++/** The grants worth paying: a floor cleared late (x1) has no bonus to hand out, and no empty reward line is written */
++const payable = (grants: Record<string, FloorBonus>): Record<string, FloorBonus> =>
++  Object.fromEntries(Object.entries(grants).filter(([, grant]) => isWorthPaying(grant)));
++
++interface Bonus {
++  multiplier: number;
++  grants: Record<string, FloorBonus>;
++}
++
++/**
++ * What clearing the floor earns: the multiplier of the day its last chore was claimed (today, for a floor with none to
++ * claim) and the pool above x1 of the chores' own XP and GP, split among the heroes paid for them. AP never grows.
++ */
++const bonusOf = (floor: ProjectFloor, quests: readonly Achievement[], paid: readonly QuestLogEntry[], now: Date): Bonus => {
++  const work = workOn(floor, quests, paid).sort(byClaim);
++  const last = work[work.length - 1];
++  const multiplier = floorMultiplier(floor.window, last ? dayOfEntry(last) : dateKey(now));
++  const chores = questsOfFloor(floor, quests).map((quest) => ({ xp: Number(quest.xp) || 0, gp: Number(quest.gp) || 0 }));
++  const pool = floorBonusPool(chores, multiplier);
++  const split = splitFloorBonus(pool, work.map((entry) => entry.userId), last?.userId ?? "");
++  return { multiplier, grants: payable(split) };
++};
++
++export interface FloorSettlement {
++  project: ProjectRecord;
++  /** The bonus each hero is paid, XP and GP (AP is never multiplied); a hero with nothing to be paid is not listed */
++  grants: Record<string, { xp: number; gp: number }>;
++  /** The floor that ends up woken and open: the highest one woken (past any floor with no chores left) */
++  wake?: string;
++  /** The roof was settled: the project is cleared and its reward earned */
++  finished: boolean;
++}
++
++const settledFloor = (floor: ProjectFloor, multiplier: number, now: Date): ProjectFloor => {
++  const stamp = now.toISOString();
++  return { ...floor, multiplier, clearedAt: stamp, bonusPaidAt: stamp };
++};
++
++const finishedProject = (project: ProjectRecord, now: Date): ProjectRecord => {
++  const stamp = now.toISOString();
++  return { ...project, status: "cleared", clearedAt: stamp, reward: { ...project.reward, earnedAt: stamp } };
++};
++
++/** What came of settling: the record, and the floor left open above (none when the project finished) */
++interface Climb {
++  project: ProjectRecord;
++  wake?: string;
++  finished: boolean;
++}
++
++/**
++ * After `below` was settled: the roof finishes the project; any other floor wakes the one above it. A floor with no
++ * chores left there is settled on the spot (nothing to pay) and the climb goes on from it.
++ */
++const climb = (project: ProjectRecord, below: ProjectFloor, quests: readonly Achievement[], paid: readonly QuestLogEntry[], now: Date): Climb => {
++  const isRoof = below.phaseId === ROOF_PHASE_ID;
++  if (isRoof) return { project: finishedProject(project, now), finished: true };
++  const above = project.floors[project.floors.findIndex((floor) => floor.floorKey === below.floorKey) + 1];
++  if (!above) return { project, finished: false };
++  const awake = { ...above, wokenAt: above.wokenAt ?? now.toISOString() };
++  const hasNoChores = questsOfFloor(above, quests).length === 0;
++  if (!hasNoChores) return { project: withFloor(project, awake), wake: above.floorKey, finished: false };
++  const settled = settledFloor(awake, bonusOf(above, quests, paid, now).multiplier, now);
++  return climb(withFloor(project, settled), settled, quests, paid, now);
++};
++
++/**
++ * The floor settled at `now`: its multiplier and bonus stamped, the bonus split into grants, the floor above woken (and
++ * the roof's clear finishing the project). Null when the floor is not cleared, or was settled before (a second approval,
++ * a second phone): the bonus is paid once and the next floor woken once. The record given is not touched.
++ */
++export function settleFloor(
++  project: ProjectRecord,
++  floorKey: string,
++  quests: readonly Achievement[],
++  paid: readonly QuestLogEntry[],
++  now: Date
++): FloorSettlement | null {
++  const base = copyOf(project);
++  const floor = floorOf(base, floorKey);
++  if (!floor) return null;
++  const isSettled = Boolean(floor.clearedAt);
++  const canSettle = !isSettled && isFloorCleared(floor, quests, paid);
++  if (!canSettle) return null;
++  const bonus = bonusOf(floor, quests, paid, now);
++  const settled = settledFloor(floor, bonus.multiplier, now);
++  return { grants: bonus.grants, ...climb(withFloor(base, settled), settled, quests, paid, now) };
++}
++
++// ---- Extending ----------------------------------------------------------------------------------------------------
++
++/** The quest on a new window: it opens with it and falls due on its last day */
++const rewindowed = (quest: Achievement, window: PhaseWindow): Achievement => {
++  const next = copyOf(quest);
++  if (!next.project) return next;
++  return { ...next, startsOn: projectStartsOn(window.opensOn), project: { ...next.project, dueOn: window.dueOn } };
++};
++
++/**
++ * The roof's window after the end moved: the last phase's new one. With the last phase cleared that window stays in the
++ * past, so the roof gets its own, from today to the new end.
++ */
++const roofWindow = (lastPhase: ProjectFloor | undefined, spread: ReadonlyMap<string, PhaseWindow>, today: string, newEndOn: string): PhaseWindow => {
++  const phaseId = lastPhase?.phaseId ?? ROOF_PHASE_ID;
++  const respread = lastPhase?.clearedAt ? undefined : spread.get(phaseId);
++  return respread ?? { phaseId, opensOn: today, dueOn: newEndOn };
++};
++
++/**
++ * The project and its open chores after the end moved to `newEndOn`: the cleared floors keep their windows, bonuses and
++ * quests; the others are spread again from `today` by the phases' shares (projectSchedule.extendWindows, which refuses an
++ * end before today or too near for the floors left), the roof taking the last phase's window. The quests returned are
++ * those that moved: their `startsOn` and `project.dueOn` follow their floor's window.
++ */
++export function rescheduleFloors(
++  project: ProjectRecord,
++  shares: Readonly<Record<string, number>>,
++  quests: readonly Achievement[],
++  today: string,
++  newEndOn: string
++): { project: ProjectRecord; quests: Achievement[] } {
++  const base = copyOf(project);
++  const phases = base.floors.filter((floor) => floor.phaseId !== ROOF_PHASE_ID);
++  const clearedIds = new Set(phases.filter((floor) => floor.clearedAt).map((floor) => floor.phaseId));
++  const windows = extendWindows(phases.map((floor) => floor.window), shares, clearedIds, today, newEndOn);
++  const spread = new Map(windows.map((window) => [window.phaseId, window]));
++  const roof = roofWindow(phases[phases.length - 1], spread, today, newEndOn);
++  const floors = base.floors.map((floor) => {
++    if (floor.clearedAt) return floor;
++    const window = floor.phaseId === ROOF_PHASE_ID ? roof : spread.get(floor.phaseId) ?? floor.window;
++    return { ...floor, window: { ...window } };
++  });
++  const moved = floors.filter((floor) => !floor.clearedAt).flatMap((floor) => questsOfFloor(floor, quests).map((quest) => rewindowed(quest, floor.window)));
++  return { project: { ...base, endOn: newEndOn, floors }, quests: moved };
++}
++
++// ---- Leaving, and the reward ---------------------------------------------------------------------------------------
++
++/** The ids of the project's quests that nobody was paid for: what abandoning the project takes off the board */
++export function openQuestIds(project: ProjectRecord, quests: readonly Achievement[], entries: readonly QuestLogEntry[]): string[] {
++  const own = new Set(project.floors.flatMap((floor) => floor.questIds));
++  const paidIds = new Set(entries.filter(isPaidEntry).map((entry) => String(entry.questId)));
++  const isOpen = (id: string): boolean => own.has(id) && !paidIds.has(id);
++  return quests.map((quest) => String(quest.id)).filter(isOpen);
++}
++
++/** Negative, zero or positive by plain character order (the stamps are ISO text, which sorts as time does) */
++const compareText = (a: string, b: string): number => Number(a > b) - Number(a < b);
++
++/** The cleared project that was cleared last (a tie goes to the later id), optionally only among those `wants` */
++export function newestCleared(records: readonly ProjectRecord[], wants: (record: ProjectRecord) => boolean = () => true): ProjectRecord | null {
++  const isWanted = (record: ProjectRecord): boolean => record.status === "cleared" && wants(record);
++  const latestFirst = records.filter(isWanted).sort((a, b) => compareText(b.clearedAt ?? "", a.clearedAt ?? "") || compareText(b.id, a.id));
++  return latestFirst[0] ?? null;
++}
++
++/** The record with its reward given at `now` */
++export function withRewardGiven(record: ProjectRecord, now: Date): ProjectRecord {
++  const next = copyOf(record);
++  next.reward.givenAt = now.toISOString();
++  return next;
++}
++
++/** Whether the hero is already among those who have seen the reward's reveal ("reward") or the credits ("credits") */
++export const hasSeen = (record: ProjectRecord, heroId: string, what: "reward" | "credits"): boolean =>
++  (what === "reward" ? record.reward.seenBy : record.creditsSeenBy).includes(heroId);
++
++/** The record with the hero among those who have seen the reward's reveal ("reward") or the credits ("credits"), once */
++export function withSeen(record: ProjectRecord, heroId: string, what: "reward" | "credits"): ProjectRecord {
++  const next = copyOf(record);
++  const seen = what === "reward" ? next.reward.seenBy : next.creditsSeenBy;
++  if (!seen.includes(heroId)) seen.push(heroId);
++  return next;
++}
+diff --git a/src/lib/services/projects/projectQuests.ts b/src/lib/services/projects/projectQuests.ts
+index e940adb9..e4338a20 100644
+--- a/src/lib/services/projects/projectQuests.ts
++++ b/src/lib/services/projects/projectQuests.ts
+@@ -6,20 +6,21 @@
+  * phase's last day (`project.dueOn`, always a real "YYYY-MM-DD": a malformed one would read as today and never go
+  * overdue). The roof's finale is due with the last phase. It sleeps until its floor wakes: 1F wakes at the build, so
+  * only 1F quests carry `wokenAt`. A child's big chore with no grown-up on it waits for the Game Master's approval, as
+  * the Moving House pack's kid chores of size 5 and up do.
+  */
+ import type { Achievement } from "@/lib/databases/AchievementDb";
+ import type { ProjectType } from "@/lib/services/core/packs/projects";
+ import { parseLocalDate, rewardsFor } from "@/lib/services/core/packs/packCommon";
+ import type { PackHero } from "@/lib/services/core/packs/packCommon";
+ import type { ProjectChore, ProjectHouse } from "./projectChores";
++import { PROJECT_QUEST_PREFIX } from "./projectIds";
+ import { ROOF_PHASE_ID, type PhaseWindow } from "./projectSchedule";
+ 
+ /** Every project chore is due by eight in the evening of its phase's last day */
+ export const PROJECT_DUE_TIME = "20:00";
+ 
+ /** The floor that wakes at the build */
+ const GROUND_FLOOR = "1F";
+ 
+ /** A chore this big, done by children alone, waits for the Game Master */
+ const APPROVAL_FROM = 5;
+@@ -34,21 +35,21 @@ export interface ProjectTowerInput {
+   type: ProjectType;
+   house: ProjectHouse;
+   chores: readonly ProjectChore[];
+   windows: readonly PhaseWindow[];
+   /** The build time: the 1F quests are woken at it */
+   now: Date;
+   /** Who plays, for the approval rule; without them no chore waits for approval */
+   heroes?: readonly PackHero[];
+ }
+ 
+-export const projectQuestId = (projectId: string, choreId: string): string => `pq-${projectId}-${choreId}`;
++export const projectQuestId = (projectId: string, choreId: string): string => `${PROJECT_QUEST_PREFIX}${projectId}-${choreId}`;
+ 
+ /** A quest's `startsOn` for a window that opens on this day: the local midnight, as the packs write it */
+ export const projectStartsOn = (opensOn: string): string => parseLocalDate(opensOn).toISOString();
+ 
+ /** The window a phase's chores are due in; the roof has none of its own, so it shares the last phase's */
+ export const windowOfPhase = (windows: readonly PhaseWindow[], phaseId: string): PhaseWindow => {
+   const isRoof = phaseId === ROOF_PHASE_ID;
+   const window = isRoof ? windows[windows.length - 1] : windows.find((each) => each.phaseId === phaseId);
+   if (!window) throw new Error(`The project has no dates for the phase "${phaseId}"`);
+   return window;
+diff --git a/src/lib/services/projects/projectRecord.ts b/src/lib/services/projects/projectRecord.ts
+index bf4514eb..32923cc1 100644
+--- a/src/lib/services/projects/projectRecord.ts
++++ b/src/lib/services/projects/projectRecord.ts
+@@ -65,21 +65,22 @@ const houseCopy = (house: ProjectHouse): ProjectHouse => ({ ...house, rooms: { .
+ 
+ const choreCopy = (chore: ProjectChore): ProjectChore => ({ ...chore, assignee: [...chore.assignee] });
+ 
+ /**
+  * The record of a project just built: active, the floors as the tower has them with 1F woken at the build (the instant
+  * its quests carry), nothing cleared or paid, the reward not yet earned. Throws for an input with no dates.
+  */
+ export function newProjectRecord(tower: ProjectTower, input: ProjectTowerInput, rewardText: string): ProjectRecord {
+   const first = input.windows[0];
+   const last = input.windows[input.windows.length - 1];
+-  if (!first || !last) throw new Error("The project has no dates for its phases");
++  const hasDates = Boolean(first && last);
++  if (!hasDates) throw new Error("The project has no dates for its phases");
+   const wokenAt = input.now.toISOString();
+   return {
+     id: input.projectId,
+     typeId: input.type.id,
+     templeId: tower.record.id,
+     status: "active",
+     startOn: first.opensOn,
+     endOn: last.dueOn,
+     house: houseCopy(input.house),
+     floors: tower.floors.map((floor, index) => {
+diff --git a/src/lib/services/projects/projectService.ts b/src/lib/services/projects/projectService.ts
+new file mode 100644
+index 00000000..d0c988e1
+--- /dev/null
++++ b/src/lib/services/projects/projectService.ts
+@@ -0,0 +1,194 @@
++/**
++ * Project Towers service: what the family does with a project, committed to the databases. The rules are
++ * projectProgress.ts (pure); this reads the records, asks them, and writes what they answer, in an order that leaves a
++ * crash with something to retry rather than a bonus paid twice: a settled floor wakes its quests first, then saves the
++ * record (from then on it is settled), then pays. Calls take turns, so two payments landing together settle a floor once.
++ *
++ * QuestCompletionService calls `onQuestPaid` (or `onEntryPaid`, when it only has the log entry) after a project chore is
++ * paid, and wraps the call so a failure here never holds up the payment.
++ */
++import AchievementDb, { achievementStorage, type Achievement } from "@/lib/databases/AchievementDb";
++import { getProjectDb, type ProjectDb } from "@/lib/databases/ProjectDb";
++import { getQuestLogDb, type QuestLogDb } from "@/lib/databases/QuestLogDb";
++import { TempleDb, templeStorage } from "@/lib/databases/TempleDb";
++import { projectTypeOf } from "@/lib/services/core/packs/projects";
++import { applyQuestRewards } from "@/lib/services/quests/QuestCompletionService";
++import debug from "@/lib/utils/debug";
++import {
++  hasSeen,
++  newestCleared,
++  openQuestIds,
++  questsWokenBy,
++  rescheduleFloors,
++  settleFloor,
++  withRewardGiven,
++  withSeen,
++  type FloorSettlement,
++} from "./projectProgress";
++import { isProjectQuestId } from "./projectIds";
++import type { ProjectTowerInput } from "./projectQuests";
++import { newProjectRecord, type ProjectRecord } from "./projectRecord";
++import { ROOF_PHASE_ID } from "./projectSchedule";
++import { buildProjectTower } from "./projectTower";
++
++/** The databases the service reads and writes; the specs hand it ones over in-memory storage */
++export interface ProjectStores {
++  projects: Pick<ProjectDb, "getActive" | "getAll" | "save">;
++  quests: Pick<AchievementDb, "getTasks" | "get" | "set" | "remove">;
++  log: Pick<QuestLogDb, "getEntries">;
++  temples: Pick<TempleDb, "setTemple" | "remove">;
++}
++
++let live: ProjectStores | null = null;
++
++const liveStores = (): ProjectStores => {
++  if (!live) {
++    live = {
++      projects: getProjectDb(),
++      quests: new AchievementDb(achievementStorage),
++      log: getQuestLogDb(),
++      temples: new TempleDb(templeStorage),
++    };
++  }
++  return live;
++};
++
++/** Calls take turns: a call reads the records, so one that starts before the last has written would read them stale */
++let turn: Promise<unknown> = Promise.resolve();
++
++const inTurn = <T>(task: () => Promise<T>): Promise<T> => {
++  const run = turn.then(task);
++  turn = run.catch(() => undefined);
++  return run;
++};
++
++/** The roof is no phase, so it has no phase name to give its bonus line */
++const ROOF_NAME = "The Roof";
++
++/** What the wallet's history calls a floor: the phase's name ("Deep Clean"), the roof's, or the floor's key if the type is gone */
++const floorNameOf = (project: ProjectRecord, floorKey: string): string => {
++  const floor = project.floors.find((each) => each.floorKey === floorKey);
++  if (floor?.phaseId === ROOF_PHASE_ID) return ROOF_NAME;
++  const phase = projectTypeOf(project.typeId)?.phases.find((each) => each.id === floor?.phaseId);
++  return phase?.name ?? floorKey;
++};
++
++/** The bonus into each hero's pocket: XP and GP only (AP is never multiplied); one hero failing does not hold up the rest */
++const payGrants = (project: ProjectRecord, floorKey: string, grants: FloorSettlement["grants"], at: string): void => {
++  const source = `project:${project.id}:${floorKey}`;
++  const label = `Floor bonus: ${floorNameOf(project, floorKey)}`;
++  for (const [heroId, grant] of Object.entries(grants)) {
++    try {
++      applyQuestRewards(heroId, { xp: grant.xp, gp: grant.gp, ap: 0 }, source, at, label);
++    } catch (error) {
++      debug.warn(`The floor bonus for ${heroId} could not be paid`, error);
++    }
++  }
++};
++
++/** The active run, when it is the one the quest belongs to (a quest of a project that was left or cleared settles nothing) */
++const runningProject = async (projectId: string, stores: ProjectStores): Promise<ProjectRecord | null> => {
++  const project = await stores.projects.getActive();
++  return project?.id === projectId ? project : null;
++};
++
++const settleAfterPayment = async (quest: Achievement, at: string, stores: ProjectStores): Promise<FloorSettlement | null> => {
++  const link = quest.project;
++  if (!link) return null;
++  const project = await runningProject(link.projectId, stores);
++  if (!project) return null;
++  const [quests, entries] = await Promise.all([stores.quests.getTasks(), stores.log.getEntries()]);
++  const settlement = settleFloor(project, link.floor, quests, entries, new Date());
++  if (!settlement) return null;
++  for (const woken of questsWokenBy(project, settlement.project, quests)) await stores.quests.set(String(woken.id), woken);
++  await stores.projects.save(settlement.project);
++  payGrants(project, link.floor, settlement.grants, at);
++  return settlement;
++};
++
++/**
++ * A project chore was paid (`at` is when the hero finished it): when that clears its floor, the floor's bonus is paid to
++ * the heroes who worked it, the next floor's chores wake onto the board, and the roof finishes the project. Null when
++ * the quest is no chore of the running project, or its floor is not cleared yet or was settled before.
++ */
++export function onQuestPaid(quest: Achievement, at: string, stores: ProjectStores = liveStores()): Promise<FloorSettlement | null> {
++  return inTurn(() => settleAfterPayment(quest, at, stores));
++}
++
++/** The same for a payment that only has the log entry (an approval): the chore is read by its id, and only a project chore is */
++export async function onEntryPaid(questId: string, at: string, stores: ProjectStores = liveStores()): Promise<FloorSettlement | null> {
++  if (!isProjectQuestId(questId)) return null;
++  const quest = (await stores.quests.get(String(questId))) as Achievement | null;
++  return quest ? onQuestPaid(quest, at, stores) : null;
++}
++
++/**
++ * Builds the tower for the input and saves its temple, its quests and the project record (what is already in the
++ * databases stays: the temple is replaced under its own id, the quests are added). One project runs at a time. The input
++ * carries the heroes, which decide whose big chores wait for the Game Master.
++ */
++export function startProject(input: ProjectTowerInput, rewardText: string, stores: ProjectStores = liveStores()): Promise<ProjectRecord> {
++  return inTurn(async () => {
++    const running = await stores.projects.getActive();
++    if (running) throw new Error(`The project ${running.id} is already running`);
++    const tower = buildProjectTower(input);
++    const record = newProjectRecord(tower, input, rewardText);
++    await stores.temples.setTemple(tower.record);
++    for (const quest of tower.quests) await stores.quests.set(String(quest.id), quest);
++    await stores.projects.save(record);
++    return record;
++  });
++}
++
++/**
++ * Moves the end of the running project to `newEndOn`: the floors not cleared are spread again from `today` to it, and
++ * their quests follow (see rescheduleFloors). Throws for an end before today or too near for the floors left, and when
++ * no project is running; nothing is written then.
++ */
++export function extendProject(newEndOn: string, today: string, stores: ProjectStores = liveStores()): Promise<ProjectRecord> {
++  return inTurn(async () => {
++    const project = await stores.projects.getActive();
++    if (!project) throw new Error("No project is running");
++    const phases = projectTypeOf(project.typeId)?.phases ?? [];
++    const shares = Object.fromEntries(phases.map((phase) => [phase.id, phase.share]));
++    const moved = rescheduleFloors(project, shares, await stores.quests.getTasks(), today, newEndOn);
++    for (const quest of moved.quests) await stores.quests.set(String(quest.id), quest);
++    await stores.projects.save(moved.project);
++    return moved.project;
++  });
++}
++
++/**
++ * Gives up the running project: it is marked abandoned (no trophy), and its chores nobody was paid for and its temple
++ * leave the game. A chore that was paid stays, with its record and log entry. Quiet when no project is running.
++ */
++export function abandonProject(stores: ProjectStores = liveStores()): Promise<void> {
++  return inTurn(async () => {
++    const project = await stores.projects.getActive();
++    if (!project) return;
++    const [quests, entries] = await Promise.all([stores.quests.getTasks(), stores.log.getEntries()]);
++    const open = openQuestIds(project, quests, entries);
++    // The record goes first: a run left half taken apart must not stay active, to be settled over chores that are gone
++    await stores.projects.save({ ...project, status: "abandoned" });
++    for (const id of open) await stores.quests.remove(id);
++    await stores.temples.remove(project.templeId);
++  });
++}
++
++/** The reward was handed over: stamps the newest cleared project whose reward was earned and not given yet */
++export function markRewardGiven(stores: ProjectStores = liveStores()): Promise<void> {
++  return inTurn(async () => {
++    const isToGive = (record: ProjectRecord): boolean => Boolean(record.reward.earnedAt) && !record.reward.givenAt;
++    const record = newestCleared(await stores.projects.getAll(), isToGive);
++    if (record) await stores.projects.save(withRewardGiven(record, new Date()));
++  });
++}
++
++/** The hero has seen the reward's reveal or the credits of the newest cleared project; once is enough */
++export function markSeen(heroId: string, what: "reward" | "credits", stores: ProjectStores = liveStores()): Promise<void> {
++  return inTurn(async () => {
++    const record = newestCleared(await stores.projects.getAll());
++    if (!record) return;
++    if (!hasSeen(record, heroId, what)) await stores.projects.save(withSeen(record, heroId, what));
++  });
++}
+diff --git a/src/lib/services/quests/QuestCompletionService.ts b/src/lib/services/quests/QuestCompletionService.ts
+index 0a12c88b..f09ff0b1 100644
+--- a/src/lib/services/quests/QuestCompletionService.ts
++++ b/src/lib/services/quests/QuestCompletionService.ts
+@@ -1,24 +1,26 @@
+ import type { Achievement } from "@/lib/databases/AchievementDb";
+ import { getQuestLogDb, QuestLogEntry, QuestLogSource, QuestRewards } from "@/lib/databases/QuestLogDb";
+-import { countedHeroesOf, isQuestOpenFor, type HeroQuestEffects } from "@/lib/engine/quests/QuestSchedule";
++import { countedHeroesOf, isProjectQuest, isQuestOpenFor, type HeroQuestEffects } from "@/lib/engine/quests/QuestSchedule";
+ import { emitQuestPaid } from "@/lib/services/multiplayer/gameSignals";
++import { isProjectQuestId } from "@/lib/services/projects/projectIds";
+ import { adjustForLateness } from "@/lib/services/quests/lateChores";
+ import { lateRewardLine } from "@/lib/services/quests/lateRules";
+ import { AUTO_APPROVED_NOTE, isSoleGameMaster } from "@/lib/services/quests/approvalRouting";
+ import { announceClaim } from "@/lib/services/quests/approvalFlow";
+ import { asksForPhoto, claimNeedsApproval } from "@/lib/services/quests/claimPhotos";
+ import { huntBonusXpOn, withHuntBonus } from "@/lib/services/quests/huntBonus";
+ import { bonusGp } from "@/lib/services/stats/ClassPassives";
+ import { rewardGpPayload } from "@/lib/services/gp/autoSave";
+ import { useGameRulesStore } from "@/lib/store/stores/gameRules";
+ import { useUserStore, LevelUpInfo } from "@/lib/store/stores/user";
++import debug from "@/lib/utils/debug";
+ 
+ /**
+  * The one place a quest becomes "done".
+  *
+  * Claim flow:   completeQuest()  -> QuestLog entry; rewards paid now, or held as `pending`
+  *                                   when the Game Master asked for approval.
+  * GM review:    approveCompletion() pays the held rewards; rejectCompletion() voids the entry
+  *               so the quest re-opens for the hero.
+  * Battle flow:  recordBattleCompletion() only writes the log entry, because BattleField
+  *               already credits XP/GP/AP during its victory sequence. isQuestStillOpen() is the
+@@ -31,20 +33,24 @@ import { useUserStore, LevelUpInfo } from "@/lib/store/stores/user";
+  * A hold from a WON fight (source "battle") carries the hunt bonus XP on its entry (huntBonus.ts); the approval pays it
+  * on top, once. A claim never earns it.
+  *
+  * Logging a completion also ends the grudge (docs/Quest-Rooms-Spec.md 5.7): a claim, held or paid, and a battle win
+  * clear the hero's marks on the quest, and a shared quest clears them for every assignee. A later rejection does not
+  * bring them back.
+  *
+  * A Game Master's own chore goes to ANOTHER Game Master (approvalRouting.ts); the only Game Master on the device is
+  * approved at once, with a note. A held claim tells every Game Master who may settle it (approvalFlow.ts).
+  *
++ * A paid project chore may clear its tower floor (services/projects/projectService.ts): the floor's bonus is paid, the next
++ * floor's chores wake, the roof finishes the project. That runs after the payment, in a claim paid at once, an approval and
++ * a battle win; a failure there is logged and never undoes or holds up the payment.
++ *
+  * Multiplayer hears of every payment through emitQuestPaid (services/multiplayer/gameSignals.ts), after the rewards
+  * are in the pocket: a claim paid at once, an approval, a battle win. A held claim says nothing until it is paid.
+  */
+ export interface CompletionResult {
+   entry: QuestLogEntry;
+   levelUp: LevelUpInfo | null;
+   awaitingApproval: boolean;
+   /** What landed in the hero's pocket; the quest's rate when the claim is held or the hero is unknown. */
+   paid: QuestRewards;
+   /** "Late: paid 50% of the loot" when the family pays late finishes less and this one was late; absent otherwise */
+@@ -102,20 +108,34 @@ const clearGrudges = (quest: Pick<Achievement, "id" | "type" | "assignee">, user
+   const userStore = useUserStore();
+   for (const heroId of countedHeroesOf(quest, userId)) userStore.clearQuestGrudge(heroId, String(quest.id));
+ };
+ 
+ /** Tells multiplayer a quest paid `xp`; a quest finished by winning its battle is a fight */
+ const announcePaid = (heroId: string, questId: string, xp: number, source: QuestLogSource | undefined): void => {
+   const fight = source === "battle";
+   emitQuestPaid({ heroId, questId: String(questId), xp, fight });
+ };
+ 
++/**
++ * Lets a paid project chore clear its tower floor (projectService). The service is loaded on the first project payment: it
++ * brings the whole tower builder, which a plain chore never needs, and it calls back into this file. Whatever goes wrong
++ * is logged: the hero has been paid already.
++ */
++const settleFloorAfterPayment = async (chore: Achievement | string, at: string): Promise<void> => {
++  try {
++    const projects = await import("@/lib/services/projects/projectService");
++    await (typeof chore === "string" ? projects.onEntryPaid(chore, at) : projects.onQuestPaid(chore, at));
++  } catch (error) {
++    debug.warn("The tower floor could not be settled after the payment", error);
++  }
++};
++
+ /** A claim made somewhere else: a hero phone's claim is logged at the time the hero made it, under the phone's claim id */
+ export interface CompletionOptions {
+   /** When the hero finished it (defaults to now): lateness, the trusted hour and the log's day are read at this time */
+   at?: Date;
+   /** The hero phone's `quest.claimed` event id (source `phone`) */
+   phoneClaimId?: string;
+ }
+ 
+ export const completeQuest = async (
+   quest: Achievement,
+@@ -159,20 +179,21 @@ export const completeQuest = async (
+   announceClaim(entry, quest.difficulty, awaitingApproval);
+ 
+   // The held line is what the hero will be paid once the Game Master says yes
+   const owed = { ...rewards, xp: rewards.xp + huntBonusXp };
+   if (awaitingApproval) return { entry, levelUp: null, awaitingApproval, paid: owed, lateNote };
+ 
+   const paid = paidQuestRewards(userId, owed);
+   const levelUp = applyQuestRewards(userId, owed, `quest:${quest.id}`, undefined, `Quest: ${quest.achievementName}`);
+   const settled = await questLogDb.updateEntry(entry.id, { rewardsApplied: true });
+   announcePaid(userId, quest.id, owed.xp, source);
++  if (isProjectQuest(quest)) await settleFloorAfterPayment(quest, at.toISOString());
+   return { entry: settled || entry, levelUp, awaitingApproval, paid, lateNote };
+ };
+ 
+ /**
+  * Whether the hero can still complete the quest at `now`, read from the quest log of EVERY hero: a shared quest
+  * (Team Effort, Rat Race) a sibling already cleared, or a window the hero used up on another screen (a claim, a
+  * pending one too), is closed, so a battle win that ends after it is not paid a second time. False when the quest is
+  * not due at `now`. The same rule the board and the beast card's claim read (QuestSchedule.getQuestProgressFor).
+  * @param effects The hero's item effects (snoozes, pull-ins), as the board read them
+  */
+@@ -189,20 +210,21 @@ export const recordBattleCompletion = async (quest: Achievement, userId: string,
+     questId: quest.id,
+     questName: quest.achievementName,
+     userId,
+     status: "approved",
+     source: "battle",
+     rewards,
+     rewardsApplied: true,
+   });
+   clearGrudges(quest, userId);
+   announcePaid(userId, quest.id, rewards.xp, "battle");
++  if (isProjectQuest(quest)) await settleFloorAfterPayment(quest, entry.completedAt);
+   return entry;
+ };
+ 
+ // Entries currently being reviewed; a second approve/reject for the same entry while the
+ // first is still reading-then-writing would otherwise pay the hero twice.
+ const reviewsInFlight = new Set<string>();
+ 
+ const reviewEntry = async (
+   entryId: string,
+   review: (entry: QuestLogEntry) => Promise<QuestLogEntry | null>
+@@ -227,21 +249,25 @@ export const approveCompletion = (entryId: string, reviewerId?: string): Promise
+     // entry already approved and pays nothing)
+     const owed = withHuntBonus(entry);
+     const shouldPay = !entry.rewardsApplied;
+     if (shouldPay) applyQuestRewards(entry.userId, owed, `quest:${entry.questId}`, entry.completedAt, `Quest: ${entry.questName}`);
+     const settled = await getQuestLogDb().updateEntry(entryId, {
+       status: "approved",
+       rewardsApplied: true,
+       reviewedAt: new Date().toISOString(),
+       reviewedBy: reviewerId,
+     });
+-    if (shouldPay) announcePaid(entry.userId, entry.questId, owed.xp, entry.source);
++    if (shouldPay) {
++      announcePaid(entry.userId, entry.questId, owed.xp, entry.source);
++      // An approval has the log entry, not the quest: the project service reads the chore by its id
++      if (isProjectQuestId(entry.questId)) await settleFloorAfterPayment(String(entry.questId), entry.completedAt);
++    }
+     return settled;
+   });
+ 
+ export const rejectCompletion = (entryId: string, reviewerId?: string, note?: string): Promise<QuestLogEntry | null> =>
+   reviewEntry(entryId, () =>
+     getQuestLogDb().updateEntry(entryId, {
+       status: "rejected",
+       reviewedAt: new Date().toISOString(),
+       reviewedBy: reviewerId,
+       note,
+diff --git a/tests/unit/QuestCompletion.spec.ts b/tests/unit/QuestCompletion.spec.ts
+index 32efbd45..fed3a7c8 100644
+--- a/tests/unit/QuestCompletion.spec.ts
++++ b/tests/unit/QuestCompletion.spec.ts
+@@ -49,20 +49,28 @@ jest.mock("@/lib/databases/QuestLogDb", () => ({
+       const entry = log.find((candidate) => candidate.id === id);
+       if (!entry) return null;
+       Object.assign(entry, patch);
+       return entry;
+     }),
+     get: jest.fn(async (id: string) => log.find((candidate) => candidate.id === id) ?? null),
+     getEntries: jest.fn(async () => [...log]),
+   }),
+ }));
+ 
++// The tower floors a paid project chore may clear: the rules are projectService.spec.ts, here only that they are asked
++const mockOnQuestPaid = jest.fn();
++const mockOnEntryPaid = jest.fn();
++jest.mock("@/lib/services/projects/projectService", () => ({
++  onQuestPaid: (...args: unknown[]) => mockOnQuestPaid(...args),
++  onEntryPaid: (...args: unknown[]) => mockOnEntryPaid(...args),
++}));
++
+ // The family's late chore rules: off, as a family that never opened the card has them
+ let mockLateChores: Record<string, unknown> = {};
+ jest.mock("@/lib/services/family/familySettings", () => {
+   const actual = jest.requireActual("@/lib/services/family/familySettings");
+   return {
+     ...actual,
+     loadFamilySettings: jest.fn(async () => ({ ...actual.DEFAULT_FAMILY_SETTINGS, lateChores: mockLateChores })),
+   };
+ });
+ 
+@@ -93,20 +101,22 @@ const quest = (requiresApproval = false): Achievement =>
+     xp: 30,
+     gp: 40,
+     ap: 2,
+     requiresApproval,
+   } as unknown as Achievement);
+ 
+ beforeEach(() => {
+   setActivePinia(createPinia());
+   log.length = 0;
+   mockLateChores = {};
++  mockOnQuestPaid.mockReset();
++  mockOnEntryPaid.mockReset();
+ });
+ 
+ describe("paidQuestRewards", () => {
+   it("adds the class loot bonus to the GP only", () => {
+     addHero("Thief");
+     expect(paidQuestRewards(HERO_ID, { xp: 30, gp: 40, ap: 2 })).toEqual({ xp: 30, gp: 50, ap: 2 });
+   });
+ 
+   it("a Ninja loots like a Thief; a Warrior and an unknown hero are paid the board's rate", () => {
+     addHero("Ninja");
+@@ -605,10 +615,84 @@ describe("completeQuest and late chores", () => {
+     expect(stats().gp.wallet).toBe(20);
+   });
+ 
+   it("pays an on-time finish in full whatever the rule", async () => {
+     addHero("Warrior");
+     mockLateChores = { reducedPay: true, lateShare: 50 };
+     const result = await completeQuest(lateQuest({ dueByTime: "23:59" }), HERO_ID, "claim");
+     expect(result.paid).toEqual({ xp: 30, gp: 40, ap: 2 });
+   });
+ });
++
++describe("a paid project chore settles its tower floor", () => {
++  const projectQuest = (requiresApproval = false): Achievement =>
++    ({
++      ...quest(requiresApproval),
++      id: "pq-spring-cleaning-2027-04-03-sweep",
++      project: { projectId: "spring-cleaning-2027-04-03", floor: "1F", dueOn: "2027-04-06" },
++    }) as unknown as Achievement;
++
++  it("asks after a claim paid at once, once the entry says it was paid", async () => {
++    addHero("Warrior");
++    const paidWhenAsked: boolean[] = [];
++    mockOnQuestPaid.mockImplementation(async () => {
++      paidWhenAsked.push(log[0].rewardsApplied);
++      return null;
++    });
++    const chore = projectQuest();
++    await completeQuest(chore, HERO_ID, "claim");
++    expect(mockOnQuestPaid).toHaveBeenCalledTimes(1);
++    expect(mockOnQuestPaid).toHaveBeenCalledWith(chore, expect.any(String));
++    expect(paidWhenAsked).toEqual([true]);
++    expect(stats().xp.now).toBe(30);
++  });
++
++  it("waits for the Game Master's approval of a held claim, and asks once for it", async () => {
++    addHero("Warrior");
++    const held = await completeQuest(projectQuest(true), HERO_ID, "claim");
++    expect(mockOnQuestPaid).not.toHaveBeenCalled();
++    expect(mockOnEntryPaid).not.toHaveBeenCalled();
++    await approveCompletion(held.entry.id, "gm-1");
++    await approveCompletion(held.entry.id, "gm-1");
++    expect(mockOnEntryPaid).toHaveBeenCalledTimes(1);
++    expect(mockOnEntryPaid).toHaveBeenCalledWith("pq-spring-cleaning-2027-04-03-sweep", held.entry.completedAt);
++  });
++
++  it("asks nothing for a rejected claim", async () => {
++    addHero("Warrior");
++    const held = await completeQuest(projectQuest(true), HERO_ID, "claim");
++    await rejectCompletion(held.entry.id, "gm-1", "not done");
++    expect(mockOnQuestPaid).not.toHaveBeenCalled();
++    expect(mockOnEntryPaid).not.toHaveBeenCalled();
++  });
++
++  it("asks after a win logged once the battle paid its own rewards", async () => {
++    addHero("Warrior");
++    const chore = projectQuest();
++    const entry = await recordBattleCompletion(chore, HERO_ID, { xp: 38, gp: 40, ap: 2 });
++    expect(mockOnQuestPaid).toHaveBeenCalledTimes(1);
++    expect(mockOnQuestPaid).toHaveBeenCalledWith(chore, entry.completedAt);
++  });
++
++  it("leaves a plain chore alone, paid at once or approved", async () => {
++    addHero("Warrior");
++    await completeQuest(quest(), HERO_ID, "claim");
++    const held = await completeQuest(quest(true), HERO_ID, "claim");
++    await approveCompletion(held.entry.id, "gm-1");
++    await recordBattleCompletion(quest(), HERO_ID, { xp: 38, gp: 40, ap: 2 });
++    expect(mockOnQuestPaid).not.toHaveBeenCalled();
++    expect(mockOnEntryPaid).not.toHaveBeenCalled();
++  });
++
++  it("never holds up the payment when the floor cannot be settled", async () => {
++    addHero("Warrior");
++    mockOnQuestPaid.mockRejectedValue(new Error("the storage is gone"));
++    mockOnEntryPaid.mockRejectedValue(new Error("the storage is gone"));
++    const paid = await completeQuest(projectQuest(), HERO_ID, "claim");
++    expect(paid.entry.rewardsApplied).toBe(true);
++    expect(stats().xp.now).toBe(30);
++    const held = await completeQuest(projectQuest(true), HERO_ID, "claim");
++    const approved = await approveCompletion(held.entry.id, "gm-1");
++    expect(approved?.status).toBe("approved");
++    expect(stats().xp.now).toBe(60);
++  });
++});
+diff --git a/tests/unit/projectProgress.spec.ts b/tests/unit/projectProgress.spec.ts
+new file mode 100644
+index 00000000..aa3d0ab2
+--- /dev/null
++++ b/tests/unit/projectProgress.spec.ts
+@@ -0,0 +1,416 @@
++/**
++ * Project Towers progress rules: when a floor is cleared, what its bonus is and who gets it, which floor wakes next
++ * (past a floor with no chores left), how the roof finishes the project, and how an extension moves the open floors.
++ * Pure: records, quests and log entries are plain data; the commits are projectService.spec.ts.
++ */
++import type { Achievement } from "@/lib/databases/AchievementDb";
++import type { QuestLogEntry } from "@/lib/databases/QuestLogDb";
++import { dateKey } from "@/lib/services/core/packs/packCommon";
++import { projectStartsOn } from "@/lib/services/projects/projectQuests";
++import {
++  isFloorCleared,
++  newestCleared,
++  openQuestIds,
++  questsWokenBy,
++  rescheduleFloors,
++  settleFloor,
++  wakeFloor,
++  withRewardGiven,
++  withSeen,
++} from "@/lib/services/projects/projectProgress";
++import type { ProjectFloor, ProjectRecord } from "@/lib/services/projects/projectRecord";
++
++const NOW = new Date(2027, 3, 5, 18, 30);
++
++/** A local noon on a day of April 2027 */
++const april = (date: number, hour = 12): Date => new Date(2027, 3, date, hour);
++
++const FIRST = { phaseId: "sort", opensOn: "2027-04-03", dueOn: "2027-04-06" };
++const SECOND = { phaseId: "clean", opensOn: "2027-04-07", dueOn: "2027-04-10" };
++
++const floorOf = (floorKey: string, phaseId: string, window: ProjectFloor["window"], questIds: string[], extra: Partial<ProjectFloor> = {}): ProjectFloor => ({
++  floorKey, phaseId, window: { ...window }, questIds, ...extra,
++});
++
++/** Three floors: 1F (two chores), 2F (one), the roof 3F (the finale, in the last phase's window); 1F awake */
++const projectOf = (extra: Partial<ProjectRecord> = {}): ProjectRecord => ({
++  id: "spring-cleaning-2027-04-03",
++  typeId: "spring-cleaning",
++  templeId: "gen-project-spring-cleaning",
++  status: "active",
++  startOn: "2027-04-03",
++  endOn: "2027-04-10",
++  house: { rooms: { kitchen: 1 } },
++  floors: [
++    floorOf("1F", "sort", FIRST, ["pq-a", "pq-b"], { wokenAt: "2027-04-03T15:00:00.000Z" }),
++    floorOf("2F", "clean", SECOND, ["pq-c"]),
++    floorOf("3F", "roof", SECOND, ["pq-fin"]),
++  ],
++  chores: [],
++  reward: { text: "Pizza night", seenBy: [] },
++  creditsSeenBy: [],
++  ...extra,
++});
++
++const questOf = (id: string, floor: string, xp: number, gp: number, extra: Partial<Achievement> = {}): Achievement =>
++  ({
++    id, achievementName: id, xp, gp, ap: 3, type: "individual", assignee: [], startsOn: projectStartsOn("2027-04-03"),
++    project: { projectId: "spring-cleaning-2027-04-03", floor, dueOn: "2027-04-06" },
++    ...extra,
++  } as unknown as Achievement);
++
++const QUESTS = (): Achievement[] => [
++  questOf("pq-a", "1F", 200, 20),
++  questOf("pq-b", "1F", 100, 10),
++  questOf("pq-c", "2F", 300, 30),
++  questOf("pq-fin", "3F", 500, 50),
++];
++
++const entryOf = (questId: string, userId: string, completedAt: Date, extra: Partial<QuestLogEntry> = {}): QuestLogEntry => ({
++  id: `entry-${questId}-${userId}`,
++  questId,
++  questName: questId,
++  userId,
++  completedAt: completedAt.toISOString(),
++  dayKey: dateKey(completedAt),
++  status: "approved",
++  source: "claim",
++  rewards: { xp: 0, gp: 0, ap: 0 },
++  rewardsApplied: true,
++  ...extra,
++});
++
++const floorByKey = (project: ProjectRecord, floorKey: string): ProjectFloor => project.floors.find((floor) => floor.floorKey === floorKey)!;
++
++describe("isFloorCleared", () => {
++  const floor = projectOf().floors[0];
++
++  it("is true when every chore of the floor has a paid entry", () => {
++    const paid = [entryOf("pq-a", "ann", april(4)), entryOf("pq-b", "ben", april(4))];
++    expect(isFloorCleared(floor, QUESTS(), paid)).toBe(true);
++  });
++
++  it("is false while a chore has no paid entry", () => {
++    expect(isFloorCleared(floor, QUESTS(), [entryOf("pq-a", "ann", april(4))])).toBe(false);
++  });
++
++  it("does not count a claim held for approval or a rejected one", () => {
++    const held = entryOf("pq-b", "ben", april(4), { status: "pending", rewardsApplied: false });
++    const rejected = entryOf("pq-b", "ben", april(4), { status: "rejected", rewardsApplied: false });
++    const first = entryOf("pq-a", "ann", april(4));
++    expect(isFloorCleared(floor, QUESTS(), [first, held])).toBe(false);
++    expect(isFloorCleared(floor, QUESTS(), [first, rejected])).toBe(false);
++  });
++
++  it("does not count a payment for a chore of another floor", () => {
++    const paid = [entryOf("pq-a", "ann", april(4)), entryOf("pq-c", "ben", april(4))];
++    expect(isFloorCleared(floor, QUESTS(), paid)).toBe(false);
++  });
++
++  it("ignores a deleted chore", () => {
++    const quests = QUESTS().filter((quest) => quest.id !== "pq-b");
++    expect(isFloorCleared(floor, quests, [entryOf("pq-a", "ann", april(4))])).toBe(true);
++  });
++
++  it("reads a floor with no chores left as cleared", () => {
++    expect(isFloorCleared(floor, [], [])).toBe(true);
++  });
++});
++
++describe("wakeFloor", () => {
++  it("stamps the floor and each of its quests with the wake time, leaving the other floors asleep", () => {
++    const project = projectOf();
++    const quests = QUESTS();
++    const woken = wakeFloor(project, "2F", quests, NOW);
++    expect(floorByKey(woken.project, "2F").wokenAt).toBe(NOW.toISOString());
++    expect(floorByKey(woken.project, "3F").wokenAt).toBeUndefined();
++    expect(woken.quests.map((quest) => quest.id)).toEqual(["pq-c"]);
++    expect(woken.quests[0].project?.wokenAt).toBe(NOW.toISOString());
++    // the inputs are not touched
++    expect(floorByKey(project, "2F").wokenAt).toBeUndefined();
++    expect(quests[2].project?.wokenAt).toBeUndefined();
++  });
++
++  it("returns unchanged copies when the floor is already woken", () => {
++    const project = projectOf();
++    const quests = [questOf("pq-a", "1F", 200, 20, { project: { projectId: "p", floor: "1F", dueOn: "2027-04-06", wokenAt: "2027-04-03T15:00:00.000Z" } }), ...QUESTS().slice(1)];
++    const woken = wakeFloor(project, "1F", quests, NOW);
++    expect(woken.project).toEqual(project);
++    expect(woken.project).not.toBe(project);
++    expect(woken.quests.map((quest) => quest.project?.wokenAt)).toEqual(["2027-04-03T15:00:00.000Z", undefined]);
++    expect(woken.quests[0]).toEqual(quests[0]);
++    expect(woken.quests[0]).not.toBe(quests[0]);
++  });
++
++  it("changes nothing for a floor the project does not have", () => {
++    const woken = wakeFloor(projectOf(), "9F", QUESTS(), NOW);
++    expect(woken.project).toEqual(projectOf());
++    expect(woken.quests).toEqual([]);
++  });
++});
++
++describe("settleFloor", () => {
++  const bothPaidOn = (date: number) => [entryOf("pq-a", "ann", april(date)), entryOf("pq-b", "ben", april(date, 13))];
++
++  it("settles a cleared floor", () => {
++    const settled = settleFloor(projectOf(), "1F", QUESTS(), bothPaidOn(4), NOW)!;
++    const floor = floorByKey(settled.project, "1F");
++    expect(floor.multiplier).toBe(2);
++    expect(floor.clearedAt).toBe(NOW.toISOString());
++    expect(floor.bonusPaidAt).toBe(NOW.toISOString());
++    // the pool is the part above x1 of the floor's 300 XP and 30 GP, split between the two who worked it
++    expect(settled.grants).toEqual({ ann: { xp: 150, gp: 15 }, ben: { xp: 150, gp: 15 } });
++    expect(settled.wake).toBe("2F");
++    expect(settled.finished).toBe(false);
++  });
++
++  it("wakes the next floor when a floor clears", () => {
++    const project = projectOf();
++    const settled = settleFloor(project, "1F", QUESTS(), bothPaidOn(4), NOW)!;
++    expect(floorByKey(settled.project, "2F").wokenAt).toBe(NOW.toISOString());
++    expect(floorByKey(settled.project, "3F").wokenAt).toBeUndefined();
++    const woken = questsWokenBy(project, settled.project, QUESTS());
++    expect(woken.map((quest) => quest.id)).toEqual(["pq-c"]);
++    expect(woken[0].project?.wokenAt).toBe(NOW.toISOString());
++  });
++
++  it("dates the clear by the claim, not the approval", () => {
++    // claimed on the 5th, approved on the 8th: the window closes on the 6th, so the claim day earns x1.5
++    const last = entryOf("pq-b", "ben", april(5), { reviewedAt: april(8).toISOString() });
++    const settled = settleFloor(projectOf(), "1F", QUESTS(), [entryOf("pq-a", "ann", april(4)), last], NOW)!;
++    expect(floorByKey(settled.project, "1F").multiplier).toBe(1.5);
++  });
++
++  it("ignores a deleted chore", () => {
++    const quests = QUESTS().filter((quest) => quest.id !== "pq-b");
++    const settled = settleFloor(projectOf(), "1F", quests, [entryOf("pq-a", "ann", april(4))], NOW)!;
++    expect(floorByKey(settled.project, "1F").multiplier).toBe(2);
++    // only the chore that is still there makes the pool, and only its hero shares it
++    expect(settled.grants).toEqual({ ann: { xp: 200, gp: 20 } });
++  });
++
++  it("does not settle a floor with a chore still to pay", () => {
++    expect(settleFloor(projectOf(), "1F", QUESTS(), [entryOf("pq-a", "ann", april(4))], NOW)).toBeNull();
++  });
++
++  it("settles a floor once", () => {
++    const first = settleFloor(projectOf(), "1F", QUESTS(), bothPaidOn(4), NOW)!;
++    expect(settleFloor(first.project, "1F", QUESTS(), bothPaidOn(4), NOW)).toBeNull();
++  });
++
++  it("knows no floor it does not have", () => {
++    expect(settleFloor(projectOf(), "9F", QUESTS(), [], NOW)).toBeNull();
++  });
++
++  it("gives the part that does not divide to the hero who cleared the floor last", () => {
++    // x1.5 of 300 XP and 30 GP is 150 XP and 15 GP: 75 and 7 each, and the odd gold piece goes to ben
++    const settled = settleFloor(projectOf(), "1F", QUESTS(), [entryOf("pq-a", "ann", april(5, 9)), entryOf("pq-b", "ben", april(5, 17))], NOW)!;
++    expect(settled.grants).toEqual({ ann: { xp: 75, gp: 7 }, ben: { xp: 75, gp: 8 } });
++  });
++
++  it("counts a team chore once, however many heroes were paid for it", () => {
++    const team = [
++      entryOf("pq-a", "ann", april(4)),
++      entryOf("pq-a", "ben", april(4)),
++      entryOf("pq-a", "cat", april(4)),
++      entryOf("pq-b", "ann", april(4)),
++    ];
++    const settled = settleFloor(projectOf(), "1F", QUESTS(), team, NOW)!;
++    // the same 300 XP and 30 GP pool, now among three
++    expect(settled.grants).toEqual({ ann: { xp: 100, gp: 10 }, ben: { xp: 100, gp: 10 }, cat: { xp: 100, gp: 10 } });
++  });
++
++  it("pays no bonus on a floor cleared on its last day, but still settles it", () => {
++    const settled = settleFloor(projectOf(), "1F", QUESTS(), bothPaidOn(6), NOW)!;
++    expect(settled.grants).toEqual({});
++    const floor = floorByKey(settled.project, "1F");
++    expect(floor.multiplier).toBe(1);
++    expect(floor.clearedAt).toBe(NOW.toISOString());
++    expect(settled.wake).toBe("2F");
++  });
++
++  it("does not count a held claim as work on the floor", () => {
++    const held = entryOf("pq-b", "cat", april(4), { status: "pending", rewardsApplied: false });
++    const settled = settleFloor(projectOf(), "1F", QUESTS(), [...bothPaidOn(4), held], NOW)!;
++    expect(Object.keys(settled.grants).sort()).toEqual(["ann", "ben"]);
++  });
++
++  it("does not touch the record it was given", () => {
++    const project = projectOf();
++    settleFloor(project, "1F", QUESTS(), bothPaidOn(4), NOW);
++    expect(project).toEqual(projectOf());
++  });
++
++  it("wakes past an empty floor", () => {
++    // 2F's only chore was deleted: clearing 1F settles 2F with it (no bonus) and opens the roof
++    const quests = QUESTS().filter((quest) => quest.id !== "pq-c");
++    const project = projectOf();
++    const settled = settleFloor(project, "1F", quests, bothPaidOn(4), NOW)!;
++    const second = floorByKey(settled.project, "2F");
++    expect(second.wokenAt).toBe(NOW.toISOString());
++    expect(second.clearedAt).toBe(NOW.toISOString());
++    expect(second.bonusPaidAt).toBe(NOW.toISOString());
++    expect(floorByKey(settled.project, "3F").wokenAt).toBe(NOW.toISOString());
++    expect(floorByKey(settled.project, "3F").clearedAt).toBeUndefined();
++    expect(settled.wake).toBe("3F");
++    expect(settled.finished).toBe(false);
++    // only the first floor paid a bonus
++    expect(Object.keys(settled.grants).sort()).toEqual(["ann", "ben"]);
++    expect(questsWokenBy(project, settled.project, quests).map((quest) => quest.id)).toEqual(["pq-fin"]);
++  });
++
++  it("finishes the project when the roof is empty too", () => {
++    const quests = QUESTS().slice(0, 2);
++    const settled = settleFloor(projectOf(), "1F", quests, bothPaidOn(4), NOW)!;
++    expect(settled.finished).toBe(true);
++    expect(settled.wake).toBeUndefined();
++    expect(settled.project.status).toBe("cleared");
++  });
++
++  it("finishes on the roof", () => {
++    const climbed = projectOf({
++      floors: [
++        floorOf("1F", "sort", FIRST, ["pq-a", "pq-b"], { wokenAt: "2027-04-03T15:00:00.000Z", clearedAt: "2027-04-04T12:00:00.000Z", multiplier: 2 }),
++        floorOf("2F", "clean", SECOND, ["pq-c"], { wokenAt: "2027-04-04T12:00:00.000Z", clearedAt: "2027-04-08T12:00:00.000Z", multiplier: 1.5 }),
++        floorOf("3F", "roof", SECOND, ["pq-fin"], { wokenAt: "2027-04-08T12:00:00.000Z" }),
++      ],
++    });
++    const paid = [entryOf("pq-fin", "ann", april(9))];
++    const settled = settleFloor(climbed, "3F", QUESTS(), paid, NOW)!;
++    expect(settled.finished).toBe(true);
++    expect(settled.wake).toBeUndefined();
++    expect(settled.project.status).toBe("cleared");
++    expect(settled.project.clearedAt).toBe(NOW.toISOString());
++    expect(settled.project.reward.earnedAt).toBe(NOW.toISOString());
++    expect(settled.project.reward.text).toBe("Pizza night");
++    // the roof pays its own bonus: cleared a day before the last phase's last day, so x1.5 of 500 XP and 50 GP
++    expect(floorByKey(settled.project, "3F").multiplier).toBe(1.5);
++    expect(settled.grants).toEqual({ ann: { xp: 250, gp: 25 } });
++  });
++
++  it("keeps a project that is not finished active, with no reward earned", () => {
++    const settled = settleFloor(projectOf(), "1F", QUESTS(), bothPaidOn(4), NOW)!;
++    expect(settled.project.status).toBe("active");
++    expect(settled.project.clearedAt).toBeUndefined();
++    expect(settled.project.reward.earnedAt).toBeUndefined();
++  });
++});
++
++describe("questsWokenBy", () => {
++  it("is empty when no floor woke between the two records", () => {
++    const project = projectOf();
++    expect(questsWokenBy(project, projectOf(), QUESTS())).toEqual([]);
++  });
++});
++
++describe("rescheduleFloors", () => {
++  const SHARES = { sort: 0.5, clean: 0.5 };
++
++  it("spreads the uncleared phases again from today and moves their quests with them", () => {
++    const project = projectOf({
++      floors: [
++        floorOf("1F", "sort", FIRST, ["pq-a", "pq-b"], { wokenAt: "2027-04-03T15:00:00.000Z", clearedAt: "2027-04-04T12:00:00.000Z", multiplier: 2, bonusPaidAt: "2027-04-04T12:00:00.000Z" }),
++        floorOf("2F", "clean", SECOND, ["pq-c"], { wokenAt: "2027-04-04T12:00:00.000Z" }),
++        floorOf("3F", "roof", SECOND, ["pq-fin"]),
++      ],
++    });
++    const moved = rescheduleFloors(project, SHARES, QUESTS(), "2027-04-08", "2027-04-20");
++    const window = { phaseId: "clean", opensOn: "2027-04-08", dueOn: "2027-04-20" };
++    expect(moved.project.endOn).toBe("2027-04-20");
++    // the cleared floor keeps its window, multiplier and bonus
++    expect(moved.project.floors[0]).toEqual(project.floors[0]);
++    expect(moved.project.floors[1].window).toEqual(window);
++    expect(moved.project.floors[1].wokenAt).toBe("2027-04-04T12:00:00.000Z");
++    // the roof takes the last phase's new window
++    expect(moved.project.floors[2].window).toEqual(window);
++    expect(moved.quests.map((quest) => quest.id)).toEqual(["pq-c", "pq-fin"]);
++    moved.quests.forEach((quest) => {
++      expect(quest.startsOn).toBe(projectStartsOn("2027-04-08"));
++      expect(quest.project?.dueOn).toBe("2027-04-20");
++    });
++    // the inputs are not touched
++    expect(project.endOn).toBe("2027-04-10");
++    expect(QUESTS()[2].project?.dueOn).toBe("2027-04-06");
++  });
++
++  it("gives every uncleared phase its share of the days left", () => {
++    const moved = rescheduleFloors(projectOf(), SHARES, QUESTS(), "2027-04-03", "2027-04-12");
++    expect(moved.project.floors[0].window).toEqual({ phaseId: "sort", opensOn: "2027-04-03", dueOn: "2027-04-07" });
++    expect(moved.project.floors[1].window).toEqual({ phaseId: "clean", opensOn: "2027-04-08", dueOn: "2027-04-12" });
++    expect(moved.project.floors[2].window).toEqual(moved.project.floors[1].window);
++    expect(moved.quests.find((quest) => quest.id === "pq-a")?.project?.dueOn).toBe("2027-04-07");
++    expect(moved.quests.find((quest) => quest.id === "pq-c")?.project?.dueOn).toBe("2027-04-12");
++  });
++
++  it("gives the roof the new end when only the roof is left", () => {
++    const project = projectOf({
++      floors: [
++        floorOf("1F", "sort", FIRST, ["pq-a", "pq-b"], { wokenAt: "x", clearedAt: "2027-04-04T12:00:00.000Z" }),
++        floorOf("2F", "clean", SECOND, ["pq-c"], { wokenAt: "x", clearedAt: "2027-04-08T12:00:00.000Z" }),
++        floorOf("3F", "roof", SECOND, ["pq-fin"], { wokenAt: "x" }),
++      ],
++    });
++    const moved = rescheduleFloors(project, SHARES, QUESTS(), "2027-04-11", "2027-04-20");
++    expect(moved.project.floors[1].window).toEqual(SECOND);
++    expect(moved.project.floors[2].window).toEqual({ phaseId: "clean", opensOn: "2027-04-11", dueOn: "2027-04-20" });
++    expect(moved.quests.map((quest) => quest.id)).toEqual(["pq-fin"]);
++    expect(moved.quests[0].project?.dueOn).toBe("2027-04-20");
++    expect(moved.project.endOn).toBe("2027-04-20");
++  });
++
++  it("refuses an end before today", () => {
++    expect(() => rescheduleFloors(projectOf(), SHARES, QUESTS(), "2027-04-08", "2027-04-07")).toThrow(RangeError);
++  });
++
++  it("refuses an end that leaves a day short for every phase left", () => {
++    expect(() => rescheduleFloors(projectOf(), SHARES, QUESTS(), "2027-04-08", "2027-04-08")).toThrow(RangeError);
++  });
++});
++
++describe("openQuestIds", () => {
++  it("names the project's quests that have no paid entry, whatever their claims", () => {
++    const entries = [
++      entryOf("pq-a", "ann", april(4)),
++      entryOf("pq-b", "ben", april(4), { status: "pending", rewardsApplied: false }),
++      entryOf("elsewhere", "ann", april(4)),
++    ];
++    const quests = [...QUESTS(), questOf("elsewhere", "1F", 10, 1, { project: undefined })];
++    expect(openQuestIds(projectOf(), quests, entries)).toEqual(["pq-b", "pq-c", "pq-fin"]);
++  });
++});
++
++describe("the reward and the credits", () => {
++  const cleared = (id: string, clearedAt: string, extra: Partial<ProjectRecord> = {}): ProjectRecord =>
++    projectOf({ id, status: "cleared", clearedAt, reward: { text: "Pizza", earnedAt: clearedAt, seenBy: [] }, ...extra });
++
++  it("finds the newest cleared record, by when it was cleared", () => {
++    const records = [cleared("a", "2027-04-10T12:00:00.000Z"), cleared("b", "2027-05-10T12:00:00.000Z"), projectOf({ id: "c" })];
++    expect(newestCleared(records)?.id).toBe("b");
++    expect(newestCleared([projectOf()])).toBeNull();
++  });
++
++  it("can ask for the newest cleared record whose reward is still to give", () => {
++    const given = cleared("b", "2027-05-10T12:00:00.000Z", { reward: { text: "Pizza", earnedAt: "2027-05-10T12:00:00.000Z", givenAt: "2027-05-11T12:00:00.000Z", seenBy: [] } });
++    const records = [cleared("a", "2027-04-10T12:00:00.000Z"), given];
++    expect(newestCleared(records, (record) => Boolean(record.reward.earnedAt) && !record.reward.givenAt)?.id).toBe("a");
++  });
++
++  it("marks the reward given", () => {
++    const record = cleared("a", "2027-04-10T12:00:00.000Z");
++    const given = withRewardGiven(record, NOW);
++    expect(given.reward.givenAt).toBe(NOW.toISOString());
++    expect(given.reward.earnedAt).toBe(record.reward.earnedAt);
++    expect(record.reward.givenAt).toBeUndefined();
++  });
++
++  it("adds a hero to the reveal or the credits once", () => {
++    const record = cleared("a", "2027-04-10T12:00:00.000Z");
++    const seen = withSeen(withSeen(record, "ann", "reward"), "ann", "reward");
++    expect(seen.reward.seenBy).toEqual(["ann"]);
++    expect(seen.creditsSeenBy).toEqual([]);
++    const credited = withSeen(withSeen(seen, "ann", "credits"), "ben", "credits");
++    expect(credited.creditsSeenBy).toEqual(["ann", "ben"]);
++    expect(credited.reward.seenBy).toEqual(["ann"]);
++    expect(record.reward.seenBy).toEqual([]);
++  });
++});
+diff --git a/tests/unit/projectService.spec.ts b/tests/unit/projectService.spec.ts
+new file mode 100644
+index 00000000..ca1a83f5
+--- /dev/null
++++ b/tests/unit/projectService.spec.ts
+@@ -0,0 +1,416 @@
++/**
++ * The service that commits the progress rules (projectProgress.spec.ts has the rules): a paid chore settles its floor,
++ * the shared bonus is paid through applyQuestRewards, the next floor's quests are woken and the roof finishes the
++ * project; and starting, extending, abandoning and the reward's bookkeeping. The databases are the real classes over
++ * in-memory storage, so what is saved is read back the way the app reads it; only the hero's pocket is faked.
++ */
++import AchievementDb, { type Achievement } from "@/lib/databases/AchievementDb";
++import { ProjectDb } from "@/lib/databases/ProjectDb";
++import { QuestLogDb } from "@/lib/databases/QuestLogDb";
++import { TempleDb } from "@/lib/databases/TempleDb";
++import { applyQuestRewards } from "@/lib/services/quests/QuestCompletionService";
++import { floorMultiplier } from "@/lib/services/projects/floorBonus";
++import type { ProjectFloor, ProjectRecord } from "@/lib/services/projects/projectRecord";
++import { projectStartsOn } from "@/lib/services/projects/projectQuests";
++import { phaseWindows } from "@/lib/services/projects/projectSchedule";
++import { abandonProject, extendProject, markRewardGiven, markSeen, onEntryPaid, onQuestPaid, startProject } from "@/lib/services/projects/projectService";
++import { buildProjectTower } from "@/lib/services/projects/projectTower";
++import { newProjectRecord } from "@/lib/services/projects/projectRecord";
++import { FAMILIES, ROOM_SETS } from "./movingHouseFixtures";
++import { SPRING, START, inputFor } from "./projectTowerFixtures";
++
++jest.mock("@/lib/services/quests/QuestCompletionService", () => ({ applyQuestRewards: jest.fn() }));
++
++const paidBonus = applyQuestRewards as jest.Mock;
++
++const fakeStorage = () => {
++  const data = new Map<string, unknown>();
++  const storage = {
++    create: async () => storage,
++    get: async (key: string) => (data.has(key) ? data.get(key) : null),
++    set: async (key: string, value: unknown) => {
++      data.set(key, value);
++    },
++    remove: async (key: string) => {
++      data.delete(key);
++    },
++    keys: async () => Array.from(data.keys()),
++    clear: async () => data.clear(),
++  };
++  return storage;
++};
++
++const HEROES = FAMILIES[0][1];
++const ROOMS = ROOM_SETS[0][1];
++const REWARD = "Pizza night, your pick";
++
++/** The real databases over in-memory storage: more than the service asks of them, so the specs can read back what it saved */
++let stores: { projects: ProjectDb; quests: AchievementDb; log: QuestLogDb; temples: TempleDb };
++
++beforeEach(() => {
++  paidBonus.mockReset();
++  stores = {
++    projects: new ProjectDb(fakeStorage() as never),
++    quests: new AchievementDb(fakeStorage() as never),
++    log: new QuestLogDb(fakeStorage() as never),
++    temples: new TempleDb(fakeStorage() as never),
++  };
++});
++
++/** The default two weeks, or the dates given: a longer run leaves the last phase, and so the roof, days to finish early in */
++const begin = async (start = START, endOn?: string): Promise<ProjectRecord> => {
++  const input = inputFor(SPRING, ROOMS, HEROES, start);
++  return startProject(endOn ? { ...input, windows: phaseWindows(SPRING.phases, start, endOn) } : input, REWARD, stores);
++};
++
++const active = async (): Promise<ProjectRecord> => (await stores.projects.getActive())!;
++
++const floorOf = (project: ProjectRecord, floorKey: string): ProjectFloor => project.floors.find((floor) => floor.floorKey === floorKey)!;
++
++const questsOf = async (floor: ProjectFloor): Promise<Achievement[]> => {
++  const all = await stores.quests.getTasks();
++  return floor.questIds.map((id) => all.find((quest) => String(quest.id) === id)!);
++};
++
++/** A chore paid to its first assignee on `day` at noon (a local time, as the quest log stamps it) */
++const payQuest = async (quest: Achievement, day: string, userId = quest.assignee[0]) => {
++  const [year, month, date] = day.split("-").map(Number);
++  return stores.log.logCompletion({
++    questId: String(quest.id),
++    questName: quest.achievementName,
++    userId,
++    status: "approved",
++    source: "claim",
++    rewards: { xp: quest.xp, gp: quest.gp, ap: quest.ap },
++    rewardsApplied: true,
++    completedAt: new Date(year, month - 1, date, 12).toISOString(),
++  });
++};
++
++/** Pays every chore of the floor on `day`, the last one through onQuestPaid, as the claim does; returns what that settled */
++const clearFloor = async (project: ProjectRecord, floorKey: string, day: string, at = "2027-04-04T12:00:00.000Z") => {
++  const quests = await questsOf(floorOf(project, floorKey));
++  for (const quest of quests) await payQuest(quest, day);
++  return onQuestPaid(quests[quests.length - 1], at, stores);
++};
++
++describe("onQuestPaid", () => {
++  it("pays each grant through applyQuestRewards", async () => {
++    const project = await begin();
++    const first = floorOf(project, "1F");
++    const quests = await questsOf(first);
++    const at = "2027-04-04T12:00:00.000Z";
++
++    const settlement = await clearFloor(project, "1F", "2027-04-04", at);
++
++    // paid a couple of days before the floor's last day: the best multiplier
++    const settled = floorOf(await active(), "1F");
++    expect(settled.multiplier).toBe(floorMultiplier(first.window, "2027-04-04"));
++    expect(settled.multiplier).toBe(2);
++    const workers = [...new Set(quests.map((quest) => quest.assignee[0]))];
++    expect(Object.keys(settlement!.grants).sort()).toEqual([...workers].sort());
++    for (const hero of workers) {
++      expect(paidBonus).toHaveBeenCalledWith(hero, { ...settlement!.grants[hero], ap: 0 }, `project:${project.id}:1F`, at, "Floor bonus: Declutter");
++    }
++    expect(paidBonus).toHaveBeenCalledTimes(workers.length);
++    // x2: the bonus is as big as the floor's own XP and GP, and AP is never in it
++    const paidXp = paidBonus.mock.calls.reduce((total, call) => total + call[1].xp, 0);
++    const paidGp = paidBonus.mock.calls.reduce((total, call) => total + call[1].gp, 0);
++    expect(paidXp).toBe(quests.reduce((total, quest) => total + quest.xp, 0));
++    expect(paidGp).toBe(quests.reduce((total, quest) => total + quest.gp, 0));
++    paidBonus.mock.calls.forEach((call) => expect(call[1].ap).toBe(0));
++  });
++
++  it("wakes the next floor: the record and its quests", async () => {
++    const project = await begin();
++    const settlement = await clearFloor(project, "1F", "2027-04-04");
++
++    expect(settlement?.wake).toBe("2F");
++    const saved = await active();
++    expect(floorOf(saved, "1F").clearedAt).toBeDefined();
++    expect(floorOf(saved, "1F").bonusPaidAt).toBeDefined();
++    const woken = floorOf(saved, "2F").wokenAt!;
++    expect(woken).toBeDefined();
++    const second = await questsOf(floorOf(saved, "2F"));
++    expect(second.length).toBeGreaterThan(0);
++    second.forEach((quest) => expect(quest.project?.wokenAt).toBe(woken));
++    // the floors above stay asleep
++    expect(floorOf(saved, "3F").wokenAt).toBeUndefined();
++    (await questsOf(floorOf(saved, "3F"))).forEach((quest) => expect(quest.project?.wokenAt).toBeUndefined());
++  });
++
++  it("settles nothing while a chore of the floor is still to pay", async () => {
++    const project = await begin();
++    const quests = await questsOf(floorOf(project, "1F"));
++    await payQuest(quests[0], "2027-04-04");
++    expect(await onQuestPaid(quests[0], "2027-04-04T12:00:00.000Z", stores)).toBeNull();
++    expect(paidBonus).not.toHaveBeenCalled();
++    expect(await active()).toEqual(project);
++  });
++
++  it("settles a floor once, even when two phones pay at the same time", async () => {
++    const project = await begin();
++    const quests = await questsOf(floorOf(project, "1F"));
++    for (const quest of quests) await payQuest(quest, "2027-04-04");
++    const last = quests[quests.length - 1];
++    const both = await Promise.all([onQuestPaid(last, "2027-04-04T12:00:00.000Z", stores), onQuestPaid(last, "2027-04-04T12:00:01.000Z", stores)]);
++    expect(both.filter(Boolean)).toHaveLength(1);
++    const paidOnce = paidBonus.mock.calls.length;
++    expect(paidOnce).toBeGreaterThan(0);
++    expect(await onQuestPaid(last, "2027-04-04T12:00:02.000Z", stores)).toBeNull();
++    expect(paidBonus).toHaveBeenCalledTimes(paidOnce);
++  });
++
++  it("pays no bonus for a floor cleared on its last day, and still opens the next", async () => {
++    const project = await begin();
++    const first = floorOf(project, "1F");
++    const settlement = await clearFloor(project, "1F", first.window.dueOn);
++    expect(settlement?.grants).toEqual({});
++    expect(paidBonus).not.toHaveBeenCalled();
++    expect(floorOf(await active(), "1F").multiplier).toBe(1);
++    expect(floorOf(await active(), "2F").wokenAt).toBeDefined();
++  });
++
++  it("does nothing for a quest that is not a project chore, or one of a project that is not running", async () => {
++    const project = await begin();
++    const quests = await questsOf(floorOf(project, "1F"));
++    const plain = { id: "plain", achievementName: "Dishes" } as Achievement;
++    const stranger = { ...quests[0], project: { ...quests[0].project!, projectId: "moving-out-2027-01-01" } };
++    expect(await onQuestPaid(plain, "2027-04-04T12:00:00.000Z", stores)).toBeNull();
++    expect(await onQuestPaid(stranger, "2027-04-04T12:00:00.000Z", stores)).toBeNull();
++    await abandonProject(stores);
++    expect(await onQuestPaid(quests[0], "2027-04-04T12:00:00.000Z", stores)).toBeNull();
++  });
++
++  it("climbs every floor and finishes on the roof", async () => {
++    const project = await begin(START, "2027-05-30");
++    for (const floor of project.floors) await clearFloor(await active(), floor.floorKey, floor.window.opensOn);
++
++    expect(await stores.projects.getActive()).toBeNull();
++    const done = (await stores.projects.getAll())[0];
++    expect(done.status).toBe("cleared");
++    expect(done.clearedAt).toBeDefined();
++    expect(done.reward.earnedAt).toBe(done.clearedAt);
++    expect(done.reward.text).toBe(REWARD);
++    expect(done.floors.every((floor) => floor.clearedAt && floor.bonusPaidAt)).toBe(true);
++    expect((await stores.projects.lastOfType("spring-cleaning"))?.id).toBe(done.id);
++    // each floor's bonus is named for its phase; the roof has no phase, so it is named for the roof
++    const labels = paidBonus.mock.calls.map((call) => `${call[2].split(":").pop()} ${call[4]}`);
++    expect(new Set(labels)).toEqual(new Set(["1F Floor bonus: Declutter", "2F Floor bonus: Deep Clean", "3F Floor bonus: Organize", "4F Floor bonus: Final Inspection", "5F Floor bonus: The Roof"]));
++  });
++});
++
++describe("onEntryPaid", () => {
++  it("settles a floor from the chore's id, the way an approval has it", async () => {
++    const project = await begin();
++    const quests = await questsOf(floorOf(project, "1F"));
++    for (const quest of quests) await payQuest(quest, "2027-04-04");
++    const settlement = await onEntryPaid(String(quests[quests.length - 1].id), "2027-04-04T12:00:00.000Z", stores);
++    expect(settlement?.wake).toBe("2F");
++    expect(paidBonus).toHaveBeenCalled();
++    expect(floorOf(await active(), "2F").wokenAt).toBeDefined();
++  });
++
++  it("reads nothing for a plain chore, and settles nothing for a project chore that is gone", async () => {
++    await begin();
++    const read = jest.spyOn(stores.quests, "get");
++    expect(await onEntryPaid("dishes", "2027-04-04T12:00:00.000Z", stores)).toBeNull();
++    expect(read).not.toHaveBeenCalled();
++    expect(await onEntryPaid("pq-spring-cleaning-2027-04-03-gone", "2027-04-04T12:00:00.000Z", stores)).toBeNull();
++    expect(paidBonus).not.toHaveBeenCalled();
++  });
++});
++
++describe("startProject", () => {
++  it("saves the tower's temple, a quest for every chore and the record", async () => {
++    const input = inputFor(SPRING, ROOMS, HEROES);
++    const tower = buildProjectTower(input);
++    const started = await startProject(input, REWARD, stores);
++
++    expect(started).toEqual(newProjectRecord(tower, input, REWARD));
++    expect(await stores.projects.getActive()).toEqual(started);
++    expect(await stores.temples.getTempleById("gen-project-spring-cleaning")).toEqual(tower.record);
++    const saved = await stores.quests.getTasks();
++    expect(saved.map((quest) => String(quest.id)).sort()).toEqual(tower.quests.map((quest) => String(quest.id)).sort());
++    expect(saved.find((quest) => quest.id === tower.quests[0].id)).toEqual(tower.quests[0]);
++  });
++
++  it("keeps the heroes, so a child's big chore waits for approval", async () => {
++    await begin();
++    const saved = await stores.quests.getTasks();
++    expect(saved.some((quest) => quest.requiresApproval)).toBe(true);
++    const withoutHeroes = buildProjectTower({ ...inputFor(SPRING, ROOMS, HEROES), heroes: undefined });
++    expect(withoutHeroes.quests.some((quest) => quest.requiresApproval)).toBe(false);
++  });
++
++  it("refuses while one is active", async () => {
++    await begin();
++    const quests = (await stores.quests.getTasks()).length;
++    await expect(begin("2027-05-01")).rejects.toThrow(/already/i);
++    expect((await stores.projects.getAll())).toHaveLength(1);
++    expect((await stores.quests.getTasks()).length).toBe(quests);
++  });
++
++  it("adds to what the family has, never wiping it", async () => {
++    await stores.quests.set("dishes", { id: "dishes", achievementName: "Dishes" });
++    await stores.temples.setTemple({ id: "wind-temple", categoryIds: [] });
++    await begin();
++    expect(await stores.quests.get("dishes")).toEqual({ id: "dishes", achievementName: "Dishes" });
++    expect(await stores.temples.getTempleById("wind-temple")).not.toBeNull();
++  });
++
++  it("starts again after the last project was cleared, replacing the type's temple", async () => {
++    const first = await begin();
++    for (const floor of first.floors) await clearFloor(await active(), floor.floorKey, floor.window.opensOn);
++    const next = await begin("2027-06-01");
++    expect(next.status).toBe("active");
++    const temple = await stores.temples.getTempleById("gen-project-spring-cleaning");
++    expect(temple?.seed).toBe(`project:${next.id}`);
++  });
++});
++
++describe("abandonProject", () => {
++  it("deletes open project quests and the temple record and sets abandoned", async () => {
++    const project = await begin();
++    const [paid, ...rest] = await questsOf(floorOf(project, "1F"));
++    await payQuest(paid, "2027-04-04");
++    expect(rest.length).toBeGreaterThan(0);
++
++    await abandonProject(stores);
++
++    // the paid chore stays, with its log entry; every other chore of the project is gone
++    const left = await stores.quests.getTasks();
++    expect(left.map((quest) => String(quest.id))).toEqual([String(paid.id)]);
++    expect(await stores.log.getEntries()).toHaveLength(1);
++    expect(await stores.temples.getTempleById(project.templeId)).toBeNull();
++    const kept = (await stores.projects.getAll())[0];
++    expect(kept.status).toBe("abandoned");
++    expect(kept.clearedAt).toBeUndefined();
++    expect(kept.reward.earnedAt).toBeUndefined();
++    expect(await stores.projects.getActive()).toBeNull();
++    expect(await stores.projects.lastOfType("spring-cleaning")).toBeNull();
++  });
++
++  it("leaves the family's other quests and temples alone", async () => {
++    await stores.quests.set("dishes", { id: "dishes", achievementName: "Dishes" });
++    await stores.temples.setTemple({ id: "wind-temple", categoryIds: [] });
++    await begin();
++    await abandonProject(stores);
++    expect(await stores.quests.get("dishes")).not.toBeNull();
++    expect(await stores.temples.getTempleById("wind-temple")).not.toBeNull();
++  });
++
++  it("lets the next project start", async () => {
++    await begin();
++    await abandonProject(stores);
++    await expect(begin("2027-05-01")).resolves.toMatchObject({ status: "active" });
++  });
++
++  it("is quiet when nothing is running", async () => {
++    await expect(abandonProject(stores)).resolves.toBeUndefined();
++  });
++});
++
++describe("extendProject", () => {
++  it("rewrites uncleared floors' windows and their quests' startsOn and project.dueOn", async () => {
++    const project = await begin();
++    await clearFloor(project, "1F", "2027-04-04");
++    const cleared = await active();
++    const clearedQuests = await questsOf(floorOf(cleared, "1F"));
++
++    const extended = await extendProject("2027-05-01", "2027-04-07", stores);
++
++    expect(extended.endOn).toBe("2027-05-01");
++    expect(await active()).toEqual(extended);
++    // the cleared floor keeps its window, multiplier, bonus and quests
++    expect(floorOf(extended, "1F")).toEqual(floorOf(cleared, "1F"));
++    expect(await questsOf(floorOf(extended, "1F"))).toEqual(clearedQuests);
++    // the others run from today to the new end, end to end
++    const open = extended.floors.filter((floor) => !floor.clearedAt);
++    expect(open.length).toBeGreaterThan(0);
++    const phases = extended.floors.filter((floor) => floor.phaseId !== "roof" && !floor.clearedAt);
++    expect(phases[0].window.opensOn).toBe("2027-04-07");
++    expect(phases[phases.length - 1].window.dueOn).toBe("2027-05-01");
++    // the roof takes the last phase's new window
++    expect(floorOf(extended, "5F").window).toEqual(phases[phases.length - 1].window);
++    for (const floor of open) {
++      for (const quest of await questsOf(floor)) {
++        expect(quest.startsOn).toBe(projectStartsOn(floor.window.opensOn));
++        expect(quest.project?.dueOn).toBe(floor.window.dueOn);
++      }
++    }
++    // the woken floor stays woken
++    expect(floorOf(extended, "2F").wokenAt).toBe(floorOf(cleared, "2F").wokenAt);
++  });
++
++  it("refuses an end before today, and one too short for the floors left", async () => {
++    await begin();
++    const before = await active();
++    await expect(extendProject("2027-04-06", "2027-04-07", stores)).rejects.toThrow(RangeError);
++    await expect(extendProject("2027-04-08", "2027-04-07", stores)).rejects.toThrow(RangeError);
++    expect(await active()).toEqual(before);
++  });
++
++  it("needs a running project", async () => {
++    await expect(extendProject("2027-05-01", "2027-04-07", stores)).rejects.toThrow(/no project/i);
++  });
++});
++
++describe("the reward and the credits", () => {
++  const clearedRecord = (id: string, clearedAt: string, extra: Partial<ProjectRecord> = {}): ProjectRecord => ({
++    id,
++    typeId: "spring-cleaning",
++    templeId: "gen-project-spring-cleaning",
++    status: "cleared",
++    startOn: "2027-04-03",
++    endOn: "2027-04-16",
++    house: { rooms: {} },
++    floors: [],
++    chores: [],
++    reward: { text: "Pizza", earnedAt: clearedAt, seenBy: [] },
++    creditsSeenBy: [],
++    clearedAt,
++    ...extra,
++  });
++
++  it("marks the newest earned reward given, and no older one", async () => {
++    await stores.projects.save(clearedRecord("older", "2027-04-16T12:00:00.000Z"));
++    await stores.projects.save(clearedRecord("newer", "2027-06-16T12:00:00.000Z"));
++    await markRewardGiven(stores);
++    const all = await stores.projects.getAll();
++    expect(all.find((record) => record.id === "newer")?.reward.givenAt).toEqual(expect.any(String));
++    expect(all.find((record) => record.id === "older")?.reward.givenAt).toBeUndefined();
++  });
++
++  it("skips a reward already given, for the one before it", async () => {
++    await stores.projects.save(clearedRecord("older", "2027-04-16T12:00:00.000Z"));
++    await stores.projects.save(clearedRecord("newer", "2027-06-16T12:00:00.000Z", { reward: { text: "Pizza", earnedAt: "2027-06-16T12:00:00.000Z", givenAt: "2027-06-17T12:00:00.000Z", seenBy: [] } }));
++    await markRewardGiven(stores);
++    const all = await stores.projects.getAll();
++    expect(all.find((record) => record.id === "older")?.reward.givenAt).toEqual(expect.any(String));
++    expect(all.find((record) => record.id === "newer")?.reward.givenAt).toBe("2027-06-17T12:00:00.000Z");
++  });
++
++  it("adds a hero to the reveal and the credits of the newest cleared project, once", async () => {
++    await stores.projects.save(clearedRecord("older", "2027-04-16T12:00:00.000Z"));
++    await stores.projects.save(clearedRecord("newer", "2027-06-16T12:00:00.000Z"));
++    await markSeen("twelve", "reward", stores);
++    await markSeen("twelve", "reward", stores);
++    await markSeen("twelve", "credits", stores);
++    await markSeen("six", "credits", stores);
++    const all = await stores.projects.getAll();
++    const newer = all.find((record) => record.id === "newer")!;
++    expect(newer.reward.seenBy).toEqual(["twelve"]);
++    expect(newer.creditsSeenBy).toEqual(["twelve", "six"]);
++    expect(all.find((record) => record.id === "older")).toEqual(clearedRecord("older", "2027-04-16T12:00:00.000Z"));
++  });
++
++  it("does nothing when no project has been cleared", async () => {
++    await begin();
++    const before = await stores.projects.getAll();
++    await markRewardGiven(stores);
++    await markSeen("twelve", "reward", stores);
++    await markSeen("twelve", "credits", stores);
++    expect(await stores.projects.getAll()).toEqual(before);
++  });
++});
