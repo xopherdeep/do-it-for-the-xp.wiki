@@ -134,10 +134,13 @@ See `src/lib/services/abilities/AbilityPresets.ts`:
 | System Restore | 50 | Lv 10 | Reset cooldowns, +50% MP |
 
 ### Real Life Rewards
+AP is earned and counted in a window; it is never spent. A Power opens when the hero's AP in its window reaches the gate, and casting it costs MP. The full table is in the [economy rebalance spec](../../../superpowers/specs/2026-10-28-economy-rebalance-design.md).
+
 | Ability | AP Required | Frequency |
 |---------|-------------|-----------|
-| Coffee Break | 50 AP/day | Daily |
-| Gaming Hour | 200 AP/week | Weekly |
-| Movie Night | 300 AP/week | Weekly |
-| Restaurant Meal | 500 AP/month | Monthly |
-| Day Off | 1000 AP/month | Monthly |
+| Captain's Seat | 8 AP/day | Daily |
+| Portal Hour | 40 AP/week | Weekly |
+| Quiet Day | 40 AP/week | Weekly |
+| Feast Decree | 60 AP/week | Weekly |
+| Guild Gathering | 100 AP/month | Monthly |
+| Day of Rest | 200 AP/month | Monthly |
