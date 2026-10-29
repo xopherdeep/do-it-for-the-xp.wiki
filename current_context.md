@@ -1,7 +1,31 @@
 # Current Context
 
 > **Last Updated**: 2026-10-29  
-> **Focus Area**: Mobile Asset DLC Hydration, Service Worker Cache Fallback, and R2/WordPress Hosting
+> **Focus Area**: Android Widgets Suite, Launcher Home Screen Previews, and In-App Theme Customizer
+
+## Session 2026-10-29: Android Widget Suite Expansion & Launcher Home Screen Previews
+
+**What was done:**
+* **Native Android AppWidgetProviders (11 Total Suite):**
+  * Expanded widget suite from 5 to 11 with 6 new providers:
+    * `NextQuestWidget` (Slot 6): Urgent next quest countdown, reward tags, and one-tap deep link.
+    * `LevelGaugeWidget` (Slot 7): Level progress bar, XP percentage, and remaining XP to level up.
+    * `PartyRosterWidget` (Slot 8): Multi-hero status board showing HP/MP bars for up to 4 heroes.
+    * `HeroCompanionWidget` (Slot 9): Hero pixel companion, class, dynamic status quote, and portal link.
+    * `BountyApprovalsWidget` (Slot 10): Pending approvals count and overdue chores counter for Game Masters.
+    * `SpellbookWidget` (Slot 11): Action Points (AP) gauge and tactical quick-cast ability dock.
+  * Updated `BaseXpWidgetProvider.java` request code bit-packing `(appWidgetId << 8) | ((providerSlot() & 0x1F) << 3) | (target & 0x7)` to safely support up to 32 distinct widget providers.
+  * Updated `WidgetPayload.java` with `allHeroes()` and `firstPendingQuest()` helper accessors.
+  * Registered all 11 providers in `XpWidgetPlugin.java` and `AndroidManifest.xml`.
+* **Home Screen Launcher Previews (Android 12+ / API 31+):**
+  * Added `android:previewLayout` to all 11 widget provider XML definitions (`res/xml/widget_*_info.xml`).
+  * Created `widget_quest_board_preview.xml` providing an authentic populated preview with sample quest items in the launcher widget selector.
+* **Deep Links & In-App Preview Customizer:**
+  * Extended `widgetLinks.ts` with routing for `com.forthexp.doit://abilities` and `com.forthexp.doit://approvals`.
+  * Expanded `XpWidgetConfigModal.vue` with segment selectors, interactive mockups, and theme tokens for all 11 widgets in full compliance with Hex Color Ratchet rules (RGB tokens only).
+* **Verification:**
+  * Clean Android compilation: `./gradlew compileDebugSources` BUILD SUCCESSFUL.
+  * Unit tests: `widgetLinks.spec.ts` (26/26 passing), `HexLiteralRatchet.spec.ts` (15/15 passing).
 
 ## Session 2026-10-29: Mobile Asset DLC Hydration & Remote CDN Fallback
 
