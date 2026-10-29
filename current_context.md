@@ -1,7 +1,23 @@
 # Current Context
 
 > **Last Updated**: 2026-10-29  
-> **Focus Area**: Voxel Hero Figurine Widget & Companion 3D Avatar Enhancement
+> **Focus Area**: CI/CD Autobump Workflow Orchestration on Push to Main
+
+## Session 2026-10-29: CI/CD Autobump Workflow Orchestration on Push to Main
+
+**What was done:**
+* **Autobump Workflow Restored (`.github/workflows/autobump.yml`):**
+  * Created dedicated `Autobump` workflow triggering on push to `main` and `master` branches, plus manual `workflow_dispatch`.
+  * Computes the `YY.M.D-MINS` version via `HalloftheGods/.github/.github/workflows/calculate-version.yml@main`.
+  * Bumps `package.json`, commits `chore: auto-bump version to ${VERSION} [skip ci]`, creates tag `v${VERSION}`, and pushes commit and tag via `HalloftheGods/.github/.github/workflows/wp-plugin-update.yml@main`.
+* **Downstream Workflow Trigger Synchronization:**
+  * Updated `deploy-pages.yml` to trigger via `workflow_run` after `Autobump` completes successfully.
+  * Updated `build-mobile.yml` to trigger via `workflow_run` after `Autobump` completes successfully.
+  * Both build workflows now check out the bumped ref (`ref: ${{ github.event.workflow_run.head_branch || github.ref }}`) and read `version` directly from `package.json`.
+  * Removed desynchronized ad-hoc version calculation and redundant tag pushes from build workflows.
+  * Preserved manual `workflow_dispatch` triggers for all workflows.
+* **Test Triggers (`.github/workflows/tests.yml`):**
+  * Added `main` branch to push trigger list alongside `master`.
 
 ## Session 2026-10-29: Voxel Hero Figurine Widget & Companion 3D Avatar Enhancement
 
