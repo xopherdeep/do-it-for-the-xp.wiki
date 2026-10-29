@@ -1,7 +1,64 @@
 # Current Context
 
 > **Last Updated**: 2026-10-28  
-> **Focus Area**: Portrait Splash Screen Assets & Title Branding
+> **Focus Area**: Mobile Asset Packaging, Post-Downloadable DLC, Lean APK & iOS Bundle Pipeline
+
+## Session 2026-10-28: Mobile Asset Packaging, Post-Downloadable DLC & GitHub CI/CD
+
+**What was done:**
+* **`.mobileignore` Configuration (`.mobileignore`):**
+  * Established universal mobile exclusion rules for heavy assets (audio `media/**`, dungeon tiles `img/[*,*].*.webp`, world maps `img/world-map.*.webp`, beast sprites `img/[0-9][0-9][0-9].*.webp`, and redundant Webpack Font Awesome SVGs `img/fa-*.svg`).
+  * Leaves `dist/` completely intact so web builds and Cloudflare Pages deploy 100% of all assets without disruption.
+* **Mobile DLC Packaging & Pruning Pipeline (`scripts/package-mobile-assets.mjs`):**
+  * Created zero-dependency Node CLI script supporting `--pack-only`, `--prune-only`, and `--dry-run`.
+  * Extracts excluded assets into `dist-dlc/assets/`, generates `manifest.json` with SHA-256 hashes and file sizes, and compresses into `dist-dlc/assets-bundle.zip`.
+  * Prunes excluded assets from native project targets (`android/app/src/main/assets/public/` and `ios/App/App/public/`), reducing native mobile asset payloads from ~132 MB down to ~40 MB (~70% reduction).
+* **NPM Build Integration (`package.json`):**
+  * Added `assets:pack`, `assets:prune`, `assets:analyze`, `cap:sync:mobile`, and `build:mobile` scripts.
+* **Continuous Integration Workflow (`.github/workflows/build-mobile.yml`):**
+  * Created GitHub Actions workflow triggered on push to `master` and `workflow_dispatch`.
+  * Sets up Node 22, pnpm, JDK 17, and Android SDK.
+  * Stamps build version, builds web bundle, packages DLC assets, prunes native assets, and compiles Android debug and release APKs.
+  * Publishes lean APKs, `assets-bundle.zip`, and `manifest.json` as release artifacts and GitHub Releases.
+
+## Session 2026-10-28: Family Profile Management & Cloud Account Linking
+
+**What was done:**
+* **Non-Destructive Backup Merge UI (`useBackupRestore.ts`):**
+  * Updated `confirmRestore` to present a 3-way dialog when profiles already exist: "Cancel", "Merge with current data" (`mode: "merge"`), and "Replace everything" (`mode: "replace"`).
+  * Wired `mode` parameter through `runRestore` into `backupService.restoreBackup(backup, { mode })`.
+  * Customized completion alert to display "Merge complete" or "Restore complete" based on execution mode.
+* **Pre-Link Safety Backup Prompt (`AccountSettings.vue`):**
+  * Intercepted account linking when local profiles exist to prompt "Back up before linking?".
+  * Provides one-tap "Back up & Link" that downloads an export before redirecting to WordPress authorization.
+* **Cloud Family Conflict Resolution (`XpFamilyConflictModal.vue` & `XpFamilyPhones.vue`):**
+  * Created `XpFamilyConflictModal.vue` to inspect and resolve `other-family` account mismatches.
+  * Compares cloud family ID and registered heroes against local device heroes.
+  * Allows Game Masters to adopt the cloud family ID (`adoptFamily`), disconnect/unlink, or download a local backup.
+  * Wired active "Resolve" buttons into `AccountSettings.vue` and `XpFamilyPhones.vue` banners.
+* **Cloud Account & Sync Inspector Card (`XpFamilyCloudCard.vue` & `FamilySettings.vue`):**
+  * Implemented `XpFamilyCloudCard.vue` in Family Settings displaying cloud connection status, home/family device badges, and local vs. remote hero sync statuses.
+  * Embedded `<xp-family-cloud-card>` in `FamilySettings.vue` for Game Masters.
+* **Living Documentation (`docs/XP-Settings.md`):**
+  * Comprehensive documentation added for Family Settings, Cloud Sync Inspector, Conflict Resolution, and Merge vs Replace restores.
+
+## Session 2026-10-28: Select Profile Page & Card Padding Alignment
+
+**What was done:**
+* **Select Profile Page Container Alignment (`SwitchProfile.vue`):**
+  * Added `xp-settings-page` class and `content-class="ion-padding"` to `<xp-rpg-page>` to align with standard settings page layout and padding.
+  * Added `:class="{ 'full-row': users.length === 1 }"` on mobile card grid column to center single-profile cards.
+  * Replaced oversized desktop card class `max-w-4xl` with standard `settings-card max-w-2xl` matching settings pages.
+  * Cleaned redundant `py-4` utility padding from desktop list items and labels.
+* **Grid Spacing & Shadow Geometry (`_SwitchProfile.scss`):**
+  * Accounted for Earthbound RPG box 16px outer box-shadow border (`eb-box`).
+  * Replaced column padding (`8px !important`) with 48px grid gap (`gap: 48px`, `padding: 16px 16px 96px 16px`), yielding a uniform 16px visible gap between cards and screen edges.
+  * Set `margin: 16px auto; width: calc(100% - 32px); max-width: 520px;` on `.eb-window` and `.empty-window` for uniform 16px margins inside `ion-padding`.
+  * Standardized desktop `.profile-item` padding to 16px horizontal and 10px vertical.
+* **Profile Card Padding Standardization (`XpProfileCard.vue`):**
+  * Enforced `margin: 0 !important; width: 100% !important;` so cards conform cleanly to grid columns.
+  * Standardized `ion-card-header` (`padding: 1rem 0.75rem 0.5rem`) and `ion-card-content` (`padding: 0 0.75rem 0.75rem`).
+  * Removed root padding bloat on `&.is-large`, delegating structured padding to header and content (`1.5rem 1rem 0.5rem` / `0 1rem 1rem`).
 
 ## Session 2026-10-28: Portrait (9:16) Splash Screens (Dark & Light)
 

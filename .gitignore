@@ -1,2 +1,4 @@
 *.aider
 *.obsidian
+# Chemical X local telemetry & audit history
+.chemx/
