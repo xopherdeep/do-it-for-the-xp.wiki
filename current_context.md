@@ -1,7 +1,26 @@
 # Current Context
 
-> **Last Updated**: 2026-10-28  
-> **Focus Area**: Hex Colour Ratchet Compliance, Design System Tokens, CI/CD Unblocking
+> **Last Updated**: 2026-10-29  
+> **Focus Area**: Mobile Asset DLC Hydration, Service Worker Cache Fallback, and R2/WordPress Hosting
+
+## Session 2026-10-29: Mobile Asset DLC Hydration & Remote CDN Fallback
+
+**What was done:**
+* **In-App DLC Downloader Service (`src/lib/services/dlc/assetDlcService.ts`):**
+  * Implemented singleton service managing manifest verification, progress tracking, and bulk asset download.
+  * Caches remote assets into HTML5 `CacheStorage` (`xp-dlc-v1`) under Capacitor's native origin.
+  * Stores synced DLC version in `@capacitor/preferences` to prevent redundant downloads.
+* **Service Worker Asset Interception (`public/alerts-sw.js`):**
+  * Extended Service Worker with fetch handler for `/img/` and `/media/` paths.
+  * Intercepts requests, matches cached assets first, tries local APK, and falls back to remote CDN endpoints (R2 -> WordPress -> Cloudflare Pages) while asynchronously caching responses.
+* **DLC Modal UI Component (`src/components/molecules/Modals/XpDlcModal.vue`):**
+  * Created retro RPG-styled modal offering "Download All" or "Stream Later".
+  * Displays download progress percentage and file progress meter using theme tokens.
+* **App Bootstrap Integration (`src/app/App.vue`, `src/app/App.ts`, `src/main.ts`):**
+  * Registered Service Worker for native Capacitor environments.
+  * Triggered DLC readiness checks on startup for native platforms.
+* **Asset Packaging & Cloudflare R2 Scripting (`scripts/upload-dlc-r2.mjs`, `package.json`):**
+  * Added automated script to upload `manifest.json`, `assets-bundle.zip`, and extracted assets to Cloudflare R2 bucket.
 
 ## Session 2026-10-28: Hex Colour Ratchet Sweep & CI Restoration
 
