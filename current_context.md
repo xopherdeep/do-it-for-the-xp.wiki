@@ -1,9 +1,27 @@
 # Current Context
 
 > **Last Updated**: 2026-10-28  
-> **Focus Area**: Mobile Asset Packaging, Post-Downloadable DLC, Lean APK & iOS Bundle Pipeline
+> **Focus Area**: Powers & Notifications UI Overhaul, Phone App Kit Integration, Spell Card Grid
 
-## Session 2026-10-28: Mobile Asset Packaging, Post-Downloadable DLC & GitHub CI/CD
+## Session 2026-10-28: Powers & Notifications UI Overhaul
+
+**What was done:**
+* **Phone App Skin Registration (`useAppSkin.ts`):**
+  * Added `notifications: "#f05a5b"` to `XP_APP_ACCENTS` for consistent retro/modern app branding.
+* **Powers Page & Rich Spell Card Grid (`XpPowerCard.vue`, `MyAbilities.vue`, `_MyAbilities.scss`, `powerRow.ts`, `MyAbilities.ts`):**
+  * Enhanced `XpPowerCard.vue` into a rich spell card component with themed visual emblem tiles, icon glow effects, lock/cooldown badges, running timer indicator, high-visibility AP meters with percentage readouts, MP tags, frequency tags, and dedicated tactile Cast buttons.
+  * Replaced flat list rows in `MyAbilities.vue` with responsive `.powers-grid` layout (1 column on mobile, 2+ columns on tablet/desktop).
+  * Wired `timerLeftOf` and power state data directly into card bindings.
+  * Preserved backwards compatibility for `BattlePowersSheet.vue` and `XpPowerCard.spec.ts`.
+* **Notifications Feed Overhaul (`XpNotifications.vue`, `XpNotifications.ts`, `_XpNotifications.scss`):**
+  * Converted `XpNotifications.vue` from raw Ionic markup to the unified Phone App Kit (`xp-app`, `xp-app-header`, `xp-app-section`, `xp-app-row`, `xp-app-chip`, `xp-app-empty`).
+  * Grouped notifications into clean sections ("New" vs "Earlier" or "Recent").
+  * Added color-coded duotone icons per notification kind, unread indicator dot, category tag chips, and relative timestamps.
+  * Added quick trailing row actions (Mark Read checkmark and Delete trash).
+  * Implemented bottom bar with filter pills ("All" vs "Unread" with count badge) and bulk actions ("Mark Read" and "Clear").
+* **Living Documentation (`docs/App/My-Portal/My Notifications.md`):**
+  * Updated feed and management documentation reflecting Phone App Kit integration.
+
 
 **What was done:**
 * **`.mobileignore` Configuration (`.mobileignore`):**
