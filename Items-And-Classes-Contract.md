@@ -90,10 +90,10 @@ the Compendium editor's **On the quest board** select; the presets below start w
 
 | Power (preset) | On the quest board | Refused when | Frequency | MP | AP |
 | --- | --- | --- | --- | --- | --- |
-| Snooze | One open quest moves to tomorrow (`snoozedOn`). | That quest is already snoozed today. | Weekly | 10 | 150 a week |
-| Extra Time | +24 hours on one open quest's deadline (`extendedUntil`). | The quest already has an extension that has not passed (no stacking). | Weekly | 10 | 150 a week |
-| Quiet Day | No ambushes for 24 hours (`noEncountersUntil`). | | Weekly | 15 | 200 a week |
-| Trusted Hour | For one hour, claims skip the approval queue (`trustedUntil`). | The family setting `trustedHour` is off. | Weekly | 20 | 300 a week |
+| Snooze | One open quest moves to tomorrow (`snoozedOn`). | That quest is already snoozed today. | Weekly | 10 | 30 a week |
+| Extra Time | +24 hours on one open quest's deadline (`extendedUntil`). | The quest already has an extension that has not passed (no stacking). | Weekly | 10 | 30 a week |
+| Quiet Day | No ambushes for 24 hours (`noEncountersUntil`). | | Weekly | 15 | 40 a week |
+| Trusted Hour | For one hour, claims skip the approval queue (`trustedUntil`). | The family setting `trustedHour` is off. | Weekly | 20 | 60 a week |
 
 **Order of a cast** (`src/app/Console/MyPortal/UserHud/MyAbilities/boardCast.ts`): My Powers' Cast opens the quest
 picker first for Snooze and Extra Time (a cancelled pick ends it) → the effect is checked

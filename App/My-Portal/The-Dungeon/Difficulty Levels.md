@@ -60,21 +60,23 @@ Difficulty is visually communicated to players through:
 
 ## Rewards Scaling
 
-Rewards scale with difficulty using the Fibonacci value as a multiplier:
+Rewards scale with difficulty using the Fibonacci value as a multiplier. Chore pay is one curve: GP is 15 for every difficulty point and AP is the difficulty itself. The full rules are in the [economy rebalance spec](../../../superpowers/specs/2026-10-28-economy-rebalance-design.md).
 
 | Fibonacci Value | XP Base | GP Base | AP Base | Item Quality |
 |-----------------|---------|---------|---------|-------------|
-| 1 | 100 | 10 | 1 | Common |
-| 2 | 200 | 20 | 2 | Common+ |
-| 3 | 300 | 30 | 3 | Uncommon |
-| 5 | 500 | 50 | 5 | Uncommon+ |
-| 8 | 800 | 80 | 8 | Rare |
-| 13 | 1,300 | 130 | 13 | Rare+ |
-| 21 | 2,100 | 210 | 21 | Epic |
-| 34 | 3,400 | 340 | 34 | Epic+ |
-| 55 | 5,500 | 550 | 55 | Legendary |
-| 89 | 8,900 | 890 | 89 | Legendary+ |
-| 144 | 14,400 | 1,440 | 144 | Mythical |
+| 1 | 60 | 15 | 1 | Common |
+| 2 | 120 | 30 | 2 | Common+ |
+| 3 | 220 | 45 | 3 | Uncommon |
+| 5 | 370 | 75 | 5 | Uncommon+ |
+| 8 | 590 | 120 | 8 | Rare |
+| 13 | 950 | 195 | 13 | Rare+ |
+| 21 | 1,540 | 315 | 21 | Epic |
+| 34 | 2,490 | 510 | 34 | Epic+ |
+| 55 | 4,030 | 825 | 55 | Legendary |
+| 89 | 6,530 | 1,335 | 89 | Legendary+ |
+| 144 | 10,560 | 2,160 | 144 | Mythical |
+
+XP follows the quest path: 60, 120 and 220 for the first three points, then a third of 220 for every point of difficulty, rounded to the nearest 10 XP (GP is rounded to 5). The Do and Don't path pays 100 XP per effort point.
 
 ## Difficulty Progression
 
