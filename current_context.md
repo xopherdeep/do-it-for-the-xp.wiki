@@ -21,6 +21,8 @@
 * **Frontend Data Extraction & In-App Preview Customizer (`widgetCatalog.ts`, `widgetDataExtractor.ts`, `XpWidgetConfigModal.vue`):**
   * Added `avatarImage?: string` to `WidgetHeroPayload` and extracted from `user?.avatarImage`.
   * Added `Voxel Figurine` segment button, diorama mockup, and updated companion mockup in `XpWidgetConfigModal.vue` adhering to Hex Color Ratchet rules (RGB tokens only).
+* **RemoteViews Whitelist Compliance Fix (`widget_voxel_hero.xml`, `widget_voxel_hero_preview.xml`):**
+  * Replaced `<View>` pedestal tags with `<FrameLayout>`, resolving the Android launcher `InflateException: Class not allowed to be inflated android.view.View` and eliminating the "Couldn't load widget" homescreen crash.
 * **Testing & Deployment:**
   * Verified unit tests: `widgetLinks.spec.ts`, `widgetDataExtractor.spec.ts`, and `widgetSyncTrigger.spec.ts` (48/48 passing).
   * Built debug APK with `./gradlew assembleDebug` (BUILD SUCCESSFUL).
