@@ -1,7 +1,62 @@
 # Current Context
 
 > **Last Updated**: 2026-10-29  
-> **Focus Area**: Android Widgets Suite, Launcher Home Screen Previews, and In-App Theme Customizer
+> **Focus Area**: Dynamic RPG Box Style Sync for Android Widgets
+
+## Session 2026-10-29: Dynamic RPG Box Style Sync for Android Widgets
+
+**What was done:**
+* **Native RPG Box Window Drawables (`android/app/src/main/res/drawable/`):**
+  * Created native drawables mirroring the app's `.rpg-box` game styles with high-fidelity gradients, bevels, and border layers:
+    * `widget_window_finalfantasy.xml`: SNES blue gradient with bevel border.
+    * `widget_window_chronotrigger.xml`: Slate window with warm gold border.
+    * `widget_window_dragonquest.xml`: Classic cobalt blue with double white border.
+    * `widget_window_secretofmana.xml`: Deep forest green with parchment border.
+    * `widget_window_virtualboy.xml`: Pitch black with high-contrast red border.
+    * `widget_window_zelda.xml`: Dark night teal with polished gold frame.
+    * `widget_window_mariorpg.xml`: Espresso frame with studded gold border.
+    * `widget_window_phantasystar.xml`: Deep cyber navy with cyan steel trim.
+* **Native Java Theme Helper & Plugin Ingestion (`WidgetThemeHelper.java`, `XpWidgetPlugin.java`):**
+  * Added `KEY_GAME_STYLE` in `WidgetThemeHelper` and mapped all RPG styles to their respective window drawables.
+  * Preserved per-widget override while falling back to the globally synced game style.
+  * Ingested `gameStyle` in `XpWidgetPlugin.syncWidgetData` and saved to `SharedPreferences`.
+* **TypeScript Sync Pipeline & Reactive Trigger (`widgetCatalog.ts`, `widgetDataExtractor.ts`, `widgetSyncTrigger.ts`, `useHeroThemeSync.ts`):**
+  * Added `gameStyle` property to `WidgetSyncPayload` interface.
+  * Updated `buildWidgetSyncPayload` to accept and serialize `gameStyle`.
+  * Updated `syncAllWidgets()` in `widgetSyncTrigger.ts` to read active RPG style from `useGameStore().theme.rpg`.
+  * Added reactive trigger in `useHeroThemeSync.ts` to invoke `queueWidgetSync()` on theme changes.
+* **Testing & Verification:**
+  * Added unit tests for `gameStyle` serialization and store extraction in `widgetDataExtractor.spec.ts` and `widgetSyncTrigger.spec.ts`.
+  * Full widget test suite passed (47/47 passing).
+  * Built APK with `./gradlew assembleDebug` and deployed wirelessly to Pixel 9a over ADB.
+
+## Session 2026-10-29: Title Screen Chrome Clean-up (Menu Button Removal & Settings Link)
+
+**What was done:**
+* **Menu Corner Button Removal (`src/views/LogIn/LogIn.vue`, `src/views/LogIn/_LogIn.scss`):**
+  * Removed floating top-left `ion-menu-toggle` (`.menu-corner`) from start/login screen to keep splash screen art clear.
+  * Cleaned up `.menu-corner` and legacy `.menu-toggle` CSS rules from `_LogIn.scss`.
+* **Title Screen Settings Link (`src/views/LogIn/LogIn.vue`, `src/views/LogIn/LogIn.ts`, `src/views/LogIn/_LogIn.scss`):**
+  * Unhid settings action and converted it to retro text link button (`.settings-link`) directly beneath "Press Start".
+  * Replaced the inline modal with direct navigation to the existing settings home page (`/xp-settings`).
+  * Removed legacy `InputSettings`, `modalController`, and `.settings-modal` styling from the start screen.
+  * Styled `.settings-link` with "Press Start 2P" font, gear icon with hover rotation, and synchronized `fadeInUp` animation.
+* **Public Settings Route & Navigation (`src/router/SideMenu/settings.routes.ts`, `src/app/SideMenu/XpSettings/components/XpSettingsHome/XpSettingsHome.vue`):**
+  * Added `meta: { requiresAuth: false }` to `/xp-settings` and child routes so users without an active profile session can configure settings.
+  * Added `<xp-back-button default-href="/log-in">` to the Settings toolbar to allow returning directly to the title screen.
+
+## Session 2026-10-29: Wallet Tier Floor Invariant & Storage Self-Healing Migration
+
+**What was done:**
+* **Domain Invariant Enforcement (`src/lib/services/gp/wallet.ts`, `src/lib/utils/User/stats.ts`):**
+  * Floored `nextWalletUpgrade()` at `DEFAULT_WALLET_LIMIT` (500 GP) so the base tier is never queried as an upgrade offer, resolving soft-locks on legacy profiles.
+  * Ensured `Stats` constructor floors `stats.gp.limit` at `DEFAULT_WALLET_LIMIT`.
+* **Storage Self-Healing Ingestion (`src/lib/databases/ProfileDb.ts`, `src/lib/store/stores/user/resources.ts`):**
+  * Added `hasOutdatedWalletLimit()` and `normalizeProfileWallet()` in `ProfileDb`.
+  * Updated `ProfileDb.getAll()` to auto-migrate legacy profiles with `limit < DEFAULT_WALLET_LIMIT` and persist fixes to storage.
+  * Added safety floor in `applyGpChange()` to update outdated limits on live point adjustments.
+* **Testing:**
+  * Added regression test cases in `Wallet.spec.ts`, `WalletShops.spec.ts`, and `ProfileDbPins.spec.ts`.
 
 ## Session 2026-10-29: Android Widget Suite Expansion & Launcher Home Screen Previews
 

@@ -303,6 +303,7 @@ ComponentName/
 - [x] **Temple progress** persisted per hero (position, keys, map, cleared rooms); chests/doors persistence is board #23.
 - [x] **Backup everything** (Settings → General) across all 13 local stores. ✅
 - [x] **World map 3D voxel models**: 9 custom voxel stages inspired by map icons wired to XpStageModel organism with performance throttling and center FAB clearance. ✅
+- [x] **Android Widget Suite & Dynamic RPG Box Theming**: Expanded from 5 to 11 native widgets with homescreen previews and live RPG Box style sync. ✅
 - [ ] **Remove the dead WordPress API** path and the pages still reading it (board #21).
 - [ ] **Browser walk-through / e2e suite** (board #13): first rendered verification of the whole loop.
 
