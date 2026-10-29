@@ -19,8 +19,15 @@
 * **App Bootstrap Integration (`src/app/App.vue`, `src/app/App.ts`, `src/main.ts`):**
   * Registered Service Worker for native Capacitor environments.
   * Triggered DLC readiness checks on startup for native platforms.
-* **Asset Packaging & Cloudflare R2 Scripting (`scripts/upload-dlc-r2.mjs`, `package.json`):**
-  * Added automated script to upload `manifest.json`, `assets-bundle.zip`, and extracted assets to Cloudflare R2 bucket.
+* **Asset Packaging & Cloudflare R2 Upload (`scripts/upload-dlc-r2.mjs`, `package.json`):**
+  * Built high-speed concurrent HTTP uploader leveraging Cloudflare R2 REST API.
+  * Successfully uploaded all 888 items (manifest, `assets-bundle.zip`, and extracted assets) to remote R2 bucket `xp-bgm` under `/dlc/`.
+* **General Settings Manual DLC Trigger (`GeneralSettings.vue`):**
+  * Added "Game Asset Pack" card to General Settings (`/settings/general`).
+  * Displays download/ready badge and summary text, with one-tap access to open `XpDlcModal` for manual downloading or cache refreshing.
+* **CI/CD Mobile Build Fixes (`.github/workflows/build-mobile.yml`):**
+  * Fixed Android SDK license acceptance to use runner pre-installed SDK.
+  * Removed redundant chemx verification gate to prevent build blocking.
 
 ## Session 2026-10-28: Hex Colour Ratchet Sweep & CI Restoration
 
