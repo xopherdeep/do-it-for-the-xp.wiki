@@ -1,7 +1,30 @@
 # Current Context
 
 > **Last Updated**: 2026-10-29  
-> **Focus Area**: Dynamic RPG Box Style Sync for Android Widgets
+> **Focus Area**: Voxel Hero Figurine Widget & Companion 3D Avatar Enhancement
+
+## Session 2026-10-29: Voxel Hero Figurine Widget & Companion 3D Avatar Enhancement
+
+**What was done:**
+* **Native Voxel Figurine Widget (`VoxelHeroWidget.java`, Slot 12):**
+  * Created dedicated 2x2 / 2x3 home screen diorama widget showcasing the player's custom 3D voxel character.
+  * Designed `widget_voxel_hero.xml` with RPG window styling, floating level badge, class title, streak status, and `widget_pedestal_base.xml` diorama stage.
+  * Created `widget_voxel_hero_preview.xml` for launcher preview selector on Android 12+.
+  * Bound one-tap deep link (`com.forthexp.doit://my-portal`).
+* **3D Voxel Avatar Integration for Companion Widget (`HeroCompanionWidget.java`, Slot 9):**
+  * Updated `widget_hero_companion.xml` to two-column horizontal layout pairing the hero's 3D voxel character (`@+id/widget_companion_voxel`) beside the speech bubble quote.
+  * Bound cached voxel bitmap with fallback to hero icon.
+* **Native Snapshot Decoding & Caching Pipeline (`WidgetImageHelper.java`, `XpWidgetPlugin.java`):**
+  * Created `WidgetImageHelper.java` to decode base64 PNG data URLs into internal storage (`voxel_<heroId>.png`).
+  * Implemented safe downsampling during `decodeFile` to prevent Binder IPC `TransactionTooLargeException`.
+  * Updated `XpWidgetPlugin.syncWidgetData` to automatically cache incoming `avatarImage` snapshots across all family heroes and registered `VoxelHeroWidget.class` in provider broadcasts.
+* **Frontend Data Extraction & In-App Preview Customizer (`widgetCatalog.ts`, `widgetDataExtractor.ts`, `XpWidgetConfigModal.vue`):**
+  * Added `avatarImage?: string` to `WidgetHeroPayload` and extracted from `user?.avatarImage`.
+  * Added `Voxel Figurine` segment button, diorama mockup, and updated companion mockup in `XpWidgetConfigModal.vue` adhering to Hex Color Ratchet rules (RGB tokens only).
+* **Testing & Deployment:**
+  * Verified unit tests: `widgetLinks.spec.ts`, `widgetDataExtractor.spec.ts`, and `widgetSyncTrigger.spec.ts` (48/48 passing).
+  * Built debug APK with `./gradlew assembleDebug` (BUILD SUCCESSFUL).
+  * Deployed wirelessly to Pixel 9a over ADB with `Success`.
 
 ## Session 2026-10-29: Dynamic RPG Box Style Sync for Android Widgets
 
