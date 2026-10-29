@@ -29,6 +29,13 @@
   * Fixed Android SDK license acceptance to use runner pre-installed SDK.
   * Removed redundant chemx verification gate to prevent build blocking.
 
+* **Native Beast Sprites Bundling (`.mobileignore`, `dist/`):**
+  * Bundled 214 beast sprites (~11 MB) directly in the mobile APK/IPA to ensure instant local loading without broken image icons in Bestiary, Quests, or Battle screens.
+  * Preserved 60% total asset reduction (52.85 MB APK payload down from 133 MB) by keeping heavy audio (65 MB) and dungeon tiles (14 MB) in the downloadable DLC.
+* **Merge Conflict Resolution (`feat/kid-creations`):**
+  * Resolved conflict between Makers settings from `feat/kid-creations` and Party overhaul modes from `master`.
+  * Verified unit tests for `PartySettings.spec.ts` (both Makers and Party Modes) and `XpDashboard.spec.ts` (all 25 tests passing).
+
 ## Session 2026-10-28: Hex Colour Ratchet Sweep & CI Restoration
 
 **What was done:**
