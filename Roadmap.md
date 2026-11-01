@@ -68,6 +68,8 @@ These items are critical for long-term stability and developer experience.
 - [ ] **Unit Testing**: Increase coverage for core logic (Battle System, GP calculations).
 - [ ] **E2E Testing**: Expand Cypress tests for critical flows (Login → Task Completion → Reward).
 - [/] **Asset Optimization**: Convert assets to WebP (Batches 1, 2, and 4 complete: about, midjourney, world backgrounds, hometown, beasts; saving over 85 MB total).
+    - [x] **Mobile Asset DLC & Modal Polish**: In-app DLC downloader modal with theme-tokenized typography, high-contrast dark theme surfaces, and offline asset hydration. ✅
+- [x] **Family Overview Dashboard & Preferences Integration**: Comprehensive family pulse dashboard (`/family-overview` and `/xp-settings/family-overview`), aggregating roster vitals, daily streak momentum, today's chore completion, and pending Game Master approvals with quick play and profile chooser shortcut. ✅
 
 ### Phase 3: Code Quality & Refactoring
 > **Goal**: Split large files, extract reusable hooks, atomize components. SFCs should be <500 lines.
@@ -304,8 +306,21 @@ ComponentName/
 - [x] **Backup everything** (Settings → General) across all 13 local stores. ✅
 - [x] **World map 3D voxel models**: 9 custom voxel stages inspired by map icons wired to XpStageModel organism with performance throttling and center FAB clearance. ✅
 - [x] **Android Widget Suite & Voxel Hero Figurine**: Expanded to 12 native widgets with homescreen previews, 3D voxel diorama figurine (Slot 12), companion voxel avatar, and live RPG Box style sync. ✅
+- [x] **Internationalization (i18n) Foundation & Language Settings**: Reactive localization engine (i18n.ts, useI18n), language selector in Settings > General, persistent xp.language preference, and initial Japanese (ja) translation dictionary. ✅
 - [ ] **Remove the dead WordPress API** path and the pages still reading it (board #21).
 - [ ] **Browser walk-through / e2e suite** (board #13): first rendered verification of the whole loop.
+
+---
+
+## 🌏 Internationalization (added 2026-10-29)
+
+> Multi-language support to bring Do It For The XP to international families and regions across the world's top languages (English, Chinese, Hindi, Spanish, French, Arabic, Bengali, Portuguese, Russian, Japanese, German).
+
+- [x] **i18n Core Engine**: Reactive locale service (`src/lib/services/i18n/i18n.ts`), `useI18n` composable, fallback to English, parameter interpolation, and persistent device storage (`xp.language`). ✅
+- [x] **General Settings Language Control**: Removed "App language" from Coming Soon, added active language dropdown with native labels in Settings > General, and translated General Settings across the top 10 languages. ✅
+- [ ] **Navigation & Shell Translation**: Localize Title Screen, MyPortal tabs, HUD, and bottom dock.
+- [ ] **Battle & Quests Translation**: Localize battle dialogs, action menus, Quest Log, and victory screens.
+- [ ] **Game Compendium & Hometown**: Localize Bestiary, Abilities, Shops, Bank, and Hotel.
 
 ---
 

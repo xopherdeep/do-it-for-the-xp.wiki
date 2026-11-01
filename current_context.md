@@ -1,7 +1,140 @@
 # Current Context
 
 > **Last Updated**: 2026-10-29  
-> **Focus Area**: CI/CD Autobump Workflow Orchestration on Push to Main
+> **Focus Area**: User HUD & Avatar Relocation to Bottom Dock
+
+## Session 2026-10-29: User HUD & Avatar Relocation to Bottom Dock
+
+**What was done:**
+* **Portal Bottom Dock Layout (`MyPortal.vue`, `_MyPortal.scss`):**
+  * Grouped `portal-docked-xp` (`XpPurseBar`) and `xp-main-hud` (`XpFabUserHud` and HP/MP wings) inside `.portal-docked-hud` above `xp-bottom-nav`.
+  * Updated `--xp-bottom-nav-height: calc(56px + env(safe-area-inset-bottom, 0px))`, `--xp-hud-height: 84px`, and `--xp-dock-height: calc(var(--xp-bottom-nav-height) + var(--xp-hud-height))` so scrollable page content (`--padding-bottom: var(--xp-dock-height)`) and floating power timer chips clear the bottom dock.
+* **HUD Organism & Grounded Chip Alignment (`XpMainHud.vue`):**
+  * Changed `.xp-main-hud` from fixed top positioning to relative full-width container inside `.portal-docked-hud`.
+  * Aligned `.hud-organism` with `align-items: center` to balance the HP and MP wings vertically with the hero avatar.
+  * Moved `<xp-grounded-chip>` above `<div class="avatar-anchor">` (`.center-top`), preventing grounding notices from pushing into the bottom nav.
+* **Avatar Menu & Thumb Reach (`XpFabUserHud.vue`, `_XpFabUserHud.scss`):**
+  * Configured `ion-fab` with `vertical="bottom"` and `ion-fab-list` with `side="top"` so the RPG actions menu expands upward into screen space when tapped.
+  * Set `ion-fab-list` to `bottom: 100%; margin-bottom: 14px; margin-top: 0` for consistent clearance above the avatar.
+  * Brought the user avatar into natural thumb reach directly above the bottom nav.
+* **Tutorial Copy & Dungeon Preservation:**
+  * Updated `firstRunTour.ts` purse stop copy to "Down below is your XP on the left and your GP on the right."
+  * Preserved top-docked hairlines (`temple-docked-xp` with `XpPurseBar` and `XpVitalsBar`) in [TempleGrounds.vue](file:///home/xopher/www/x/do-it-for-the-xp/src/app/Console/TempleGrounds/TempleGrounds.vue).
+* **Router Transition & Runtime Blocker Resolution (`MyHome.vue`, `MyPortal.vue`):**
+  * Removed rogue depth-2 `<IonRouterOutlet />` from `src/app/Console/MyPortal/MyHome/MyHome.vue` that conflicted with `@ionic/vue` view depth management on childless leaf routes.
+  * Added optional chaining `user?.stats` on `.portal-dock` guard in `MyPortal.vue` to prevent undefined property access during store rehydration.
+* **Testing & Verification:**
+  * Verified unit tests: `tests/unit/XpFabUserHud.spec.ts` (5/5 passing) and `tests/unit/FirstRunTour.spec.ts` (7/7 passing).
+
+## Session 2026-10-29: Project Wizard Full-Screen Modal & Project Towers Expansion
+
+**What was done:**
+* **Full-Screen Modal Presentation (`XpProjectWizardModal.vue`, `_XpProjectWizardModal.scss`):**
+  * Added `fullscreen` utility class to `ion-modal` in [XpProjectWizardModal.vue](file:///home/xopher/www/x/do-it-for-the-xp/src/app/SideMenu/XpSettings/components/XpProjectWizardModal.vue).
+  * Removed desktop 700px content constraint and transparent backdrop in [_XpProjectWizardModal.scss](file:///home/xopher/www/x/do-it-for-the-xp/src/app/SideMenu/XpSettings/components/_XpProjectWizardModal.scss) to expand modal viewport to 100% width and height.
+  * Preserved clean inner form readability by centering `.pw-section` and `.pw-bar__btn` with an 800px max-width boundary.
+* **Six New Project Tower Types Added (`src/lib/services/core/packs/projects/`):**
+  * `holidayPrep.ts`: "Holiday Prep" (`holiday-prep`), The Solstice Citadel, Element: `ice`, 21 days, Icon: `gift`.
+  * `backToSchool.ts`: "Back to School" (`back-to-school`), The Scholar's Spire, Element: `storm`, 14 days, Icon: `backpack`.
+  * `yardOverhaul.ts`: "Yard Overhaul" (`yard-overhaul`), The Overgrown Bastion, Element: `earth`, 14 days, Icon: `seedling`.
+  * `movingIn.ts`: "Moving In" (`moving-in`), The New Stronghold, Element: `light`, 28 days, Icon: `boxes`.
+  * `garageReclamation.ts`: "Garage Reclamation" (`garage-reclamation`), The Forgotten Foundry, Element: `fire`, 14 days, Icon: `tools`.
+  * `vacationPrep.ts`: "Vacation Prep" (`vacation-prep`), The Caravan Citadel, Element: `wind`, 7 days, Icon: `suitcase-rolling`.
+  * Registered in `projectTypes.ts`, `index.ts`, and `projectWizard.ts` (`TYPE_ICON`).
+* **Verification:**
+  * Ran unit test suites across all project tests:
+    * `tests/unit/projectTypes.spec.ts` (95 / 95 passing).
+    * `tests/unit/projectTower.spec.ts` (1,033 / 1,033 passing across all room and family configurations).
+    * `tests/unit/projectWizard.spec.ts` (66 / 66 passing).
+    * `tests/unit/XpProjectWizardModal.spec.ts` (23 / 23 passing).
+    * `tests/unit/credits.spec.ts` (96 / 96 passing).
+    * `tests/unit/projectChores.spec.ts` (100 / 100 passing).
+
+## Session 2026-10-29: Family Overview Dashboard & App Preferences Integration
+
+**What was done:**
+* **Core Family Overview Service (`src/lib/services/family/familyOverviewService.ts`):**
+  * Created pure aggregation service computing household metrics: total members, heroes vs Game Masters, total family GP (wallet + bank), top streak momentum, and pending GM approvals.
+  * Extracted member vitals (HP/MP now and max), XP progress percentages, daily streaks with flame tiers and shields, and today's chores status (done, pending, open, overdue).
+  * Mapped quest board items into `FamilyChoreItem` entries with relative due times and rewards.
+* **Family Overview Dashboard View & Atomic Components (`src/app/SideMenu/FamilyOverview/`):**
+  * Built `FamilyOverview.vue` and `FamilyOverview.ts` using `XpRpgPage` shell with pull-to-refresh and route back-handling.
+  * Created `FamilySummaryBanner.vue` displaying today's chore completion progress bar, family vault gold, top streak, and pending approval alert banner with direct GM review link.
+  * Created `FamilyMemberCard.vue` presenting hero avatar, class icon, HP/MP vitals bars, wallet GP, streak badge, chore completion counters, and direct "Play as [Nick]" action.
+  * Created `FamilyTodayChores.vue` providing a segmented family quest board (All, Open, Pending, Done) with status icons, timestamps, and rewards.
+  * Implemented Game Master passcode authentication check via `DialPad` modal before switching profiles.
+* **App Preferences & Settings Integration (`GeneralSettings.vue`, `comingSoon.ts`, `profilePrefs.ts`):**
+  * Removed "Family overview" from `GENERAL_COMING_SOON`, completing the App Preferences card.
+  * Added working "Family Overview" navigation row under App Preferences linking to `/xp-settings/family-overview`.
+  * Added "Show on profile chooser" toggle bound to `familyOverviewOnPicker` and persisted in localStorage (`xp.familyOverviewOnPicker`).
+  * Added `"family-overview"` to `LANDING_OPTIONS` so families can choose the overview as their default startup screen.
+* **Profile Chooser Integration (`SwitchProfile.vue`, `_SwitchProfile.scss`):**
+  * Added Earthbound "Family Overview" file slot in Retro view and direct "Family Overview" launch button in Card view and Desktop view when preference is enabled.
+* **Routing Configuration (`settings.routes.ts`, `side-menu.routes.ts`, `parentOf.ts`):**
+  * Registered `/xp-settings/family-overview` under settings child routes.
+  * Registered top-level `/family-overview` route for direct unauthenticated access from Choose A Profile.
+  * Configured parent route rules returning to `/xp-profile` or `/xp-settings`.
+* **Testing & Verification:**
+  * Created comprehensive unit tests in `tests/unit/familyOverviewService.spec.ts` testing roster aggregation, streak tiers, and chore mappings.
+  * Created component tests in `tests/unit/FamilyOverview.spec.ts` verifying view mounting, tab switching, and member rendering.
+  * Added test cases to `tests/unit/GeneralSettings.spec.ts` and `tests/unit/profilePrefs.spec.ts`.
+  * Verified 100% clean check and typecheck across the codebase.
+
+## Session 2026-10-29: Settings Subpages Width Uniformity
+
+**What was done:**
+* **Uniform Card Width Across Settings Pages:**
+  * Added `max-width: none` to `.xp-settings-page ion-content ion-card` in `_gameStyle.scss` and `earthbound.scss` so all settings cards consistently span `calc(100% - 32px)` across both parent and subpages.
+  * Stripped hardcoded `max-w-2xl` width constraints from cards across all settings subpages, support pages, and child components: `AccountSettings.vue`, `ChoreSettings.vue`, `FamilySettings.vue`, `GeneralSettings.vue`, `InputSettings.vue`, `NotificationSettings.vue`, `PartySettings.vue`, `PartyHeroModes.vue`, `PartyOutside.vue`, `ProSettings.vue`, `RewardSettings.vue`, `ThemeSettings.vue`, `VideoSettings.vue`, `VideoTestCard.vue`, `VideoTierPicker.vue`, `AudioSettings.vue`, `XpBackupNudge.vue`, `XpComingSoonCard.vue`, `XpFamilyCloudCard.vue`, `XpFamilyPhones.vue`, `XpLateChoresCard.vue`, `ContactPage.vue`, `FAQ.vue`, `FeatureRequest.vue`, `UserManual.vue`, and `SwitchProfile.vue`.
+  * Removed `max-w-5xl mx-auto` container constraint in `PacksSettings.vue`, `max-w-4xl mx-auto` in `FamilyOverview.vue`, and scoped `max-width: 42rem` in `VideoTierPicker.vue`.
+  * Preserved full recursive alignment with parent page margins without arbitrary narrowing on tablet and wider displays.
+
+## Session 2026-10-29: Party Settings Makers Card Layout Fix
+
+**What was done:**
+* **Makers Card Layout Alignment (`PartySettings.vue`):**
+  * Added `slot="end"` to `<ion-toggle>` within maker hero list items, ensuring proper projection to the trailing item slot.
+  * Prevented unslotted toggle from occupying 100% width in default content wrapper.
+  * Restored horizontal name presentation and aligned toggle controls flush right.
+  * Corrected hero name string extraction in `setMode` for party departure feedback.
+* **Earthbound Theme Setting Form Controls (`earthbound.scss`):**
+  * Added `width: auto` to `ion-card ion-item > ion-toggle` in the Earthbound theme to prevent flex containers from compressing sibling labels to zero width.
+
+## Session 2026-10-29: Game Asset Pack Modal Readability & Theme Contrast Enhancement
+
+**What was done:**
+* **Typography & Legibility Overhaul (`XpDlcModal.vue`):**
+  * Replaced illegible pixel font sizing with clear `"Apple Kid"` body typography (`font-size: 1.2rem`, `line-height: 1.45`, `letter-spacing: normal`, `font-size-adjust: none`).
+  * Styled headlines with `var(--gs-font-title)` at `1.25rem` with high-contrast text shadows.
+  * Formatted progress stats with `StatusPlz` / `Apple Kid` at `1.15rem` in bright theme accent.
+* **Color Contrast & Theme Tokenization:**
+  * Replaced `--ion-color-light` (which resolved to dark charcoal `#222428` in dark themes) with radiant theme accent `var(--gs-accent, rgb(247, 232, 168))` for headline and stats.
+  * Replaced muted `--ion-color-medium` with high-contrast `var(--gs-text, rgb(255, 255, 255))` for descriptions.
+  * Replaced raw hex literals with standard RGB values and `--gs-*` theme tokens, achieving full hex color ratchet compliance (0 hex literals).
+* **Progress Bar & Active Download Polish:**
+  * Rebuilt progress track with 18px height, deep backdrop (`rgba(0, 0, 0, 0.6)`), and crisp border frame.
+  * Styled progress fill with a luminous green-to-gold gradient and glow.
+  * Upgraded downloading button to full opacity with a spinning icon (`fa-spinner-third`) and bold text.
+  * Added visual status icons for "Ready" (green check circle) and "Error" (amber warning triangle) states.
+  * Conditioned modal close button to hide during active downloads (`:show-close-button="!isDownloading"`).
+
+## Session 2026-10-29: Internationalization (i18n) Foundation & Language Settings
+
+**What was done:**
+* **i18n Core Engine & Top 10 World Languages (`src/lib/services/i18n/`):**
+  * Created `types.ts` defining `SupportedLocale` covering the world's top 10 languages: English (`en`), Mandarin Chinese (`zh`), Hindi (`hi`), Spanish (`es`), French (`fr`), Arabic (`ar`), Bengali (`bn`), Portuguese (`pt`), Russian (`ru`), Japanese (`ja`), plus German (`de`).
+  * Created reactive localization engine in `i18n.ts` with dot-notation path traversal, parameter interpolation (`{param}`), English fallback resolution, and persistent `localStorage` storage (`xp.language`).
+  * Created complete translation dictionaries for all 11 languages (`locales/{en,zh,hi,es,fr,ar,bn,pt,ru,ja,de}.ts`) for common actions, top-level navigation, and settings.
+* **Localization Composable (`src/hooks/useI18n.ts`):**
+  * Created `useI18n` composable exposing `t`, reactive `locale`, `setLocale`, and `availableLocales`.
+* **General Settings Language Control (`GeneralSettings.vue`, `comingSoon.ts`):**
+  * Removed "App language" from `GENERAL_COMING_SOON`.
+  * Added "App preferences" card to `GeneralSettings.vue` with an active `<ion-select>` action sheet displaying all 11 languages with their native script labels (e.g. `简体中文`, `हिन्दी`, `العربية`, `日本語`).
+  * Wired reactive language switching to live components so selecting any language immediately translates headers, cards, descriptions, and buttons.
+* **Testing & Documentation:**
+  * Created comprehensive unit tests in `tests/unit/i18n.spec.ts` covering locale switching, parameter interpolation, fallbacks, and storage persistence across the top languages.
+  * Added test cases to `tests/unit/GeneralSettings.spec.ts` verifying language selector presence and live translation updates.
+  * Updated `@docs/Roadmap.md` with the new Internationalization feature milestone.
 
 ## Session 2026-10-29: CI/CD Autobump Workflow Orchestration on Push to Main
 
